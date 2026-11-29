@@ -50,6 +50,7 @@ last_updated: 2026-11-27
 | `AC-21` | `FR-06` | Happy Path | `faber-memory doctor` reports all `PASS` and exits 0 on a healthy setup | `Passed` |
 | `AC-22a` | `FR-06` | Edge Case | `faber-memory doctor` reports `WARN` with hints for dirty root, stale L0, stale proposal, and L0 churn and exits 0 | `Passed` |
 | `AC-22b` | `FR-06` | Edge Case | `faber-memory doctor` reports `WARN` and exits 0 on a team-only setup with no personal root | `Passed` |
+| `AC-22c` | `FR-06` | Edge Case | `doctor` warns when an engine instruction file loads a second memory index | `Planned` |
 | `AC-23a` | `FR-06` | Error Handling | `faber-memory doctor` reports `FAIL` for missing L0 and hygiene violation, exits 1, and modifies nothing on disk | `Passed` |
 | `AC-23b` | `FR-06` | Error Handling | `faber-memory doctor` catches corrupt `config.json`, reports `FAIL`, exits 1, and modifies nothing on disk | `Passed` |
 | `AC-24a` | `FR-06` | Happy Path | `faber-memory doctor --json` outputs structured check results and exits 0 when only warnings exist | `Passed` |
@@ -239,6 +240,11 @@ last_updated: 2026-11-27
 - **GIVEN:** A configured setup with a valid `team` root and no `personal` root configured.
 - **WHEN:** The user runs `faber-memory doctor`.
 - **THEN:** The command exits 0 and marks the Config & Git roots check as `WARN` with a remediation hint.
+
+#### Scenario AC-22c: `doctor` warns when an engine instruction file loads a second memory index
+- **GIVEN:** `~/.claude/CLAUDE.md` under `FABER_USER_HOME` holds the managed block and, outside it, `@~/.other-memory/memory/MEMORY.md`; `~/.gemini/GEMINI.md` holds the managed block and, outside it, a line naming `~/.other-memory/memory/MEMORY.md`
+- **WHEN:** the user runs `faber-memory doctor`
+- **THEN:** "Engine wiring" is `WARN`, its details name both extra paths per engine, the hint says to remove them, and neither file changes
 
 #### Scenario AC-23a: Missing L0 and hygiene violation report `FAIL` without modifying disk
 - **GIVEN:** A configured setup whose compiled `MEMORY.md` is missing and whose personal root contains an entry with a secret hygiene violation.

@@ -9,6 +9,9 @@ All notable changes to `@fabersep/memory`. Versions follow [Semantic Versioning]
 - **Push after approve:** `pushMode` `ask` (default) / `auto` / `never` (`config set-push-mode`); `push` command; `--yes` on `review` and `approve` skips the question.
 - **Unpushed reminder** in `status`, the first MCP answer of a session, and a new `doctor` check "Personal remote" (also `WARN` when the personal repo has no remote).
 - **Two writing machines:** approve pulls with rebase before committing; a rejected push is rebased and retried once; a conflict keeps the local commit and is reported.
+- **`memory_propose` says what the similarity check found:** a staged `create` carries `similar` (entries between `similarityHintFloor`, default `0.25`, and the threshold) and a short note when one is related.
+- **Hygiene fix hints:** a blocked machine path says `write ~/ or $HOME instead of /Users/<name>/`; a blocked secret says to store a pointer instead.
+- **`doctor` warns about a second memory index** loaded outside the managed block in `~/.claude/CLAUDE.md` or `~/.gemini/GEMINI.md`.
 - **Read-only hosts:** `setup --read-only <url> [path]` for servers and CI; proposals, approvals and pushes are refused there.
 
 ## 0.2.1 (unreleased)

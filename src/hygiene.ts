@@ -5,7 +5,10 @@ interface PatternRule {
   pattern: string;
   regex: RegExp;
   label: string;
+  fix: string;
 }
+
+const SECRET_FIX = 'remove the value; store a pointer to where it lives instead';
 
 const RULES: PatternRule[] = [
   {
@@ -13,18 +16,21 @@ const RULES: PatternRule[] = [
     pattern: 'private-key',
     regex: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/,
     label: 'Private key header detected',
+    fix: SECRET_FIX,
   },
   {
     category: 'secret',
     pattern: 'jwt',
     regex: /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/,
     label: 'JWT token detected',
+    fix: SECRET_FIX,
   },
   {
     category: 'secret',
     pattern: 'bearer-token',
     regex: /\bBearer\s+[A-Za-z0-9._~+/-]{12,}/i,
     label: 'Bearer token detected',
+    fix: SECRET_FIX,
   },
   {
     category: 'secret',
@@ -32,6 +38,7 @@ const RULES: PatternRule[] = [
     regex:
       /\b(?:sk-[A-Za-z0-9_-]{16,}|sk_live_[A-Za-z0-9]{12,}|ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|xox[baprs]-[A-Za-z0-9-]{10,})\b/,
     label: 'Known API key prefix detected',
+    fix: SECRET_FIX,
   },
   {
     category: 'secret',
@@ -39,24 +46,28 @@ const RULES: PatternRule[] = [
     regex:
       /\b(?:api[_-]?key|secret[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|password|passwd)\s*[:=]\s*["']?[A-Za-z0-9._~+/=-]{12,}["']?/i,
     label: 'Credential assignment detected',
+    fix: SECRET_FIX,
   },
   {
     category: 'machine-path',
     pattern: 'macos-user-path',
     regex: /\/Users\/[A-Za-z0-9._-]+\//,
     label: 'Machine-specific macOS home path detected',
+    fix: 'write ~/ or $HOME instead of /Users/<name>/',
   },
   {
     category: 'machine-path',
     pattern: 'linux-user-path',
     regex: /\/home\/[A-Za-z0-9._-]+\//,
     label: 'Machine-specific Linux home path detected',
+    fix: 'write ~/ or $HOME instead of /home/<name>/',
   },
   {
     category: 'machine-path',
     pattern: 'windows-user-path',
     regex: /\b[A-Za-z]:\\Users\\[A-Za-z0-9._-]+\\/,
     label: 'Machine-specific Windows home path detected',
+    fix: 'write ~\\ or %USERPROFILE% instead of C:\\Users\\<name>\\',
   },
 ];
 
@@ -77,7 +88,7 @@ export function scanHygiene(content: string): HygieneFinding[] {
           line: i + 1,
           category: rule.category,
           pattern: rule.pattern,
-          message: `${rule.label} (${rule.category}/${rule.pattern}) at line ${i + 1}`,
+          message: `${rule.label} (${rule.category}/${rule.pattern}) at line ${i + 1}; fix: ${rule.fix}`,
           redactedSnippet,
         });
         break;

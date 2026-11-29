@@ -2,7 +2,7 @@
 
 All notable changes to `@fabersep/memory`. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.3.0 (2026-11-29)
 
 ### Added
 - **Personal remote (feature 03):** `remote add <url>` / `remote remove`, `setup --remote`, `init --remote`. A public GitHub or GitLab repository is refused unless `--allow-public`.
@@ -14,7 +14,7 @@ All notable changes to `@fabersep/memory`. Versions follow [Semantic Versioning]
 - **`doctor` warns about a second memory index** loaded outside the managed block in `~/.claude/CLAUDE.md` or `~/.gemini/GEMINI.md`.
 - **Read-only hosts:** `setup --read-only <url> [path]` for servers and CI; proposals, approvals and pushes are refused there.
 
-## 0.2.1 (unreleased)
+## 0.2.1 (2026-11-28)
 
 ### Fixed
 - Docs pointed to `~/.faber/memory-state/` for config and state; the real location is `~/.config/faber-memory/`.

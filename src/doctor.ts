@@ -2,10 +2,11 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import { estimateTokens, renderGlobalL0 } from './compiler.js';
 import { getCompiledL0Path, getConfigPath, getHomeDir, loadConfig } from './config.js';
-import { getHeadSha, getUncommittedFiles, isGitRepo, readHeadFile } from './git.js';
+import { getDefaultBranch, getHeadSha, getUncommittedFiles, gitSync, hasRemote, isGitRepo, readHeadFile } from './git.js';
 import { scanHygiene } from './hygiene.js';
 import { BLOCK_END, BLOCK_START, getEngineSpecs, getUserHome } from './init.js';
 import { CompileMetricEvent, readMetrics } from './metrics.js';
+import { getAheadInfo, getUnpushedReminder, readPersonalRemoteState } from './personal-remote.js';
 import { listAllProposals } from './proposals.js';
 import { L0_CHURN_WARN_THRESHOLD } from './stats.js';
 import { loadScopeFromHead, PROJECT_MEMORY_REL_DIR, resolveProjectRoot } from './store.js';
@@ -471,6 +472,53 @@ export function runDoctor(options: {
     details: stabilityDetails,
     ...(stabilityHint ? { hint: stabilityHint } : {}),
   });
+
+  // 7. Personal remote (feature 03 FR-03, FR-05); only when a personal root is configured.
+  const personal = config?.roots.personal;
+  if (personal && isGitRepo(personal.path)) {
+    const details: string[] = [];
+    let status: DoctorStatus = 'PASS';
+    let hint: string | undefined;
+    const warn = (detail: string, fix: string) => {
+      status = 'WARN';
+      details.push(detail);
+      hint = hint ? `${hint} ${fix}` : fix;
+    };
+    if (personal.readOnly) {
+      details.push('Read-only host: this machine only pulls the personal memory.');
+      if (!hasRemote(personal.path)) warn('The read-only clone has no origin.', 'Re-run faber-memory setup --read-only <url>.');
+      if (getUncommittedFiles(personal.path).length > 0) {
+        warn('The read-only clone has local edits; sync will not pull it.', `Discard the edits in ${personal.path}.`);
+      }
+      const branch = gitSync(['--no-optional-locks', '-C', personal.path, 'rev-parse', '--abbrev-ref', 'HEAD']).stdout.trim();
+      const expected = personal.defaultBranch || getDefaultBranch(personal.path);
+      if (branch && branch !== expected) {
+        warn(`The read-only clone is on ${branch}, not ${expected}.`, `Run git -C ${personal.path} checkout ${expected}.`);
+      }
+      if (getAheadInfo(personal.path).ahead > 0) {
+        warn('The read-only clone has local commits.', 'Reset it to origin; a read-only host never commits.');
+      }
+      const lastPull = readPersonalRemoteState(homeDir).lastPullAt;
+      const ageDays = lastPull ? Math.floor((nowMs - Date.parse(lastPull)) / 86400000) : null;
+      if (ageDays === null) {
+        warn('No successful pull recorded yet.', 'Run faber-memory sync.');
+      } else if (ageDays > 7) {
+        warn(`Last successful pull was ${ageDays} days ago.`, 'Run faber-memory sync and check the host can reach origin.');
+      } else {
+        details.push(`Last successful pull ${ageDays} day(s) ago.`);
+      }
+    } else if (!hasRemote(personal.path)) {
+      warn('The personal root has no remote; approved memory stays on this machine.', 'Run faber-memory remote add <url> with a private repository.');
+    } else {
+      const reminder = config ? getUnpushedReminder(config, homeDir) : null;
+      if (reminder) {
+        warn(reminder, 'Run faber-memory push.');
+      } else {
+        details.push('The personal root is in step with origin.');
+      }
+    }
+    checks.push({ id: 'personal-remote', name: 'Personal remote', status, details, ...(hint ? { hint } : {}) });
+  }
 
   const hasFail = checks.some((ch) => ch.status === 'FAIL');
   const hasWarn = checks.some((ch) => ch.status === 'WARN');

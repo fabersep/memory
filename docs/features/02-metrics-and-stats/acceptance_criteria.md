@@ -226,9 +226,9 @@ last_updated: 2026-11-27
 ### Group F: Read-Only Health Diagnostics (`FR-06`)
 
 #### Scenario AC-21: Healthy setup passes all `doctor` checks
-- **GIVEN:** Configured `personal` root with clean Git working tree, up-to-date compiled L0 within budget, valid hygiene, wired engine config under `FABER_USER_HOME`, zero stale proposals, and low L0 churn.
+- **GIVEN:** Configured `personal` root with clean Git working tree, linked to a remote and in step with it (feature 03), up-to-date compiled L0 within budget, valid hygiene, wired engine config under `FABER_USER_HOME`, zero stale proposals, and low L0 churn.
 - **WHEN:** The user runs `faber-memory doctor`.
-- **THEN:** The command exits 0 and prints `PASS` for all 6 diagnostic categories.
+- **THEN:** The command exits 0 and prints `PASS` for all 7 diagnostic categories (the 7th, "Personal remote", comes from feature 03 `FR-03`).
 
 #### Scenario AC-22a: Non-fatal issues report `WARN` with actionable hints
 - **GIVEN:** A configured setup with uncommitted edits in the personal root, stale compiled L0 (out of sync with committed `HEAD`), one stale proposal older than `staleDays`, and 6 `changed: true` L0 events in the last 7 days.

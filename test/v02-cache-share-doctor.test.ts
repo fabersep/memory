@@ -6,7 +6,7 @@ import { getCompiledL0Path, getConfigPath, loadConfig } from '../src/config.js';
 import { getMetricsPath } from '../src/metrics.js';
 import { createProposal, saveProposal } from '../src/proposals.js';
 import { getPackageVersion } from '../src/stats.js';
-import { commitMarkdownFile, createBareRemoteWithMain, makeTempDir, runCli } from './helpers.js';
+import { commitMarkdownFile, createBareRemoteWithMain, git, makeTempDir, runCli } from './helpers.js';
 
 function setupPersonalRoot(baseDir: string, homeDir: string, userHome: string): string {
   const personalDir = path.join(baseDir, 'personal-mem');
@@ -435,12 +435,17 @@ test('02/AC-21: faber-memory doctor reports all PASS and exits 0 on a healthy se
     `---\nsummary: Healthy rule\ntype: rule\nl0: line\n---\n\nAll good.\n`,
   );
   assert.equal(runCli(['init', '--apply', '--engine', 'claude-code'], { homeDir, userHome }).status, 0);
+  // A healthy personal root is linked to a remote and in step with it (feature 03 FR-03).
+  const bare = path.join(tmp, 'personal-remote.git');
+  git(['init', '--bare', '-b', 'main', bare]);
+  git(['-C', personalDir, 'remote', 'add', 'origin', bare]);
+  git(['-C', personalDir, 'push', '-u', 'origin', 'main']);
 
   const res = runCli(['doctor', '--json'], { homeDir, userHome });
   assert.equal(res.status, 0, res.stdout);
   const parsed = JSON.parse(res.stdout);
   assert.equal(parsed.overall, 'PASS');
-  assert.equal(parsed.checks.length, 6);
+  assert.equal(parsed.checks.length, 7);
   for (const ch of parsed.checks) {
     assert.equal(ch.status, 'PASS', `expected PASS for ${ch.id}, got ${ch.status}: ${ch.details.join('; ')}`);
   }

@@ -2,6 +2,15 @@
 
 All notable changes to `@fabersep/memory`. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+- **Personal remote (feature 03):** `remote add <url>` / `remote remove`, `setup --remote`, `init --remote`. A public GitHub or GitLab repository is refused unless `--allow-public`.
+- **Push after approve:** `pushMode` `ask` (default) / `auto` / `never` (`config set-push-mode`); `push` command; `--yes` on `review` and `approve` skips the question.
+- **Unpushed reminder** in `status`, the first MCP answer of a session, and a new `doctor` check "Personal remote" (also `WARN` when the personal repo has no remote).
+- **Two writing machines:** approve pulls with rebase before committing; a rejected push is rebased and retried once; a conflict keeps the local commit and is reported.
+- **Read-only hosts:** `setup --read-only <url> [path]` for servers and CI; proposals, approvals and pushes are refused there.
+
 ## 0.2.1 (unreleased)
 
 ### Fixed

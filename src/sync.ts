@@ -3,6 +3,7 @@ import { compileGlobalL0 } from './compiler.js';
 import { getHeadSha, gitPullFfOnly, hasRemote } from './git.js';
 import { CompileTrigger } from './metrics.js';
 import { UserConfig } from './types.js';
+import { recordSuccessfulPull } from './personal-remote.js';
 
 export interface SyncResult {
   ok: boolean;
@@ -42,6 +43,7 @@ export async function syncAllRoots(
       warnings.push(msg);
       continue;
     }
+    if (root.scope === 'personal') recordSuccessfulPull(homeDir);
     const afterSha = getHeadSha(root.path);
     if (beforeSha !== afterSha) {
       advanced = true;

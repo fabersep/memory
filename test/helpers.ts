@@ -18,6 +18,7 @@ export function runCli(
     userHome?: string;
     cwd?: string;
     input?: string;
+    env?: Record<string, string>;
   },
 ): { status: number; stdout: string; stderr: string } {
   const cwd = options.cwd || os.tmpdir();
@@ -31,6 +32,8 @@ export function runCli(
       FABER_MEMORY_HOME: options.homeDir,
       FABER_USER_HOME: options.userHome || path.join(options.homeDir, 'user-home'),
       GIT_TERMINAL_PROMPT: '0',
+      FABER_MEMORY_VISIBILITY_OVERRIDE: 'private',
+      ...(options.env || {}),
     },
   });
   return {

@@ -27,6 +27,7 @@ import {
   removeThrowawayWorktree,
 } from './git.js';
 import { formatHygieneErrors, scanHygiene } from './hygiene.js';
+import { isReadOnlyRoot, pullRebaseBeforeCommit, READ_ONLY_MESSAGE } from './personal-remote.js';
 import { appendMetric } from './metrics.js';
 import { PROJECT_MEMORY_REL_DIR } from './store.js';
 import {
@@ -259,6 +260,8 @@ export interface ApproveOutcome {
   errors: string[];
   compareUrl?: string;
   recompiledL0?: boolean;
+  /** True when approved entries were committed to the personal root (feature 03 push step). */
+  personalCommitted?: boolean;
 }
 
 export async function approveProposalsBatch(
@@ -275,6 +278,7 @@ export async function approveProposalsBatch(
   const approvedIds: string[] = [];
   let compareUrl: string | undefined;
   let recompiledL0 = false;
+  let personalCommitted = false;
 
   if (proposals.length === 0) {
     return { ok: true, approvedIds: [], messages: ['No proposals to approve.'], errors: [] };
@@ -307,6 +311,12 @@ export async function approveProposalsBatch(
       errors.push('Personal memory root is not configured.');
       return { ok: false, approvedIds, messages, errors };
     }
+    if (isReadOnlyRoot(root)) {
+      errors.push(READ_ONLY_MESSAGE);
+      return { ok: false, approvedIds, messages, errors };
+    }
+    const pullWarning = await pullRebaseBeforeCommit(root);
+    if (pullWarning) messages.push(pullWarning);
     const touched: string[] = [];
     for (const p of personalProps) {
       touched.push(...applyProposalFilesToDir(root.path, '', p));
@@ -336,6 +346,7 @@ export async function approveProposalsBatch(
       return { ok: false, approvedIds, messages, errors };
     }
     recompiledL0 = true;
+    personalCommitted = true;
     messages.push(
       `Approved ${personalProps.length} personal proposal(s) in 1 commit and recompiled L0 (${comp.estimatedTokens}/${comp.budget} tokens).`,
     );
@@ -408,6 +419,7 @@ export async function approveProposalsBatch(
     errors: [],
     compareUrl,
     recompiledL0,
+    personalCommitted,
   };
 }
 

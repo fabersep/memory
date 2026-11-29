@@ -130,6 +130,20 @@ The review shows a progress line (`[ 1 / 17 ]  Approved: 0 | Rejected: 0 | Skipp
 
 Shortcuts: `review --approve-all`, `approve <id1> <id2>`, `reject <id>`, `reject --all`. The new L0 applies to new sessions; reviewing at the end of a session keeps the running session's prompt cache intact.
 
+## Personal remote and a second machine
+
+Your personal memory is a plain Git repo, so you can keep it on a Git host too:
+
+```bash
+faber-memory remote add git@github.com:<you>/<private-repo>.git
+```
+
+- `remote add` joins the remote's history (a host-created `README.md` is fine), pushes, and sets the upstream. It refuses a **public** GitHub or GitLab repository unless you pass `--allow-public`, because personal memory often names your machines and projects.
+- After `review` or `approve` commits, the push mode decides what happens: `ask` (default) asks `Push N commit(s) to origin now? [Y/n]` on a terminal, `auto` pushes, `never` does nothing. Change it with `faber-memory config set-push-mode <ask|auto|never>`. Scripts and CI never get a prompt; with `ask` they do not push and print a reminder.
+- `faber-memory push` pushes on demand. When commits are not pushed, `status`, `doctor` and the first MCP answer of a session say so in one line. The line never goes into L0.
+- On two writing machines, approve pulls with rebase before it commits. A rejected push is fetched, rebased once and retried; a conflict leaves your commit in place and tells you how to merge.
+- **Read-only hosts** (a server that runs agents, CI) only read: `faber-memory setup --read-only <url> [path]` clones to `~/faber-memory` by default, and `sync` or MCP start pulls and compiles. Proposals, approvals and pushes are refused there; `doctor` checks the clone is clean, on its branch and pulled in the last 7 days. Give that host read-only access (for example a read-only deploy key).
+
 ## Team mode (shared private repo)
 
 Team mode shares rules across a team, or across your own machines, through a private Git repo.
@@ -234,6 +248,11 @@ npm link
 | :--- | :--- |
 | `setup [path]` | Create a personal memory Git repo only, without connecting engines (`init` does this for you). |
 | `setup --team <url\|org/repo> [--path <dir>] [--submit-mode auto\|pr]` | Clone and register a shared team repo. |
+| `setup [path] --remote <url>` / `init [folder] --remote <url>` | Create the personal repo and link it to a remote in one step. |
+| `setup --read-only <url> [path]` | Clone a personal remote on a host that only reads (default `~/faber-memory`). |
+| `remote add <url> [--allow-public]` / `remote remove` | Link the personal repo to a remote, or drop the link (files and history stay). |
+| `push` | Push the personal repo's unpushed commits. |
+| `config set-push-mode <ask\|auto\|never>` | What happens after an approve commits to a remote-backed personal repo. |
 | `config` | Print `~/.config/faber-memory/config.json`. |
 | `config set-path <personal\|team> <new-path>` | Move a configured root, keeping its UUID. |
 | `config set-submit-mode <auto\|pr>` | Change how team approvals are pushed. |
@@ -244,8 +263,8 @@ npm link
 | `status` | Show the compiled L0, configured roots, warnings and pending or stale proposals. |
 | `doctor [--json] [--strict]` | Read-only health checklist with fix hints. |
 | `stats [--days 1..90] [--json] [--cache] [--engine ...] [--log-dir <path>] [--share]` | Local usage, retrieval and prompt-cache metrics. |
-| `review [--approve-all]` | Review `pre-memory` proposals interactively. |
-| `approve <id...> [--mode auto\|pr]` | Approve proposals by ID in one batch commit. |
+| `review [--approve-all] [--yes]` | Review `pre-memory` proposals interactively; `--yes` skips the push question. |
+| `approve <id...> [--mode auto\|pr] [--yes]` | Approve proposals by ID in one batch commit. |
 | `reject <id>` / `reject --all [--yes]` | Reject one or all pending proposals. |
 | `reset [--include-personal-repo] [--yes]` | Undo wiring and delete local state. |
 | `import --from <type> <path> [--scope ...] [--split-headings] [--normalize-paths] [--approve]` | Import existing notes into `pre-memory`. |
@@ -269,3 +288,4 @@ This repository follows the [FaberSEP Spec](https://github.com/fabersep/spec) st
 - [Master PRD](master-prd.md) and [Architecture](architecture.md)
 - [01 Core memory](features/01-core-memory/prd.md) and its [acceptance criteria](features/01-core-memory/acceptance_criteria.md)
 - [02 Metrics and stats](features/02-metrics-and-stats/prd.md) and its [acceptance criteria](features/02-metrics-and-stats/acceptance_criteria.md)
+- [03 Personal remote](features/03-personal-remote/prd.md) and its [acceptance criteria](features/03-personal-remote/acceptance_criteria.md)

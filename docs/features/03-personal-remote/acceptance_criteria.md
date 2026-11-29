@@ -2,13 +2,13 @@
 id: feature.personal-remote.acceptance_criteria
 type: acceptance_criteria
 feature: personal-remote
-status: draft
+status: approved
 last_updated: 2026-11-29
 ---
 
 # FaberSEP Memory v0.3: Personal Remote — Acceptance Criteria (BDD)
 
-> **Draft, waiting for the owner's yes** (card `#410`). Testable contract for [prd.md](prd.md). Scenario IDs use the prefix `PR-`.
+> **Approved 2026-11-29.** Testable contract for [prd.md](prd.md). Scenario IDs use the prefix `PR-`.
 
 ---
 
@@ -16,20 +16,20 @@ last_updated: 2026-11-29
 
 | Scenario ID | Requirement | Group | Summary | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| `PR-01` | `FR-01` | Happy Path | `remote add` links an empty private remote, pushes and sets upstream | `Planned` |
-| `PR-02` | `FR-01` | Edge Case | `remote add` joins a remote that holds only a README | `Planned` |
-| `PR-03` | `FR-01` | Error Handling | `remote add` refuses a public GitHub repo without `--allow-public` | `Planned` |
-| `PR-04` | `FR-01` | Error Handling | `remote add` stops on a remote with entries and unrelated history | `Planned` |
-| `PR-05` | `FR-02` | Happy Path | `review` with `ask` on a TTY asks once and pushes on Enter | `Planned` |
-| `PR-06` | `FR-02` | Edge Case | Non-interactive approve with `ask` does not prompt or push and prints the reminder | `Planned` |
-| `PR-07` | `FR-02` | Happy Path | `auto` pushes without asking; `never` neither pushes nor prints | `Planned` |
-| `PR-08` | `FR-03` | Happy Path | `status`, `doctor` and the first MCP answer show the unpushed line; L0 is unchanged | `Planned` |
-| `PR-09` | `FR-03` | Edge Case | `doctor` warns when the personal root has no remote | `Planned` |
-| `PR-10` | `FR-04` | Happy Path | Approve on machine B after machine A pushed rebases and pushes both | `Planned` |
-| `PR-11` | `FR-04` | Error Handling | A push conflict keeps the local commit and records `push_failed` | `Planned` |
-| `PR-12` | `FR-05` | Happy Path | `setup --read-only` clones; MCP start pulls and compiles | `Planned` |
-| `PR-13` | `FR-05` | Error Handling | A read-only host refuses `memory_propose`, `approve` and `push` | `Planned` |
-| `PR-14` | `FR-05` | Edge Case | `doctor` on a read-only host warns on a dirty clone or a pull older than 7 days | `Planned` |
+| `PR-01` | `FR-01` | Happy Path | `remote add` links an empty private remote, pushes and sets upstream | `Passed` |
+| `PR-02` | `FR-01` | Edge Case | `remote add` joins a remote that holds only a README | `Passed` |
+| `PR-03` | `FR-01` | Error Handling | `remote add` refuses a public GitHub repo without `--allow-public` | `Passed` |
+| `PR-04` | `FR-01` | Error Handling | `remote add` stops on a remote with entries and unrelated history | `Passed` |
+| `PR-05` | `FR-02` | Happy Path | `review` with `ask` on a TTY asks once and pushes on Enter | `Passed` |
+| `PR-06` | `FR-02` | Edge Case | Non-interactive approve with `ask` does not prompt or push and prints the reminder | `Passed` |
+| `PR-07` | `FR-02` | Happy Path | `auto` pushes without asking; `never` neither pushes nor prints | `Passed` |
+| `PR-08` | `FR-03` | Happy Path | `status`, `doctor` and the first MCP answer show the unpushed line; L0 is unchanged | `Passed` |
+| `PR-09` | `FR-03` | Edge Case | `doctor` warns when the personal root has no remote | `Passed` |
+| `PR-10` | `FR-04` | Happy Path | Approve on machine B after machine A pushed rebases and pushes both | `Passed` |
+| `PR-11` | `FR-04` | Error Handling | A push conflict keeps the local commit and records `push_failed` | `Passed` |
+| `PR-12` | `FR-05` | Happy Path | `setup --read-only` clones; MCP start pulls and compiles | `Passed` |
+| `PR-13` | `FR-05` | Error Handling | A read-only host refuses `memory_propose`, `approve` and `push` | `Passed` |
+| `PR-14` | `FR-05` | Edge Case | `doctor` on a read-only host warns on a dirty clone or a pull older than 7 days | `Passed` |
 
 ---
 

@@ -39,8 +39,19 @@ import {
 } from './stats.js';
 import { loadAllScopes, resolveProjectRoot } from './store.js';
 import { syncAllRoots } from './sync.js';
+import {
+  addPersonalRemote,
+  DEFAULT_READ_ONLY_PATH,
+  getAheadInfo,
+  getPushMode,
+  getUnpushedReminder,
+  isReadOnlyRoot,
+  pushPersonalRoot,
+  READ_ONLY_MESSAGE,
+  removePersonalRemote,
+} from './personal-remote.js';
 import { getPackageVersion } from './version.js';
-import { Proposal, Scope, TeamSubmitMode, UserConfig } from './types.js';
+import { Proposal, PushMode, Scope, TeamSubmitMode, UserConfig } from './types.js';
 import {
   c,
   hr,
@@ -53,7 +64,7 @@ import {
 const BOOLEAN_FLAGS = new Set([
   'apply', 'undo', 'preview', 'dry-run', 'check', 'json', 'strict', 'cache', 'share', 'yes',
   'all', 'approve', 'approve-all', 'split-headings', 'normalize-paths', 'project-hint',
-  'include-personal-repo', 'help',
+  'include-personal-repo', 'help', 'allow-public',
 ]);
 
 function parseFlags(args: string[]): { positional: string[]; flags: Record<string, string | boolean> } {
@@ -99,6 +110,35 @@ function printErrorWithHelp(errMsg: string): void {
   if (anchor) {
     console.error(c.dim(`  Details: ${troubleshootingLink(anchor)}`));
   }
+}
+
+// Feature 03 FR-02: an interactive terminal (tests set FABER_MEMORY_ASSUME_TTY=1 to drive the prompt).
+function isInteractive(): boolean {
+  return Boolean(process.stdin.isTTY) || process.env.FABER_MEMORY_ASSUME_TTY === '1';
+}
+
+type Ask = (question: string) => Promise<string | null>;
+
+// After an approve committed to the personal root: push per pushMode, or say what is left.
+async function afterPersonalCommit(config: UserConfig, homeDir: string, ask: Ask | undefined): Promise<void> {
+  const root = config.roots.personal;
+  if (!root || isReadOnlyRoot(root)) return;
+  const info = getAheadInfo(root.path);
+  if (!info.hasRemote || info.ahead === 0) return;
+  const mode = getPushMode(root);
+  if (mode === 'never') return;
+  let push = mode === 'auto';
+  if (mode === 'ask' && ask) {
+    const answer = await ask(`Push ${info.ahead} commit(s) to origin now? [Y/n] `);
+    push = answer !== null && ['', 'y', 'yes'].includes(answer.trim().toLowerCase());
+  }
+  if (push) {
+    const res = await pushPersonalRoot(root, homeDir);
+    console.log(res.ok ? c.green(res.message) : c.red(res.message));
+    if (res.ok) return;
+  }
+  const reminder = getUnpushedReminder(config, homeDir);
+  if (reminder) console.log(c.yellow(reminder));
 }
 
 function createPersonalRoot(config: UserConfig, personalPath: string, homeDir: string): void {
@@ -156,6 +196,27 @@ async function main(): Promise<number> {
 
   if (cmd === 'setup') {
     const config = loadConfig(homeDir);
+    if (flags['read-only']) {
+      const url = String(flags['read-only']);
+      if (url === 'true') {
+        console.error('Usage: faber-memory setup --read-only <git-url> [path]');
+        return 1;
+      }
+      const dest = typeof flags.path === 'string' ? path.resolve(flags.path) : positional[0] ? path.resolve(positional[0]) : DEFAULT_READ_ONLY_PATH;
+      const branch = isGitRepo(dest) ? getDefaultBranch(dest) : gitCloneTeamRepo(url, dest);
+      config.roots.personal = {
+        uuid: config.roots.personal?.uuid || generateUuid(),
+        path: dest,
+        scope: 'personal',
+        defaultBranch: branch,
+        readOnly: true,
+      };
+      saveConfig(config, homeDir);
+      const res = await syncAllRoots(config, { homeDir, recompile: true });
+      for (const e of res.errors) printErrorWithHelp(e);
+      console.log(c.green(`Configured a read-only personal root at ${dest} (branch: ${branch}). This host only pulls; propose changes on a writing machine.`));
+      return res.ok ? 0 : 1;
+    }
     if (flags.team) {
       const rawUrl = String(flags.team);
       const { url, normalized } = normalizeTeamUrl(rawUrl);
@@ -201,7 +262,50 @@ async function main(): Promise<number> {
       ),
     );
     printUncommittedNotesHint(personalPath);
+    if (typeof flags.remote === 'string') {
+      const res = await addPersonalRemote(config, flags.remote, { allowPublic: Boolean(flags['allow-public']), homeDir });
+      for (const m of res.messages) console.log(m);
+      for (const e of res.errors) printErrorWithHelp(e);
+      saveConfig(config, homeDir);
+      return res.ok ? 0 : 1;
+    }
     return 0;
+  }
+
+  if (cmd === 'remote') {
+    const config = loadConfig(homeDir);
+    const sub = positional[0];
+    if (sub === 'add' && positional[1]) {
+      const res = await addPersonalRemote(config, positional[1], { allowPublic: Boolean(flags['allow-public']), homeDir });
+      for (const m of res.messages) console.log(m);
+      for (const e of res.errors) printErrorWithHelp(e);
+      if (res.ok) saveConfig(config, homeDir);
+      return res.ok ? 0 : 1;
+    }
+    if (sub === 'remove') {
+      const res = removePersonalRemote(config, homeDir);
+      for (const m of res.messages) console.log(m);
+      for (const e of res.errors) printErrorWithHelp(e);
+      return res.ok ? 0 : 1;
+    }
+    console.error('Usage: faber-memory remote add <git-url> [--allow-public] | faber-memory remote remove');
+    return 1;
+  }
+
+  if (cmd === 'push') {
+    const config = loadConfig(homeDir);
+    const root = config.roots.personal;
+    if (!root) {
+      printErrorWithHelp('Personal memory root is not configured.');
+      return 1;
+    }
+    const res = await pushPersonalRoot(root, homeDir);
+    if (res.ok) {
+      console.log(c.green(res.message));
+      return 0;
+    }
+    printErrorWithHelp(res.message);
+    return 1;
   }
 
   if (cmd === 'config') {
@@ -233,6 +337,17 @@ async function main(): Promise<number> {
       config.roots.team.submitMode = mode;
       saveConfig(config, homeDir);
       console.log(c.green(`Updated team submit mode to ${mode}`));
+      return 0;
+    }
+    if (sub === 'set-push-mode') {
+      const mode = positional[1] as PushMode;
+      if (!['ask', 'auto', 'never'].includes(mode) || !config.roots.personal) {
+        console.error('Usage: faber-memory config set-push-mode <ask|auto|never> (needs a personal root)');
+        return 1;
+      }
+      config.roots.personal.pushMode = mode;
+      saveConfig(config, homeDir);
+      console.log(c.green(`Updated personal push mode to ${mode}`));
       return 0;
     }
     if (sub === 'unset') {
@@ -312,6 +427,10 @@ async function main(): Promise<number> {
 
   if (cmd === 'approve') {
     const config = loadConfig(homeDir);
+    if (isReadOnlyRoot(config.roots.personal)) {
+      printErrorWithHelp(READ_ONLY_MESSAGE);
+      return 1;
+    }
     const ids = positional;
     if (ids.length === 0) {
       console.error('Usage: faber-memory approve <proposal-id> [...]');
@@ -336,6 +455,10 @@ async function main(): Promise<number> {
     if (!outcome.ok) {
       for (const e of outcome.errors) printErrorWithHelp(e);
       return 1;
+    }
+    if (outcome.personalCommitted) {
+      const ask: Ask | undefined = isInteractive() && !flags.yes ? (q) => promptLine(q) : undefined;
+      await afterPersonalCommit(config, homeDir, ask);
     }
     return 0;
   }
@@ -430,6 +553,10 @@ async function main(): Promise<number> {
 
   if (cmd === 'review') {
     const config = loadConfig(homeDir);
+    if (isReadOnlyRoot(config.roots.personal)) {
+      printErrorWithHelp(READ_ONLY_MESSAGE);
+      return 1;
+    }
     const proposals = reconcileAwaitingCommitProposals(homeDir).filter(
       (p) => p.status !== 'awaiting_commit',
     );
@@ -441,24 +568,30 @@ async function main(): Promise<number> {
     type Decision = 'approve' | 'reject' | 'skip';
     const decisions = new Map<string, Decision>();
 
+    // One readline for the whole review, so the push question (feature 03 FR-02) reads the same input.
+    let rl: readline.Interface | undefined;
+    let askPush: Ask | undefined;
     if (flags['approve-all']) {
       for (const p of proposals) decisions.set(p.id, 'approve');
     } else {
-      const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+      const reviewRl = readline.createInterface({ input: process.stdin, output: process.stdout });
+      rl = reviewRl;
       let interrupted = false;
-      rl.on('SIGINT', () => {
+      reviewRl.on('SIGINT', () => {
         interrupted = true;
         console.log(c.yellow('\nInterrupted — saving decisions made so far...'));
-        rl.close();
+        reviewRl.close();
       });
 
-      const lineIter = rl[Symbol.asyncIterator]();
+      const lineIter = reviewRl[Symbol.asyncIterator]();
       const ask = async (q: string): Promise<string | null> => {
+        if (interrupted) return null;
         process.stdout.write(q);
         const next = await lineIter.next();
         if (next.done) return null;
         return String(next.value);
       };
+      if (isInteractive() && !flags.yes) askPush = ask;
 
       const MAX_PREVIEW_LINES = 12;
 
@@ -571,8 +704,9 @@ async function main(): Promise<number> {
             idx++;
           }
         }
-      } finally {
-        rl.close();
+      } catch (err) {
+        reviewRl.close();
+        throw err;
       }
     }
 
@@ -595,8 +729,11 @@ async function main(): Promise<number> {
       if (!outcome.ok) {
         for (const e of outcome.errors) printErrorWithHelp(e);
         exitCode = 1;
+      } else if (outcome.personalCommitted) {
+        await afterPersonalCommit(config, homeDir, askPush);
       }
     }
+    rl?.close();
 
     const remainingCount = proposals.length - toApprove.length - toReject.length;
     console.log(
@@ -626,9 +763,13 @@ async function main(): Promise<number> {
       );
     }
     if (config.roots.personal) {
+      const pr = config.roots.personal;
+      const mode = pr.readOnly ? 'read-only host' : `push: ${getPushMode(pr)}`;
       console.log(
-        `  Personal root: ${config.roots.personal.path} (HEAD: ${getHeadSha(config.roots.personal.path)?.slice(0, 8) || 'none'})`,
+        `  Personal root: ${pr.path} (HEAD: ${getHeadSha(pr.path)?.slice(0, 8) || 'none'}, ${mode})`,
       );
+      const reminder = getUnpushedReminder(config, homeDir);
+      if (reminder) console.log(c.yellow(`  ${reminder}`));
     }
     console.log(
       `  Project root: ${projectRes.projectRoot || 'none'} (source: ${projectRes.source})`,
@@ -891,16 +1032,19 @@ function printHelp(): void {
   console.log(`@fabersep/memory (faber-memory)
 
 Commands:
-  setup [path] [--team <git-url|org/repo> --path <dir> --submit-mode auto|pr]
-  config [set-path <personal|team> <new-path> | set-submit-mode <auto|pr> | unset <personal|team>]
-  init [folder] [--preview | --undo] [--engine claude-code,antigravity,claude-desktop,cursor,codex] [--project-hint]
+  setup [path] [--remote <git-url>] [--team <git-url|org/repo> --path <dir> --submit-mode auto|pr]
+  setup --read-only <git-url> [path]     (a host that only reads, e.g. a server)
+  remote add <git-url> [--allow-public] | remote remove
+  push
+  config [set-path <personal|team> <new-path> | set-submit-mode <auto|pr> | set-push-mode <ask|auto|never> | unset <personal|team>]
+  init [folder] [--remote <git-url>] [--preview | --undo] [--engine claude-code,antigravity,claude-desktop,cursor,codex] [--project-hint]
   compile [--check] [--repo <dir>]
   sync [--timeout <ms>]
   status
   stats [--days 1..90] [--json] [--cache] [--engine claude-code|antigravity|all] [--log-dir <path>] [--share]
   doctor [--json] [--strict]
-  review [--approve-all]
-  approve <proposal-id> [...] [--mode auto|pr]
+  review [--approve-all] [--yes]
+  approve <proposal-id> [...] [--mode auto|pr] [--yes]
   reject <proposal-id> | reject --all [--yes]
   reset [--include-personal-repo] [--yes]
   import --from <markdown-dir|claude-memory|agents-md|cursor-rules> <path> [--scope personal|team|project] [--split-headings] [--normalize-paths] [--approve]

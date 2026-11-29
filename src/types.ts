@@ -9,6 +9,8 @@ export type L0Mode = 'none' | 'line' | 'body';
 
 export type TeamSubmitMode = 'auto' | 'pr';
 
+export type PushMode = 'ask' | 'auto' | 'never';
+
 export type ProposalAction = 'create' | 'update' | 'supersede';
 
 export type ProposalStatus = 'pending' | 'awaiting_commit' | 'push_failed';
@@ -40,6 +42,10 @@ export interface RootConfig {
   remote?: string;
   defaultBranch?: string;
   submitMode?: TeamSubmitMode;
+  /** Personal root only: what happens after an approve commits (feature 03 `FR-02`). */
+  pushMode?: PushMode;
+  /** Personal root only: a host that only reads (feature 03 `FR-05`). */
+  readOnly?: boolean;
 }
 
 export interface UserConfig {

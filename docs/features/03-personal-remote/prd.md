@@ -2,15 +2,15 @@
 id: feature.personal-remote.prd
 type: prd
 feature: personal-remote
-status: draft
+status: approved
 last_updated: 2026-11-29
 ---
 
 # FaberSEP Memory v0.3: Personal Remote, Push After Approve, Unpushed Reminder — Product Requirements Document (PRD)
 
-> **Draft, waiting for the owner's yes** (Work board card `#410`, 2026-11-29). Builds on `01-core-memory` (`FR-01`, `FR-05`, `FR-06`) and `02-metrics-and-stats` (`FR-06` doctor). Verification scenarios: [acceptance_criteria.md](acceptance_criteria.md) (`PR-` prefix).
+> **Approved 2026-11-29.** Builds on `01-core-memory` (`FR-01`, `FR-05`, `FR-06`) and `02-metrics-and-stats` (`FR-06` doctor). Verification scenarios: [acceptance_criteria.md](acceptance_criteria.md) (`PR-` prefix).
 >
-> **Owner, 2026-11-28:** a solo user can link the personal memory folder to GitHub too, not only a team. After approving a change, the tool should ask whether to send it, because otherwise approved changes stay local and are forgotten. A server then takes the latest from GitHub and uses faber-memory as it is.
+> **User need:** a solo user wants the personal memory folder on a Git host too, not only a team. After approving a change the tool should offer to send it, because otherwise approved changes stay on one machine and are forgotten. A second machine, such as a server that runs agents, then reads the latest from the remote.
 
 ---
 
@@ -18,18 +18,18 @@ last_updated: 2026-11-29
 
 | Capability | Target Release | Priority | Primary User / Caller | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| **Link the personal root to a Git remote, with a public-repo warning** | `v0.3` | `P0` | Solo developer | `Planned` |
-| **Ask to push after approve; `pushMode` ask / auto / never** | `v0.3` | `P0` | Solo developer | `Planned` |
-| **Remind about unpushed commits in `status`, `doctor` and the first MCP answer** | `v0.3` | `P0` | Solo developer, AI agents | `Planned` |
-| **Many writing hosts: pull before commit, safe push rejection** | `v0.3` | `P1` | Solo developer with two machines | `Planned` |
-| **Read-only host mode (a server that only reads)** | `v0.3` | `P1` | Home server, CI, runner | `Planned` |
+| **Link the personal root to a Git remote, with a public-repo warning** | `v0.3` | `P0` | Solo developer | `Built` |
+| **Ask to push after approve; `pushMode` ask / auto / never** | `v0.3` | `P0` | Solo developer | `Built` |
+| **Remind about unpushed commits in `status`, `doctor` and the first MCP answer** | `v0.3` | `P0` | Solo developer, AI agents | `Built` |
+| **Many writing hosts: pull before commit, safe push rejection** | `v0.3` | `P1` | Solo developer with two machines | `Built` |
+| **Read-only host mode (a server that only reads)** | `v0.3` | `P1` | Home server, CI, runner | `Built` |
 
 ---
 
 ## 2. Problem Statement & Value
 
 ### 2.1 Problem
-In `v0.1` the personal root commits locally only ("allows adding a remote later"). The MCP server pulls any remote-backed root at start, and team approval pushes, but nothing pushes a personal root and nothing says it is ahead of its remote. On the first real user's Mac the personal root held 6 commits and no remote for three days; a second machine (a home server running agents) had no way to read the same memory.
+In `v0.1` the personal root commits locally only ("allows adding a remote later"). The MCP server pulls any remote-backed root at start, and team approval pushes, but nothing pushes a personal root and nothing says it is ahead of its remote. In practice a personal root can sit for days with unpushed commits and no remote, and a second machine (for example a server running agents) has no way to read the same memory.
 
 ### 2.2 Expected Outcome
 - One command links the personal root to a private remote, and warns when the remote is public.
@@ -134,11 +134,11 @@ flowchart TD
 
 ---
 
-## 7. Open Questions
+## 7. Open Questions (resolved 2026-11-29)
 
 | ID | Question | Proposed answer | Status |
 | :--- | :--- | :--- | :--- |
-| **OQ-1** | Default `pushMode`? | `ask` (owner, 2026-11-28). | `Proposed` |
-| **OQ-2** | Should a public remote be refused or only warned? | Refused unless `--allow-public`: personal memory often holds machine and project names. | `Proposed` |
-| **OQ-3** | Should the first MCP answer carry the reminder, or only `status`/`doctor`? | Carry it: the agent can tell the user, and it costs one line once per session. | `Proposed` |
-| **OQ-4** | Read-only host default path? | `~/faber-memory`. | `Proposed` |
+| **OQ-1** | Default `pushMode`? | `ask`. | `Resolved` |
+| **OQ-2** | Should a public remote be refused or only warned? | Refused unless `--allow-public`: personal memory often holds machine and project names. | `Resolved` |
+| **OQ-3** | Should the first MCP answer carry the reminder, or only `status`/`doctor`? | Carry it: the agent can tell the user, and it costs one line once per session. | `Resolved` |
+| **OQ-4** | Read-only host default path? | `~/faber-memory`. | `Resolved` |

@@ -16,3 +16,4 @@ export * from './metrics.js';
 export * from './cache-logs.js';
 export * from './stats.js';
 export * from './doctor.js';
+export * from './personal-remote.js';

@@ -5,6 +5,7 @@ import { getCompiledL0Path, getHomeDir, loadConfig } from './config.js';
 import { compileGlobalL0 } from './compiler.js';
 import { getHeadSha } from './git.js';
 import { formatHygieneErrors, scanHygiene } from './hygiene.js';
+import { getUnpushedReminder, isReadOnlyRoot, READ_ONLY_MESSAGE } from './personal-remote.js';
 import { appendMetric, MAX_GET_FOUND_IDS, ProposeOutcome } from './metrics.js';
 import { createProposal, reconcileAwaitingCommitProposals } from './proposals.js';
 import { loadAllScopes, LoadedAllScopes, resolveProjectRoot } from './store.js';
@@ -85,6 +86,7 @@ export class FaberMemoryMcpServer {
   private lastHeadSignature = '';
   private lastLoaded: LoadedAllScopes | null = null;
   private startupWarnings: string[] = [];
+  private unpushedReminderShown = false;
   private startupPullPromise: Promise<void> | null = null;
 
   constructor(options: {
@@ -160,6 +162,12 @@ export class FaberMemoryMcpServer {
   private drainWarnings(loaded: LoadedAllScopes): string[] {
     const warnings = [...this.startupWarnings, ...loaded.uncommittedWarnings, ...loaded.shadowWarnings];
     this.startupWarnings = [];
+    if (!this.unpushedReminderShown) {
+      // Feature 03 FR-03: once per server process, never in L0 or the tool list.
+      this.unpushedReminderShown = true;
+      const reminder = getUnpushedReminder(loadConfig(this.homeDir), this.homeDir);
+      if (reminder) warnings.push(reminder);
+    }
     return warnings;
   }
 
@@ -327,6 +335,11 @@ export class FaberMemoryMcpServer {
       if (!body) {
         recordPropose('validation_error');
         return errorResponse('body is required.');
+      }
+
+      if (scope === 'personal' && isReadOnlyRoot(config.roots.personal)) {
+        recordPropose('validation_error');
+        return errorResponse(READ_ONLY_MESSAGE);
       }
 
       // Validate target_id for update / supersede (AC-08c1, AC-08c2)

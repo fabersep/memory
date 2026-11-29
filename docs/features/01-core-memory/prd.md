@@ -113,6 +113,7 @@ Solo developers and teams get one lightweight, engine-agnostic, Apache-2.0 CLI a
      - Runs a configurable near-duplicate similarity check against both active and pending entries.
      - If a near-match is found on `create` without `force_new: true`, rejects the proposal and returns the matching entry `id`s and one-line summaries so the agent can choose `update` or `supersede`.
      - Supports `force_new: true` with a mandatory non-empty `reason` (stored on the proposal for human review) to escape similarity false positives.
+     - **Amendment (approved 2026-11-29):** a staged `create` result always says what the similarity check found: `similar` lists up to 3 active or pending entries scoring at or above `similarityHintFloor` (default `0.25`) but below `similarityThreshold`, each with `id`, `scope`, `summary` and `similarity`, plus the line "a related entry exists; prefer update if it is the same fact"; an empty list means none was found. Nothing is blocked by this list.
 - `status` and `sync` are CLI-only commands and are **not** exposed as MCP tools, preventing agents from pulling or mutating active state mid-session.
 
 ### FR-05: Read-Only Active Memory & `pre-memory` Approval Workflow
@@ -179,6 +180,7 @@ Solo developers and teams get one lightweight, engine-agnostic, Apache-2.0 CLI a
   - Common secret patterns (API keys, private key headers, bearer/JWT tokens, high-entropy credential assignments).
   - Machine-specific absolute paths (e.g., `/Users/alice/`, `/home/bob/`, `C:\Users\alice\`) in entry content or compiled L0.
 - Returns clear diagnostic messages identifying the offending line and pattern category while redacting raw secret values from output and logs.
+- **Amendment (approved 2026-11-29):** every finding also says how to fix it. A machine-path finding says `write ~/ or $HOME instead of /Users/<name>/` (the matching home prefix for Linux and Windows); a secret finding says `remove the value; store a pointer to where it lives instead`. The hint is in the MCP error text and in `approve` / `compile --check` output.
 
 ---
 

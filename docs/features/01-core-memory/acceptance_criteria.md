@@ -38,6 +38,7 @@ last_updated: 2026-11-26
 | `AC-08c2` | `FR-04` | Error Handling | `memory_propose` for `supersede` rejects unknown `target_id` | `Passed` |
 | `AC-09` | `FR-04` | Happy Path | Search reflects newly committed entries on `HEAD` change with no on-disk index file created | `Passed` |
 | `AC-10` | `FR-04` | Edge Case | `memory_propose` rejects near-duplicate on `create` and lists matching entry IDs and summaries | `Passed` |
+| `AC-10b` | `FR-04` | Happy Path | A staged `create` lists related entries below the threshold, or an empty `similar` list | `Planned` |
 | `AC-11` | `FR-04` | Edge Case | `memory_propose` allows `force_new: true` with mandatory `reason` to bypass false positive | `Passed` |
 | `AC-12a` | `FR-05` | Happy Path | Agent proposal writes only to external local state `pre-memory` with collision-free ID | `Passed` |
 | `AC-12b` | `FR-05` | Happy Path | Solo `approve` commits to personal Git repo, removes proposal, and recompiles L0 | `Passed` |
@@ -72,6 +73,7 @@ last_updated: 2026-11-26
 | `AC-20a` | `FR-09` | Error Handling | `memory_propose` rejects secrets and machine-specific paths with redacted diagnostics | `Passed` |
 | `AC-20b1` | `FR-09` | Error Handling | `approve` rejects staged proposals containing secrets or machine paths with redacted diagnostics | `Passed` |
 | `AC-20b2` | `FR-09` | Error Handling | `compile --check` fails CI on secrets or machine paths with redacted diagnostics | `Passed` |
+| `AC-20c` | `FR-09` | Error Handling | Hygiene findings carry a fix hint (`~/` or `$HOME` for a machine path) | `Planned` |
 
 ---
 
@@ -198,6 +200,11 @@ last_updated: 2026-11-26
 - **GIVEN:** An active entry `deploy-steps` summarizing deployment checks.
 - **WHEN:** An agent calls `memory_propose` with `action: create` and highly similar summary/body without `force_new: true`.
 - **THEN:** The proposal is rejected, nothing is written to `pre-memory`, and the response lists `deploy-steps` with its one-line summary.
+
+#### Scenario AC-10b: A staged `create` lists related entries below the threshold
+- **GIVEN:** an active entry whose similarity to a new `create` proposal is 0.30 (threshold 0.45, hint floor 0.25), and a second proposal with no entry above 0.25
+- **WHEN:** the agent calls `memory_propose` for each
+- **THEN:** both are staged; the first result's `similar` holds that entry's `id`, `scope`, `summary` and `similarity` with the "prefer update" line, and the second result's `similar` is an empty list
 
 #### Scenario AC-11: Escaping near-match false positive with `force_new`
 - **GIVEN:** An active entry `deploy-steps` that triggers a near-match with a distinct rule `deploy-rollback-window`.
@@ -375,3 +382,8 @@ last_updated: 2026-11-26
 - **GIVEN:** A repository entry containing an API key pattern or `/home/bob/work`.
 - **WHEN:** CI runs `faber-memory compile --check`.
 - **THEN:** The command exits non-zero, reports the pattern category and line number with the raw secret redacted, and writes no files.
+
+#### Scenario AC-20c: Hygiene findings carry a fix hint
+- **GIVEN:** a proposal body containing `/Users/alice/Projects/x` and another containing a bearer token
+- **WHEN:** the agent calls `memory_propose` for each, and `compile --check` runs on an entry with the same path
+- **THEN:** the path finding says `write ~/ or $HOME instead of /Users/<name>/`, the token finding says to store a pointer instead, and the raw token is never printed

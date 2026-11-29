@@ -21,6 +21,7 @@ export const COMPILER_VERSION = getPackageVersion();
 export const DEFAULT_TOKEN_BUDGET = 1500;
 export const DEFAULT_STALE_DAYS = 14;
 export const DEFAULT_SIMILARITY_THRESHOLD = 0.45;
+export const DEFAULT_SIMILARITY_HINT_FLOOR = 0.25;
 export const VALID_TYPES: readonly EntryType[] = [
   'rule',
   'decision',
@@ -54,6 +55,8 @@ export interface UserConfig {
   tokenBudget: number;
   staleDays: number;
   similarityThreshold: number;
+  /** Lower bound for the related-entry notice on a staged create (01 FR-04 amendment). */
+  similarityHintFloor?: number;
   roots: {
     personal?: RootConfig;
     team?: RootConfig;

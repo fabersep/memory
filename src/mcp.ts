@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as readline from 'node:readline';
-import { BM25Index, findNearDuplicates } from './bm25.js';
+import { BM25Index, findNearDuplicates, findRelatedEntries } from './bm25.js';
 import { getCompiledL0Path, getHomeDir, loadConfig } from './config.js';
 import { compileGlobalL0 } from './compiler.js';
 import { getHeadSha } from './git.js';
@@ -12,6 +12,7 @@ import { loadAllScopes, LoadedAllScopes, resolveProjectRoot } from './store.js';
 import { syncAllRoots } from './sync.js';
 import { getPackageVersion } from './version.js';
 import {
+  DEFAULT_SIMILARITY_HINT_FLOOR,
   EntryType,
   L0Mode,
   ProposalAction,
@@ -421,6 +422,18 @@ export class FaberMemoryMcpServer {
           this.homeDir,
         );
         recordPropose('staged');
+        // 01 FR-04 amendment: say what the similarity check found, without blocking.
+        const similar =
+          action === 'create'
+            ? findRelatedEntries(
+                summary,
+                body,
+                loaded.activeEntries,
+                reconcileAwaitingCommitProposals(this.homeDir).filter((p) => p.id !== proposal.id),
+                config.similarityHintFloor ?? DEFAULT_SIMILARITY_HINT_FLOOR,
+                config.similarityThreshold,
+              ).map((m) => ({ id: m.id, scope: m.scope, summary: m.summary, pending: m.pending, similarity: m.similarity }))
+            : [];
         this.lastHeadSignature = '';
         const warnings = this.drainWarnings(loaded);
         return {
@@ -433,6 +446,14 @@ export class FaberMemoryMcpServer {
                   proposal_id: proposal.id,
                   entry_id: proposal.entryId,
                   scope: proposal.scope,
+                  ...(action === 'create'
+                    ? {
+                        similar,
+                        ...(similar.length > 0
+                          ? { similar_note: 'a related entry exists; prefer update if it is the same fact' }
+                          : {}),
+                      }
+                    : {}),
                   warnings,
                 },
                 null,

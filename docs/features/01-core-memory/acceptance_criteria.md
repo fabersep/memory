@@ -38,7 +38,7 @@ last_updated: 2026-11-26
 | `AC-08c2` | `FR-04` | Error Handling | `memory_propose` for `supersede` rejects unknown `target_id` | `Passed` |
 | `AC-09` | `FR-04` | Happy Path | Search reflects newly committed entries on `HEAD` change with no on-disk index file created | `Passed` |
 | `AC-10` | `FR-04` | Edge Case | `memory_propose` rejects near-duplicate on `create` and lists matching entry IDs and summaries | `Passed` |
-| `AC-10b` | `FR-04` | Happy Path | A staged `create` lists related entries below the threshold, or an empty `similar` list | `Planned` |
+| `AC-10b` | `FR-04` | Happy Path | A staged `create` lists related entries below the threshold, or an empty `similar` list | `Passed` |
 | `AC-11` | `FR-04` | Edge Case | `memory_propose` allows `force_new: true` with mandatory `reason` to bypass false positive | `Passed` |
 | `AC-12a` | `FR-05` | Happy Path | Agent proposal writes only to external local state `pre-memory` with collision-free ID | `Passed` |
 | `AC-12b` | `FR-05` | Happy Path | Solo `approve` commits to personal Git repo, removes proposal, and recompiles L0 | `Passed` |
@@ -73,7 +73,7 @@ last_updated: 2026-11-26
 | `AC-20a` | `FR-09` | Error Handling | `memory_propose` rejects secrets and machine-specific paths with redacted diagnostics | `Passed` |
 | `AC-20b1` | `FR-09` | Error Handling | `approve` rejects staged proposals containing secrets or machine paths with redacted diagnostics | `Passed` |
 | `AC-20b2` | `FR-09` | Error Handling | `compile --check` fails CI on secrets or machine paths with redacted diagnostics | `Passed` |
-| `AC-20c` | `FR-09` | Error Handling | Hygiene findings carry a fix hint (`~/` or `$HOME` for a machine path) | `Planned` |
+| `AC-20c` | `FR-09` | Error Handling | Hygiene findings carry a fix hint (`~/` or `$HOME` for a machine path) | `Passed` |
 
 ---
 

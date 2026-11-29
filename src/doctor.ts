@@ -61,6 +61,27 @@ function hasFaberMemoryMcpEntry(filePath: string): boolean {
   }
 }
 
+// 02 FR-06 amendment: memory indexes an engine file loads outside the managed block.
+function extraMemoryIndexes(filePath: string, engine: 'claude-code' | 'antigravity'): string[] {
+  if (!fs.existsSync(filePath)) return [];
+  let content: string;
+  try {
+    content = fs.readFileSync(filePath, 'utf8');
+  } catch {
+    return [];
+  }
+  const start = content.indexOf(BLOCK_START);
+  const end = start === -1 ? -1 : content.indexOf(BLOCK_END, start + BLOCK_START.length);
+  const outside = start !== -1 && end !== -1 ? content.slice(0, start) + content.slice(end + BLOCK_END.length) : content;
+  const found = new Set<string>();
+  if (engine === 'claude-code') {
+    for (const m of outside.matchAll(/^\s*@(\S*MEMORY\.md)\s*$/gim)) found.add(m[1]);
+  } else {
+    for (const m of outside.matchAll(/(?:^|[\s`'"(])([~$\w./\\-]*[\/\\]MEMORY\.md)\b/gim)) found.add(m[1]);
+  }
+  return [...found];
+}
+
 export function runDoctor(options: {
   strict?: boolean;
   homeDir?: string;
@@ -321,6 +342,7 @@ export function runDoctor(options: {
   const specs = getEngineSpecs();
   const wiredEngines: string[] = [];
   const mismatchedEngines: string[] = [];
+  const extraIndexEngines: string[] = [];
 
   for (const engineName of ['claude-code', 'claude-desktop', 'antigravity', 'cursor'] as const) {
     const spec = specs[engineName];
@@ -353,6 +375,14 @@ export function runDoctor(options: {
       }
     }
 
+    if (spec.instructionFile && (engineName === 'claude-code' || engineName === 'antigravity')) {
+      const extras = extraMemoryIndexes(spec.instructionFile(userHome), engineName);
+      if (extras.length > 0) {
+        extraIndexEngines.push(engineName);
+        wiringDetails.push(`${engineName}: loads another memory index outside the managed block: ${extras.join(', ')}.`);
+      }
+    }
+
     if (instrMismatch) {
       mismatchedEngines.push(engineName);
       wiringDetails.push(`${engineName}: managed L0 block path does not match ${l0Path}.`);
@@ -365,9 +395,18 @@ export function runDoctor(options: {
     }
   }
 
+  if (extraIndexEngines.length > 0) {
+    wiringStatus = 'WARN';
+    wiringHint =
+      'Remove the other memory index lines so only the faber-memory managed block loads memory.';
+  }
   if (mismatchedEngines.length > 0) {
     wiringStatus = 'WARN';
-    wiringHint = 'Run "faber-memory init" to update engine pointers to the current compiled MEMORY.md path.';
+    wiringHint = [wiringHint, 'Run "faber-memory init" to update engine pointers to the current compiled MEMORY.md path.']
+      .filter(Boolean)
+      .join(' ');
+  } else if (extraIndexEngines.length > 0) {
+    // already WARN with its hint
   } else if (wiredEngines.length === 0) {
     wiringStatus = 'WARN';
     wiringDetails.push('No AI coding engine appears wired for faber-memory.');

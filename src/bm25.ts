@@ -232,3 +232,18 @@ export function findNearDuplicates(
   matches.sort((a, b) => b.similarity - a.similarity);
   return matches;
 }
+
+/** Entries scoring in [floor, threshold): related but not blocking (01 FR-04 amendment). */
+export function findRelatedEntries(
+  candidateSummary: string,
+  candidateBody: string,
+  activeEntries: MemoryEntry[],
+  pendingProposals: Proposal[],
+  floor: number,
+  threshold: number,
+  limit = 3,
+): NearDuplicateMatch[] {
+  return findNearDuplicates(candidateSummary, candidateBody, activeEntries, pendingProposals, floor)
+    .filter((m) => m.similarity < threshold)
+    .slice(0, limit);
+}

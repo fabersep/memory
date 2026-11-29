@@ -8,11 +8,11 @@ last_updated: 2026-11-26
 
 # FaberSEP Memory (`@fabersep/memory`) — Product Requirements Document (PRD)
 
-> **Approved by the owner on 2026-11-26** ("spec tamamdir simdi").
+> **Approved 2026-11-26.**
 >
 > **Purpose:** Defines the intended behavior, user goals, functional requirements (`FR-01`–`FR-09`), boundaries, and edge cases for `@fabersep/memory` v0.1 (**WHAT** and **WHY**), the foundational Layer 0 open-source component of the FaberSEP engineering context stack (`@fabersep/memory` -> `@fabersep/spec` -> `@fabersep/atlas`). Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md).
 >
-> **Location Note:** Staged in the review ledger; moves to the dedicated `fabersep/memory` repository at implementation start. Tracked on Work board card `#395`.
+> **Location Note:** Staged in a review ledger; moved to the dedicated `fabersep/memory` repository at implementation start.
 
 ---
 
@@ -158,7 +158,7 @@ Solo developers and teams get one lightweight, engine-agnostic, Apache-2.0 CLI a
   - Writes pointers **only** into user-level uncommitted files (never writes machine-specific paths into committed project files such as a repo's `AGENTS.md` or `CLAUDE.md`).
   - Always compiles L0 once **before** writing any pointer so no engine points at a missing file.
   - Edits existing user instruction files only inside idempotent managed blocks (`<!-- faber-memory:start -->` ... `<!-- faber-memory:end -->`).
-  - Applies by default and saves a `.bak` backup before the first edit; `--preview` (alias `--dry-run`) prints the diff without writing; `--apply` is kept as an alias (owner decision 2026-11-27, Work board #400). When no personal or team root is configured, `init` first creates the personal repo (default `~/.faber/memory`, or `init <folder>`), so `setup` is optional for solo use (owner decision 2026-11-28).
+  - Applies by default and saves a `.bak` backup before the first edit; `--preview` (alias `--dry-run`) prints the diff without writing; `--apply` is kept as an alias (decided 2026-11-27). When no personal or team root is configured, `init` first creates the personal repo (default `~/.faber/memory`, or `init <folder>`), so `setup` is optional for solo use (decided 2026-11-28).
   - `faber-memory init --undo` removes **only** the managed blocks and the MCP entries added by `init`; it preserves any user edits outside the managed blocks and prints the `.bak` path without auto-restoring it.
   - Any optional hint committed to a project repository is a single pathless line (`Project memory: run npx @fabersep/memory init`).
 - **Per-Engine Delivery Matrix (unverified cells remain `UNKNOWN` / `GAP` until verified against the real tool prior to release):**
@@ -226,7 +226,7 @@ flowchart TD
 
 ## 7. Open Questions & Dependencies
 
-All v0.1 product questions (`OQ-1`–`OQ-6`) were resolved by the owner on 2026-11-26:
+All v0.1 product questions (`OQ-1`–`OQ-6`) were resolved on 2026-11-26:
 
 | ID | Decision | Impact | Status |
 | :--- | :--- | :--- | :--- |
@@ -235,4 +235,4 @@ All v0.1 product questions (`OQ-1`–`OQ-6`) were resolved by the owner on 2026-
 | **OQ-3** | Team submit supports direct push to `main` via throwaway worktree when branch protection is off, with automatic fallback to PR branch (`memory/proposal-<id>` + compare URL) when protected, plus explicit `pr` mode option. | Team workflow | `Resolved` |
 | **OQ-4** | Default personal path `~/.faber/memory`; npm package `@fabersep/memory` (Apache-2.0). | Packaging | `Resolved` |
 | **OQ-5** | Drop SQLite/FTS5 in v0.1; use pure-JS in-memory BM25 index (`F-4`). | Architecture | `Resolved` |
-| **OQ-6** | Convert Brain's legacy frontmatter (`name`, `description`, `metadata.scope`) via `import` only. | Schema simplicity | `Resolved` |
+| **OQ-6** | Convert legacy frontmatter (`name`, `description`, `metadata.scope`) via `import` only. | Schema simplicity | `Resolved` |

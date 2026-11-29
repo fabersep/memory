@@ -8,11 +8,9 @@ last_updated: 2026-11-27
 
 # FaberSEP Memory v0.2: Metrics, Stats & Doctor — Product Requirements Document (PRD)
 
-> **Approved by the owner on 2026-11-27** ("sorular hepsi onerilerin tamam. dokumanlari guncelle. Sonra gelistirmeye baslayacagiz.").
+> **Approved 2026-11-27.**
 >
 > **Purpose:** Defines the intended behavior, user goals, functional requirements (`FR-01`–`FR-06`), boundaries, and edge cases for `@fabersep/memory` v0.2 local observability, prompt-cache measurement, anonymized benchmark export, and read-only health diagnostics (**WHAT** and **WHY**). Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md).
->
-> **Tracking:** Work board card `#396` (under roadmap `#390`).
 >
 > **State directory convention:** Throughout this specification, the **state directory** refers to `$FABER_MEMORY_HOME/state` (defaulting to `~/.config/faber-memory/state` when `FABER_MEMORY_HOME` is unset).
 
@@ -176,8 +174,8 @@ flowchart TD
 | ID | Question / Dependency | Impact | Status |
 | :--- | :--- | :--- | :--- |
 | **GAP-01** | Cursor and Codex local session log paths and token-counter schemas are unverified. | `stats --cache` excludes Cursor/Codex in v0.2 and reports them as unsupported. | `Deferred` |
-| **OQ-1** | Store found entry IDs in local `metrics.jsonl` as raw `scope:id` (rather than salted hashes), since local `MEMORY.md` is already plaintext and `--share` strips all IDs. | Local ledger readability; zero exposure in `--share`. | `Resolved (Owner, 2026-11-27)` |
-| **OQ-3** | Cap `--days` at `90` to match the 90-day ledger retention window. | Window matches retention cleanly without partial-history distortion. | `Resolved (Owner, 2026-11-27)` |
-| **OQ-4** | In `doctor`, report `FAIL` when zero roots are configured and `WARN` when only a `team` root is configured (no `personal` root). | Clear user messaging and CI exit behavior for team-only setups. | `Resolved (Owner, 2026-11-27)` |
-| **OQ-5** | For Antigravity, `--cache` reports cache hit % grouped by model without L0 prefix-break correlation (with an informational note explaining Antigravity reads L0 via tool call rather than static prefix injection). | Confirmed acceptable for v0.2 scope. | `Resolved (Owner, 2026-11-27)` |
+| **OQ-1** | Store found entry IDs in local `metrics.jsonl` as raw `scope:id` (rather than salted hashes), since local `MEMORY.md` is already plaintext and `--share` strips all IDs. | Local ledger readability; zero exposure in `--share`. | `Resolved (2026-11-27)` |
+| **OQ-3** | Cap `--days` at `90` to match the 90-day ledger retention window. | Window matches retention cleanly without partial-history distortion. | `Resolved (2026-11-27)` |
+| **OQ-4** | In `doctor`, report `FAIL` when zero roots are configured and `WARN` when only a `team` root is configured (no `personal` root). | Clear user messaging and CI exit behavior for team-only setups. | `Resolved (2026-11-27)` |
+| **OQ-5** | For Antigravity, `--cache` reports cache hit % grouped by model without L0 prefix-break correlation (with an informational note explaining Antigravity reads L0 via tool call rather than static prefix injection). | Confirmed acceptable for v0.2 scope. | `Resolved (2026-11-27)` |
 | **DEP-01** | Deferred Remote MCP (Streamable HTTP + token auth for mobile/web chat clients) tracked separately as future feature `03-remote-mcp`. | Keeps v0.2 zero-network and clean. | `Deferred` |

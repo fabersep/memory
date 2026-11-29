@@ -8,7 +8,7 @@ last_updated: 2026-11-27
 
 # FaberSEP Memory v0.2: Metrics, Stats & Doctor — Acceptance Criteria (BDD)
 
-> **Approved by the owner on 2026-11-27** ("sorular hepsi onerilerin tamam. dokumanlari guncelle. Sonra gelistirmeye baslayacagiz.").
+> **Approved 2026-11-27.**
 >
 > **Purpose:** Defines the testable behavioral contract for `@fabersep/memory` v0.2 (`02-metrics-and-stats`) using atomic **GIVEN / WHEN / THEN** scenarios. Serves as the shared verification truth for developers, reviewers, and AI coding agents.
 >

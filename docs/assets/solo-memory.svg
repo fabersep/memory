@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 390" width="920" height="390" role="img" aria-label="Animation: You type 'We use pnpm here, not npm.' in Claude Code and press Enter. It proposes use-pnpm, you approve it once in faber-memory, then switch to Antigravity and Codex — each reads use-pnpm automatically and runs pnpm.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 430" width="920" height="430" role="img" aria-label="Animation: You type 'We use pnpm here, not npm.' in Claude Code and press Enter. It proposes use-pnpm, you approve it once in faber-memory, then switch to Antigravity and Codex — each reads use-pnpm automatically and runs pnpm.">
 <style>
 :root {
   --bg: #ffffff;
@@ -17,6 +17,8 @@
   --good: #1a7f37;
   --good-bg: #dafbe1;
   --good-line: #4ac26b;
+  --claude: #d97757;
+  --agy: #2563eb;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -36,6 +38,8 @@
     --good: #3fb950;
     --good-bg: #12261e;
     --good-line: #2ea043;
+    --claude: #e08b6d;
+    --agy: #60a5fa;
   }
 }
 
@@ -59,20 +63,21 @@ text {
 .sm { font-size: 13px; }
 .md { font-size: 15px; }
 .lg { font-size: 18px; font-weight: 700; }
-.xl { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+.head { font-size: 21px; font-weight: 700; letter-spacing: -0.015em; }
+.xl { font-size: 22px; font-weight: 700; letter-spacing: -0.015em; }
 .track { fill: none; stroke: var(--line); stroke-width: 2; stroke-linecap: round; }
 
 /* 28s calm, readable sequence */
 .sc1 { animation: kSc1 28s ease-in-out infinite; opacity: 0; }
 .type-cover { animation: kTypeCover 28s steps(26, end) infinite; }
 .type-cursor { animation: kCursor 28s steps(26, end) infinite; opacity: 0; }
-.enter-key { animation: kEnter 28s ease-in-out infinite; opacity: 0; transform-origin: 509px 101px; }
+.enter-key { animation: kEnter 28s ease-in-out infinite; opacity: 0; transform-origin: 509px 141px; }
 .sc1-prop { animation: kSc1Prop 28s ease-in-out infinite; opacity: 0; }
 
 .sc2 { animation: kSc2 28s ease-in-out infinite; opacity: 0; }
 .sc2-btn-idle { animation: kSc2Idle 28s linear infinite; }
 .sc2-btn-done { animation: kSc2Done 28s linear infinite; opacity: 0; }
-.sc2-ring { animation: kSc2Ring 28s ease-out infinite; opacity: 0; transform-origin: 299px 188px; }
+.sc2-ring { animation: kSc2Ring 28s ease-out infinite; opacity: 0; transform-origin: 299px 228px; }
 .sc2-saved { animation: kSc2Done 28s ease-in-out infinite; opacity: 0; }
 
 .sc3 { animation: kSc3 28s ease-in-out infinite; opacity: 0; }
@@ -91,7 +96,7 @@ text {
 .dock-ready { animation: kDockReady 28s ease-in-out infinite; opacity: 0; }
 .dock-glow { animation: kDockReady 28s ease-in-out infinite; opacity: 0; }
 
-/* Scene 1: Claude Code (0% -> 27%, 0s -> 7.6s) */
+/* Scene 1: Claude Code (0% -> 27%) */
 @keyframes kSc1 {
   0% { opacity: 0; transform: translateY(6px); }
   2%, 25% { opacity: 1; transform: translateY(0); }
@@ -121,7 +126,7 @@ text {
   27%, 100% { opacity: 0; transform: translateY(0); }
 }
 
-/* Scene 2: Approve (27% -> 46%, 7.6s -> 12.9s) */
+/* Scene 2: Approve (27% -> 46%) */
 @keyframes kSc2 {
   0%, 26.5% { opacity: 0; transform: translateY(6px); }
   29%, 44% { opacity: 1; transform: translateY(0); }
@@ -143,7 +148,7 @@ text {
   100% { opacity: 0; transform: scale(1.3); }
 }
 
-/* Scene 3: Antigravity (46% -> 65%, 12.9s -> 18.2s) */
+/* Scene 3: Antigravity (46% -> 65%) */
 @keyframes kSc3 {
   0%, 45.5% { opacity: 0; transform: translateY(6px); }
   48%, 63% { opacity: 1; transform: translateY(0); }
@@ -160,7 +165,7 @@ text {
   65%, 100% { opacity: 0; transform: translateY(0); }
 }
 
-/* Scene 4: Codex (65% -> 84%, 18.2s -> 23.5s) */
+/* Scene 4: Codex (65% -> 84%) */
 @keyframes kSc4 {
   0%, 64.5% { opacity: 0; transform: translateY(6px); }
   67%, 82% { opacity: 1; transform: translateY(0); }
@@ -177,7 +182,7 @@ text {
   84%, 100% { opacity: 0; transform: translateY(0); }
 }
 
-/* Scene 5: Finale (84% -> 100%, 23.5s -> 28s) */
+/* Scene 5: Finale (84% -> 100%) */
 @keyframes kSc5 {
   0%, 83.5% { opacity: 0; transform: translateY(5px); }
   86%, 97% { opacity: 1; transform: translateY(0); }
@@ -222,180 +227,215 @@ text {
 </style>
 
 <!-- Background -->
-<rect class="bg" x="0.5" y="0.5" width="919" height="389" rx="16"/>
+<rect class="bg" x="0.5" y="0.5" width="919" height="429" rx="16"/>
 
-<!-- ===================== MAIN STAGE (x=160..760, y=24..254) ===================== -->
-
-<!-- SCENE 1: CLAUDE CODE -->
+<!-- ===================== SCENE 1: CLAUDE CODE ===================== -->
 <g class="sc1">
-  <rect x="160" y="24" width="600" height="230" rx="16" class="card"/>
-  <path d="M 160 40 Q 160 24 176 24 L 744 24 Q 760 24 760 40 L 760 60 L 160 60 Z" class="chrome"/>
-  <line x1="160" y1="60" x2="760" y2="60" stroke="var(--line-soft)"/>
-  <circle cx="182" cy="42" r="5" fill="#ff5f56"/>
-  <circle cx="198" cy="42" r="5" fill="#ffbd2e"/>
-  <circle cx="214" cy="42" r="5" fill="#27c93f"/>
-  <text x="460" y="47" class="sm" font-weight="700" text-anchor="middle">Claude Code</text>
+  <!-- Large Header + Claude Starburst Icon -->
+  <g transform="translate(384, 38)">
+    <g stroke="var(--claude)" stroke-width="2.4" stroke-linecap="round">
+      <line x1="0" y1="-10" x2="0" y2="10"/>
+      <line x1="-10" y1="0" x2="10" y2="0"/>
+      <line x1="-7.2" y1="-7.2" x2="7.2" y2="7.2"/>
+      <line x1="7.2" y1="-7.2" x2="-7.2" y2="7.2"/>
+    </g>
+    <circle cx="0" cy="0" r="2.6" fill="var(--claude)"/>
+  </g>
+  <text x="404" y="45" class="head">Claude Code</text>
+
+  <!-- Window -->
+  <rect x="160" y="66" width="600" height="228" rx="16" class="card"/>
+  <path d="M 160 82 Q 160 66 176 66 L 744 66 Q 760 66 760 82 L 760 100 L 160 100 Z" class="chrome"/>
+  <line x1="160" y1="100" x2="760" y2="100" stroke="var(--line-soft)"/>
+  <circle cx="182" cy="83" r="5" fill="#ff5f56"/>
+  <circle cx="198" cy="83" r="5" fill="#ffbd2e"/>
+  <circle cx="214" cy="83" r="5" fill="#27c93f"/>
 
   <!-- Prompt chevron -->
-  <text x="196" y="106" class="md mono accent-txt">❯</text>
+  <text x="196" y="146" class="md mono accent-txt">❯</text>
 
   <!-- Typewriter text + sliding cover mask -->
-  <text x="218" y="106" class="md mono">We use pnpm here, not npm.</text>
-  <rect x="218" y="86" width="252" height="28" fill="var(--card)" class="type-cover"/>
-  <!-- Moving typing cursor -->
-  <rect x="218" y="91" width="2.5" height="19" rx="1" fill="var(--accent)" class="type-cursor"/>
+  <text x="218" y="146" class="md mono">We use pnpm here, not npm.</text>
+  <rect x="218" y="126" width="252" height="28" fill="var(--card)" class="type-cover"/>
+  <rect x="218" y="131" width="2.5" height="19" rx="1" fill="var(--accent)" class="type-cursor"/>
 
   <!-- Enter keycap press -->
   <g class="enter-key">
-    <rect x="476" y="88" width="66" height="26" rx="6" fill="var(--accent-bg)" stroke="var(--accent)" stroke-width="1.2"/>
-    <text x="509" y="105" class="xs mono accent-txt" text-anchor="middle">↵ Enter</text>
+    <rect x="476" y="128" width="66" height="26" rx="6" fill="var(--accent-bg)" stroke="var(--accent)" stroke-width="1.2"/>
+    <text x="509" y="145" class="xs mono accent-txt" text-anchor="middle">↵ Enter</text>
   </g>
 
-  <!-- Proposal pill (appears after Enter) -->
+  <!-- Proposal pill -->
   <g class="sc1-prop">
-    <rect x="196" y="136" width="380" height="52" rx="12" fill="var(--amber-bg)" stroke="var(--amber-line)" stroke-dasharray="5 3" stroke-width="1.4"/>
-    <circle cx="218" cy="162" r="5" fill="var(--amber)"/>
-    <text x="234" y="167" class="sm amber-txt">Proposes memory:  <tspan class="mono">use-pnpm</tspan></text>
-    <text x="196" y="218" class="xs muted">Draft only — waits for your approval before saving.</text>
+    <rect x="196" y="176" width="380" height="52" rx="12" fill="var(--amber-bg)" stroke="var(--amber-line)" stroke-dasharray="5 3" stroke-width="1.4"/>
+    <circle cx="218" cy="202" r="5" fill="var(--amber)"/>
+    <text x="234" y="207" class="sm amber-txt">Proposes memory:  <tspan class="mono">use-pnpm</tspan></text>
+    <text x="196" y="258" class="xs muted">Draft only — waits for your approval before saving.</text>
   </g>
 </g>
 
-<!-- SCENE 2: APPROVE IN WEB UI -->
+<!-- ===================== SCENE 2: APPROVE IN FABER-MEMORY ===================== -->
 <g class="sc2">
-  <rect x="184" y="28" width="552" height="222" rx="16" class="card"/>
-  <path d="M 184 44 Q 184 28 200 28 L 720 28 Q 736 28 736 44 L 736 64 L 184 64 Z" class="chrome"/>
-  <line x1="184" y1="64" x2="736" y2="64" stroke="var(--line-soft)"/>
-  <circle cx="206" cy="46" r="5" fill="#ff5f56"/>
-  <circle cx="222" cy="46" r="5" fill="#ffbd2e"/>
-  <circle cx="238" cy="46" r="5" fill="#27c93f"/>
-  <text x="460" y="51" class="xs mono muted" text-anchor="middle">faber-memory web · Review</text>
+  <!-- Large Header + Faber Memory Vertical Logo -->
+  <g transform="translate(384, 38)">
+    <circle cx="0" cy="-7" r="4.2" fill="none" stroke="var(--good)" stroke-width="2.2"/>
+    <line x1="0" y1="-2.5" x2="0" y2="3.5" stroke="var(--good)" stroke-width="2.2"/>
+    <circle cx="0" cy="7.5" r="4.2" fill="var(--good)"/>
+  </g>
+  <text x="402" y="45" class="head mono">faber-memory</text>
 
-  <text x="224" y="108" class="lg mono">use-pnpm</text>
-  <rect x="330" y="91" width="44" height="22" rx="11" class="panel"/>
-  <text x="352" y="106" class="xs muted" font-weight="600" text-anchor="middle">rule</text>
+  <!-- Window -->
+  <rect x="184" y="68" width="552" height="224" rx="16" class="card"/>
+  <path d="M 184 84 Q 184 68 200 68 L 720 68 Q 736 68 736 84 L 736 102 L 184 102 Z" class="chrome"/>
+  <line x1="184" y1="102" x2="736" y2="102" stroke="var(--line-soft)"/>
+  <circle cx="206" cy="85" r="5" fill="#ff5f56"/>
+  <circle cx="222" cy="85" r="5" fill="#ffbd2e"/>
+  <circle cx="238" cy="85" r="5" fill="#27c93f"/>
+  <rect x="652" y="74" width="66" height="22" rx="11" fill="var(--bg)" stroke="var(--line)"/>
+  <text x="685" y="89" class="xs muted" font-weight="600" text-anchor="middle">Review</text>
 
-  <text x="224" y="138" class="md muted">Use pnpm, never npm, in all repositories.</text>
+  <text x="224" y="148" class="lg mono">use-pnpm</text>
+  <rect x="330" y="131" width="44" height="22" rx="11" class="panel"/>
+  <text x="352" y="146" class="xs muted" font-weight="600" text-anchor="middle">rule</text>
 
-  <!-- Approve button (idle -> approved) -->
+  <text x="224" y="178" class="md muted">Use pnpm, never npm, in all repositories.</text>
+
+  <!-- Approve button -->
   <g class="sc2-btn-idle">
-    <rect x="224" y="166" width="150" height="44" rx="10" fill="var(--accent)"/>
-    <text x="299" y="193" class="md white-txt" text-anchor="middle">Approve</text>
+    <rect x="224" y="206" width="150" height="44" rx="10" fill="var(--accent)"/>
+    <text x="299" y="233" class="md white-txt" text-anchor="middle">Approve</text>
   </g>
   <g class="sc2-btn-done">
-    <rect x="224" y="166" width="150" height="44" rx="10" fill="var(--good)"/>
-    <text x="299" y="193" class="md white-txt" text-anchor="middle">Approved ✓</text>
+    <rect x="224" y="206" width="150" height="44" rx="10" fill="var(--good)"/>
+    <text x="299" y="233" class="md white-txt" text-anchor="middle">Approved ✓</text>
   </g>
-  <rect x="219" y="161" width="160" height="54" rx="13" fill="none" stroke="var(--good)" stroke-width="2.5" class="sc2-ring"/>
+  <rect x="219" y="201" width="160" height="54" rx="13" fill="none" stroke="var(--good)" stroke-width="2.5" class="sc2-ring"/>
 
-  <text x="396" y="193" class="sm good-txt sc2-saved">Saved to faber-memory</text>
+  <text x="396" y="233" class="sm good-txt sc2-saved">Saved to faber-memory</text>
 </g>
 
-<!-- SCENE 3: SWITCH TO ANTIGRAVITY -->
+<!-- ===================== SCENE 3: SWITCH TO ANTIGRAVITY ===================== -->
 <g class="sc3">
-  <rect x="160" y="24" width="600" height="230" rx="16" class="card"/>
-  <path d="M 160 40 Q 160 24 176 24 L 744 24 Q 760 24 760 40 L 760 60 L 160 60 Z" class="chrome"/>
-  <line x1="160" y1="60" x2="760" y2="60" stroke="var(--line-soft)"/>
-  <circle cx="182" cy="42" r="5" fill="#ff5f56"/>
-  <circle cx="198" cy="42" r="5" fill="#ffbd2e"/>
-  <circle cx="214" cy="42" r="5" fill="#27c93f"/>
-  <text x="460" y="47" class="sm" font-weight="700" text-anchor="middle">Antigravity</text>
-  <rect x="646" y="31" width="98" height="22" rx="11" fill="var(--bg)" stroke="var(--line)"/>
-  <text x="695" y="46" class="xs muted" font-weight="600" text-anchor="middle">Switched tool</text>
+  <!-- Large Header + Antigravity Levitation Icon -->
+  <g transform="translate(390, 38)">
+    <path d="M -9 8 L 0 -10 L 9 8" fill="none" stroke="var(--agy)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M -5.5 2.5 Q 0 -1.5 5.5 2.5" fill="none" stroke="var(--agy)" stroke-width="2.2" stroke-linecap="round"/>
+  </g>
+  <text x="410" y="45" class="head">Antigravity</text>
+
+  <!-- Window -->
+  <rect x="160" y="66" width="600" height="228" rx="16" class="card"/>
+  <path d="M 160 82 Q 160 66 176 66 L 744 66 Q 760 66 760 82 L 760 100 L 160 100 Z" class="chrome"/>
+  <line x1="160" y1="100" x2="760" y2="100" stroke="var(--line-soft)"/>
+  <circle cx="182" cy="83" r="5" fill="#ff5f56"/>
+  <circle cx="198" cy="83" r="5" fill="#ffbd2e"/>
+  <circle cx="214" cy="83" r="5" fill="#27c93f"/>
+  <rect x="646" y="72" width="98" height="22" rx="11" fill="var(--bg)" stroke="var(--line)"/>
+  <text x="695" y="87" class="xs muted" font-weight="600" text-anchor="middle">Switched tool</text>
 
   <!-- Memory badge -->
   <g class="sc3-badge">
-    <rect x="196" y="76" width="176" height="24" rx="12" fill="var(--good-bg)"/>
-    <text x="284" y="92" class="xs mono good-txt" text-anchor="middle">↑ reads use-pnpm.md</text>
+    <rect x="196" y="116" width="176" height="24" rx="12" fill="var(--good-bg)"/>
+    <text x="284" y="132" class="xs mono good-txt" text-anchor="middle">↑ reads use-pnpm.md</text>
   </g>
 
   <!-- Prompt -->
-  <text x="196" y="134" class="md"><tspan class="muted">You:</tspan>  “Install project dependencies.”</text>
+  <text x="196" y="174" class="md"><tspan class="muted">You:</tspan>  “Install project dependencies.”</text>
 
   <!-- Result bar -->
   <g class="sc3-res">
-    <rect x="196" y="156" width="528" height="62" rx="12" fill="var(--good-bg)" stroke="var(--good-line)" stroke-width="1.4"/>
-    <text x="220" y="193" class="lg mono good-txt">pnpm install</text>
-    <circle cx="690" cy="187" r="16" fill="var(--good)"/>
-    <text x="690" y="193" class="md white-txt" text-anchor="middle">✓</text>
+    <rect x="196" y="196" width="528" height="62" rx="12" fill="var(--good-bg)" stroke="var(--good-line)" stroke-width="1.4"/>
+    <text x="220" y="233" class="lg mono good-txt">pnpm install</text>
+    <circle cx="690" cy="227" r="16" fill="var(--good)"/>
+    <text x="690" y="233" class="md white-txt" text-anchor="middle">✓</text>
   </g>
 </g>
 
-<!-- SCENE 4: SWITCH TO CODEX -->
+<!-- ===================== SCENE 4: SWITCH TO CODEX ===================== -->
 <g class="sc4">
-  <rect x="160" y="24" width="600" height="230" rx="16" class="card"/>
-  <path d="M 160 40 Q 160 24 176 24 L 744 24 Q 760 24 760 40 L 760 60 L 160 60 Z" class="chrome"/>
-  <line x1="160" y1="60" x2="760" y2="60" stroke="var(--line-soft)"/>
-  <circle cx="182" cy="42" r="5" fill="#ff5f56"/>
-  <circle cx="198" cy="42" r="5" fill="#ffbd2e"/>
-  <circle cx="214" cy="42" r="5" fill="#27c93f"/>
-  <text x="460" y="47" class="sm" font-weight="700" text-anchor="middle">Codex</text>
-  <rect x="636" y="31" width="108" height="22" rx="11" fill="var(--bg)" stroke="var(--line)"/>
-  <text x="690" y="46" class="xs muted" font-weight="600" text-anchor="middle">Switched again</text>
+  <!-- Large Header + Codex Geometric Knot Icon -->
+  <g transform="translate(416, 38)">
+    <polygon points="0,-10 8.7,-5 8.7,5 0,10 -8.7,5 -8.7,-5" fill="none" stroke="var(--fg)" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="0" cy="0" r="3.2" fill="none" stroke="var(--fg)" stroke-width="1.8"/>
+    <line x1="0" y1="-10" x2="0" y2="-3.2" stroke="var(--fg)" stroke-width="1.8"/>
+    <line x1="8.7" y1="5" x2="2.8" y2="1.6" stroke="var(--fg)" stroke-width="1.8"/>
+    <line x1="-8.7" y1="5" x2="-2.8" y2="1.6" stroke="var(--fg)" stroke-width="1.8"/>
+  </g>
+  <text x="436" y="45" class="head">Codex</text>
+
+  <!-- Window -->
+  <rect x="160" y="66" width="600" height="228" rx="16" class="card"/>
+  <path d="M 160 82 Q 160 66 176 66 L 744 66 Q 760 66 760 82 L 760 100 L 160 100 Z" class="chrome"/>
+  <line x1="160" y1="100" x2="760" y2="100" stroke="var(--line-soft)"/>
+  <circle cx="182" cy="83" r="5" fill="#ff5f56"/>
+  <circle cx="198" cy="83" r="5" fill="#ffbd2e"/>
+  <circle cx="214" cy="83" r="5" fill="#27c93f"/>
+  <rect x="636" y="72" width="108" height="22" rx="11" fill="var(--bg)" stroke="var(--line)"/>
+  <text x="690" y="87" class="xs muted" font-weight="600" text-anchor="middle">Switched again</text>
 
   <!-- Memory badge -->
   <g class="sc4-badge">
-    <rect x="196" y="76" width="176" height="24" rx="12" fill="var(--good-bg)"/>
-    <text x="284" y="92" class="xs mono good-txt" text-anchor="middle">↑ reads use-pnpm.md</text>
+    <rect x="196" y="116" width="176" height="24" rx="12" fill="var(--good-bg)"/>
+    <text x="284" y="132" class="xs mono good-txt" text-anchor="middle">↑ reads use-pnpm.md</text>
   </g>
 
   <!-- Prompt -->
-  <text x="196" y="134" class="md"><tspan class="muted">You:</tspan>  “Add zod to the project.”</text>
+  <text x="196" y="174" class="md"><tspan class="muted">You:</tspan>  “Add zod to the project.”</text>
 
   <!-- Result bar -->
   <g class="sc4-res">
-    <rect x="196" y="156" width="528" height="62" rx="12" fill="var(--good-bg)" stroke="var(--good-line)" stroke-width="1.4"/>
-    <text x="220" y="193" class="lg mono good-txt">pnpm add zod</text>
-    <circle cx="690" cy="187" r="16" fill="var(--good)"/>
-    <text x="690" y="193" class="md white-txt" text-anchor="middle">✓</text>
+    <rect x="196" y="196" width="528" height="62" rx="12" fill="var(--good-bg)" stroke="var(--good-line)" stroke-width="1.4"/>
+    <text x="220" y="233" class="lg mono good-txt">pnpm add zod</text>
+    <circle cx="690" cy="227" r="16" fill="var(--good)"/>
+    <text x="690" y="233" class="md white-txt" text-anchor="middle">✓</text>
   </g>
 </g>
 
-<!-- SCENE 5: FINALE SUMMARY (also static fallback for reduced-motion) -->
+<!-- ===================== SCENE 5: FINALE SUMMARY ===================== -->
 <g class="sc5">
-  <rect x="160" y="24" width="600" height="230" rx="16" class="panel"/>
-  <text x="460" y="90" class="xl" text-anchor="middle">Switch AI tools. Never start over.</text>
+  <rect x="160" y="66" width="600" height="228" rx="16" class="panel"/>
+  <text x="460" y="132" class="xl" text-anchor="middle">Switch AI tools. Never start over.</text>
 
-  <!-- 3 tool badges with checkmarks -->
-  <rect x="218" y="118" width="152" height="40" rx="20" fill="var(--good-bg)" stroke="var(--good-line)" stroke-width="1.4"/>
-  <text x="294" y="143" class="sm good-txt" text-anchor="middle">Claude Code  ✓</text>
+  <rect x="218" y="160" width="152" height="40" rx="20" fill="var(--good-bg)" stroke="var(--good-line)" stroke-width="1.4"/>
+  <text x="294" y="185" class="sm good-txt" text-anchor="middle">Claude Code  ✓</text>
 
-  <rect x="386" y="118" width="148" height="40" rx="20" fill="var(--good-bg)" stroke="var(--good-line)" stroke-width="1.4"/>
-  <text x="460" y="143" class="sm good-txt" text-anchor="middle">Antigravity  ✓</text>
+  <rect x="386" y="160" width="148" height="40" rx="20" fill="var(--good-bg)" stroke="var(--good-line)" stroke-width="1.4"/>
+  <text x="460" y="185" class="sm good-txt" text-anchor="middle">Antigravity  ✓</text>
 
-  <rect x="550" y="118" width="152" height="40" rx="20" fill="var(--good-bg)" stroke="var(--good-line)" stroke-width="1.4"/>
-  <text x="626" y="143" class="sm good-txt" text-anchor="middle">Codex  ✓</text>
+  <rect x="550" y="160" width="152" height="40" rx="20" fill="var(--good-bg)" stroke="var(--good-line)" stroke-width="1.4"/>
+  <text x="626" y="185" class="sm good-txt" text-anchor="middle">Codex  ✓</text>
 
-  <text x="460" y="200" class="sm muted" text-anchor="middle">One local memory on your machine — also works with Cursor &amp; Claude Desktop.</text>
+  <text x="460" y="242" class="sm muted" text-anchor="middle">One local memory on your machine — also works with Cursor &amp; Claude Desktop.</text>
 </g>
 
 <!-- ===================== STAGE <-> MEMORY CONNECTOR ===================== -->
-<path d="M 460 254 L 460 294" class="track"/>
-<path d="M 460 254 L 460 294" fill="none" stroke="var(--good)" stroke-width="3" stroke-linecap="round" class="beam-down"/>
-<path d="M 460 294 L 460 254" fill="none" stroke="var(--good)" stroke-width="3" stroke-linecap="round" class="beam-up"/>
+<path d="M 460 294 L 460 334" class="track"/>
+<path d="M 460 294 L 460 334" fill="none" stroke="var(--good)" stroke-width="3" stroke-linecap="round" class="beam-down"/>
+<path d="M 460 334 L 460 294" fill="none" stroke="var(--good)" stroke-width="3" stroke-linecap="round" class="beam-up"/>
 
 <!-- ===================== PERSISTENT LOCAL MEMORY DOCK ===================== -->
 <g>
-  <rect x="160" y="294" width="600" height="72" rx="14" class="panel"/>
-  <rect x="160" y="294" width="600" height="72" rx="14" fill="var(--good-bg)" stroke="var(--good-line)" stroke-width="1.6" class="dock-glow"/>
+  <rect x="160" y="334" width="600" height="72" rx="14" class="panel"/>
+  <rect x="160" y="334" width="600" height="72" rx="14" fill="var(--good-bg)" stroke="var(--good-line)" stroke-width="1.6" class="dock-glow"/>
 
-  <!-- Git icon -->
-  <circle cx="192" cy="320" r="5" fill="none" stroke="var(--good)" stroke-width="2"/>
-  <line x1="192" y1="325" x2="192" y2="339" stroke="var(--good)" stroke-width="2"/>
-  <circle cx="192" cy="344" r="5" fill="var(--good)"/>
+  <!-- Faber Memory vertical logo (hollow -> line -> solid) -->
+  <circle cx="192" cy="360" r="5" fill="none" stroke="var(--good)" stroke-width="2.2"/>
+  <line x1="192" y1="365" x2="192" y2="379" stroke="var(--good)" stroke-width="2.2"/>
+  <circle cx="192" cy="384" r="5" fill="var(--good)"/>
 
-  <text x="212" y="326" class="sm mono" font-weight="700">faber-memory</text>
-  <text x="212" y="345" class="xs muted">Plain Markdown · Git · Zero cloud</text>
+  <text x="212" y="366" class="sm mono" font-weight="700">faber-memory</text>
+  <text x="212" y="385" class="xs muted">Plain Markdown · Git · Zero cloud</text>
 
   <!-- Waiting state -->
   <g class="dock-wait">
-    <rect x="546" y="316" width="186" height="28" rx="14" fill="var(--card)" stroke="var(--line)" stroke-dasharray="4 3"/>
-    <text x="639" y="334" class="xs muted" text-anchor="middle">waiting for approval…</text>
+    <rect x="546" y="356" width="186" height="28" rx="14" fill="var(--card)" stroke="var(--line)" stroke-dasharray="4 3"/>
+    <text x="639" y="374" class="xs muted" text-anchor="middle">waiting for approval…</text>
   </g>
 
   <!-- Ready state -->
   <g class="dock-ready">
-    <rect x="582" y="316" width="150" height="28" rx="14" fill="var(--card)" stroke="var(--good-line)" stroke-width="1.4"/>
-    <text x="657" y="334" class="xs mono good-txt" text-anchor="middle">use-pnpm.md ✓</text>
+    <rect x="582" y="356" width="150" height="28" rx="14" fill="var(--card)" stroke="var(--good-line)" stroke-width="1.4"/>
+    <text x="657" y="374" class="xs mono good-txt" text-anchor="middle">use-pnpm.md ✓</text>
   </g>
 </g>
 </svg>

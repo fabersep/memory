@@ -1,6 +1,16 @@
 // Self-contained, zero-dependency HTML, CSS, and client JS for the local Web UI.
 // No external CDN URLs, fonts, or scripts are referenced anywhere in these assets.
 
+export function getWebFaviconSvg(): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="16" fill="#1a7f37"/>
+  <circle cx="32" cy="19" r="7.5" fill="none" stroke="#ffffff" stroke-width="4.5"/>
+  <line x1="32" y1="26.5" x2="32" y2="38.5" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round"/>
+  <circle cx="32" cy="45" r="7.5" fill="#ffffff"/>
+</svg>
+`;
+}
+
 export function getWebIndexHtml(): string {
   return `<!DOCTYPE html>
 <html lang="en">
@@ -8,6 +18,7 @@ export function getWebIndexHtml(): string {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>FaberSEP Memory</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
   <link rel="stylesheet" href="/assets/app.css">
 </head>
 <body>
@@ -15,7 +26,13 @@ export function getWebIndexHtml(): string {
     <header class="topbar">
       <div class="topbar-left">
         <div class="brand">
-          <span class="brand-mark" aria-hidden="true">FM</span>
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" focusable="false">
+              <circle cx="12" cy="6.5" r="3" fill="none" stroke="currentColor" stroke-width="2.2"/>
+              <line x1="12" y1="9.5" x2="12" y2="14.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+              <circle cx="12" cy="17.5" r="3" fill="currentColor"/>
+            </svg>
+          </span>
           <span class="brand-name">FaberSEP Memory</span>
           <span id="version-pill" class="pill pill-muted"></span>
         </div>
@@ -338,7 +355,7 @@ html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); f
 .brand-mark {
   display: inline-flex; align-items: center; justify-content: center;
   width: 26px; height: 26px; border-radius: 7px;
-  background: var(--accent); color: #fff; font-size: 12px; font-weight: 700;
+  background: #1a7f37; color: #fff;
 }
 .brand-name { font-size: 15px; }
 

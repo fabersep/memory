@@ -6,7 +6,7 @@
 **Your AI coding tools shouldn't each have their own siloed memory — and your team shouldn't repeat the same rules in every chat. FaberSEP Memory gives every tool and every teammate one shared memory you can read, approve and keep in Git.**
 
 <p align="center">
-  <img src="docs/assets/how-it-works.svg" alt="Maya tells Claude Code that the team uses pnpm. The assistant proposes a memory instead of saving silently. Maya approves it with one click in the local FaberSEP Memory Web UI, committing it to the shared team Git memory. Instantly, Maya in Cursor, Alex in Antigravity, and Sam in Codex all read use-pnpm and run pnpm install." width="920">
+  <img src="docs/assets/solo-memory.svg" alt="In the morning using Claude Code, you say we use pnpm not npm and approve the proposed memory into your local Git folder ~/.faber/memory. In the afternoon you switch to Antigravity and in the evening to Codex on the same machine — both read use-pnpm automatically and run pnpm commands without being told again." width="920">
 </p>
 
 ---
@@ -15,7 +15,7 @@
 
 It's Monday. You tell your AI assistant: *"We use pnpm here, not npm."* It says "Got it!" and does a great job.
 
-On Tuesday you open a new chat — or switch from Claude Code to Cursor or Antigravity — and it runs `npm install`. Meanwhile, your teammate hits the exact same mistake in their editor because every assistant's built-in memory stays trapped inside one tool on one machine.
+Later the same day you open a new chat — or switch from Claude Code to Antigravity, Codex or Cursor — and it runs `npm install`. Meanwhile, your teammate hits the exact same mistake in their editor because every assistant's built-in memory stays trapped inside one tool on one machine.
 
 So teams copy rules into long instruction files that grow to 300 lines nobody maintains, or let tools "remember" things silently until a wrong rule sneaks in.
 
@@ -23,16 +23,32 @@ So teams copy rules into long instruction files that grow to 300 lines nobody ma
 
 The same Monday, with FaberSEP Memory:
 
-1. **Your assistant notices a lesson** ("this team uses pnpm") and *proposes* saving it. Nothing is saved silently.
-2. **You approve it with one click** in the clean local Web UI (`faber-memory web`) — or with one key press in the terminal (`faber-memory review`).
-3. **Every tool and every teammate gets it**: switch from Claude Code to Cursor, or sync with teammates using Antigravity or Codex — every assistant reads the same Git-backed memory.
+1. **Your assistant notices a lesson** ("we use pnpm") and *proposes* saving it. Nothing is saved silently.
+2. **You approve it with one click** in the local Web UI (`faber-memory web`) — or with one key press in the terminal (`faber-memory review`).
+3. **Every tool on your machine knows it**: switch from Claude Code to Antigravity, Codex, Cursor or Claude Desktop — every assistant reads the same local Git-backed memory.
 
 Your memory is a folder of short Markdown notes kept in Git so every change has history and can be undone. Nothing goes to a third-party cloud service, and you don't need an account, a database or an API key.
 
+## Review and browse in the local Web UI
+
+Run `faber-memory web` to open a clean, zero-dependency local UI in your browser (`127.0.0.1` only). Approve, edit, reject or batch-commit proposals in one click, search and edit active memories in **Browse**, and check setup health — all without touching raw files.
+
+<p align="center">
+  <img src="docs/assets/web-ui-review.png" alt="FaberSEP Memory local Web UI showing pending memory proposals with Approve, Edit, Reject, Skip and Commit Batch controls alongside Browse and Health tabs." width="920">
+</p>
+
+## Share one memory across your whole team
+
+When you connect a private Git repository as a team memory, one approved rule syncs to every teammate — no matter which AI coding tool each person prefers.
+
+<p align="center">
+  <img src="docs/assets/team-memory.svg" alt="Maya tells Claude Code that the team uses pnpm. The assistant proposes a memory instead of saving silently. Maya approves it with one click in the local FaberSEP Memory Web UI, committing it to the shared team Git memory. Instantly, Maya in Cursor, Alex in Antigravity, and Sam in Codex all read use-pnpm and run pnpm install." width="920">
+</p>
+
 ## Why teams use it
 
+- **Works across all your AI tools.** Claude Code, Antigravity, Codex, Cursor, Claude Desktop — switch tools anytime on the same machine without re-explaining your setup.
 - **One memory for your whole team.** Share rules through a private Git repository so one approval keeps every teammate's assistant in sync.
-- **Works across all your AI tools.** Claude Code, Cursor, Antigravity, Codex, Claude Desktop — switch tools anytime without re-explaining your setup.
 - **Simple local Web UI.** Review proposals, browse and search active memories, edit or delete entries, and check health in your browser with `faber-memory web`.
 - **Nothing gets in without your OK.** Assistants can only propose. You approve what stays, and secrets or machine-specific paths are blocked automatically.
 - **Fast and cheap.** Assistants load a tiny startup index and look up details only when needed, keeping chats fast and prompt caches warm.

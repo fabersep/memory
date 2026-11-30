@@ -3,9 +3,11 @@
 [![npm](https://img.shields.io/npm/v/@fabersep/memory.svg)](https://www.npmjs.com/package/@fabersep/memory)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 
-**Your AI coding assistant forgets everything when the chat ends. FaberSEP Memory gives it a memory you can read, trust and take with you.**
+**Your AI coding tools shouldn't each have their own siloed memory — and your team shouldn't repeat the same rules in every chat. FaberSEP Memory gives every tool and every teammate one shared memory you can read, approve and keep in Git.**
 
-<!-- Video: a 60-second walkthrough will go here. -->
+<p align="center">
+  <img src="docs/assets/solo-memory.svg" alt="In the morning using Claude Code, you say we use pnpm not npm and approve the proposed memory into your local Git folder ~/.faber/memory. In the afternoon you switch to Antigravity and in the evening to Codex on the same machine — both read use-pnpm automatically and run pnpm commands without being told again." width="920">
+</p>
 
 ---
 
@@ -13,27 +15,43 @@
 
 It's Monday. You tell your AI assistant: *"We use pnpm here, not npm."* It says "Got it!" and does a great job.
 
-On Tuesday you open a new chat. It runs `npm install`.
+Later the same day you open a new chat — or switch from Claude Code to Antigravity, Codex or Cursor — and it runs `npm install`. Meanwhile, your teammate hits the exact same mistake in their editor because every assistant's built-in memory stays trapped inside one tool on one machine.
 
-So you write the rule down in a long instructions file. A month later that file has 300 lines nobody reads, half of them out of date. You switch from Claude to Antigravity for a day, and the other tool knows none of it. Some tools try to "remember" by themselves, and one day you find a rule in there you never wrote.
+So teams copy rules into long instruction files that grow to 300 lines nobody maintains, or let tools "remember" things silently until a wrong rule sneaks in.
 
 ## What changes with FaberSEP Memory
 
 The same Monday, with FaberSEP Memory:
 
-1. **Your assistant notices a lesson** ("this team uses pnpm") and *suggests* saving it. It does not save it by itself.
-2. **You approve it** with one key press when you have a minute, usually at the end of the day.
-3. **From Tuesday on, every assistant you use knows it**: Claude Code, Antigravity, Claude Desktop, Cursor. They all read the same memory.
+1. **Your assistant notices a lesson** ("we use pnpm") and *proposes* saving it. Nothing is saved silently.
+2. **You approve it with one click** in the local Web UI (`faber-memory web`) — or with one key press in the terminal (`faber-memory review`).
+3. **Every tool on your machine knows it**: switch from Claude Code to Antigravity, Codex, Cursor or Claude Desktop — every assistant reads the same local Git-backed memory.
 
-Your memory is a folder of short notes on your own computer, kept in Git so every change is saved and can be undone. Nothing goes to a cloud service, and you don't need an account, a database or an API key.
+Your memory is a folder of short Markdown notes kept in Git so every change has history and can be undone. Nothing goes to a third-party cloud service, and you don't need an account, a database or an API key.
 
-## Why you can trust it
+## Review and browse in the local Web UI
 
-- **Nothing gets in without your OK.** Assistants can only suggest. You decide what stays.
-- **You can read all of it.** Each memory is a small text file. Open it, edit it, delete it.
-- **It stays small.** Your assistant gets a short table of contents at the start of every chat and looks up details only when it needs them. That keeps chats fast and cheap.
-- **It guards against mistakes.** Passwords, API keys and paths that only work on your computer are blocked before they get saved.
-- **It works with your team, too.** Share a set of rules through a private Git repository, so every teammate's assistant follows them.
+Run `faber-memory web` to open a clean, zero-dependency local UI in your browser (`127.0.0.1` only). Approve, edit, reject or batch-commit proposals in one click, search and edit active memories in **Browse**, and check setup health — all without touching raw files.
+
+<p align="center">
+  <img src="docs/assets/web-ui-review.png" alt="FaberSEP Memory local Web UI showing pending memory proposals with Approve, Edit, Reject, Skip and Commit Batch controls alongside Browse and Health tabs." width="920">
+</p>
+
+## Share one memory across your whole team
+
+When you connect a private Git repository as a team memory, one approved rule syncs to every teammate — no matter which AI coding tool each person prefers.
+
+<p align="center">
+  <img src="docs/assets/team-memory.svg" alt="Maya tells Claude Code that the team uses pnpm. The assistant proposes a memory instead of saving silently. Maya approves it with one click in the local FaberSEP Memory Web UI, committing it to the shared team Git memory. Instantly, Maya in Cursor, Alex in Antigravity, and Sam in Codex all read use-pnpm and run pnpm install." width="920">
+</p>
+
+## Why teams use it
+
+- **Works across all your AI tools.** Claude Code, Antigravity, Codex, Cursor, Claude Desktop — switch tools anytime on the same machine without re-explaining your setup.
+- **One memory for your whole team.** Share rules through a private Git repository so one approval keeps every teammate's assistant in sync.
+- **Simple local Web UI.** Review proposals, browse and search active memories, edit or delete entries, and check health in your browser with `faber-memory web`.
+- **Nothing gets in without your OK.** Assistants can only propose. You approve what stays, and secrets or machine-specific paths are blocked automatically.
+- **Fast and cheap.** Assistants load a tiny startup index and look up details only when needed, keeping chats fast and prompt caches warm.
 
 ---
 
@@ -41,29 +59,37 @@ Your memory is a folder of short notes on your own computer, kept in Git so ever
 
 You need **Node.js 20 or newer** and **Git**. To check, run `node -v` and `git --version` in a terminal.
 
-**1. Set it up**
+**1. Install it once**
 
 ```bash
-npx @fabersep/memory init
+npm install -g @fabersep/memory
 ```
 
-This creates your memory folder (`~/.faber/memory`, with its own Git history), finds the AI assistants on your computer and connects them. It keeps a backup of every file it touches, and you can undo it at any time with `npx @fabersep/memory init --undo`.
+This gives you one short command, `faber-memory`, that you can run from any folder. Check it with `faber-memory --version`.
+
+**2. Set it up**
+
+```bash
+faber-memory init
+```
+
+This creates your memory folder (`~/.faber/memory`, with its own Git history), finds the AI assistants on your computer and connects them. It keeps a backup of every file it touches, and you can undo it at any time with `faber-memory init --undo`.
 
 Want your notes in another folder? Give its path:
 
 ```bash
-npx @fabersep/memory init ~/my-notes
+faber-memory init ~/my-notes
 ```
 
-**2. Check that everything is connected**
+**3. Check that everything is connected**
 
 ```bash
-npx @fabersep/memory doctor
+faber-memory doctor
 ```
 
 You should see `PASS` lines. Each `WARN` or `FAIL` line comes with a one-line hint on how to fix it.
 
-**3. Start a new chat in your assistant**
+**4. Start a new chat in your assistant**
 
 Tell it something about your project that it would otherwise get wrong, for example:
 
@@ -71,15 +97,15 @@ Tell it something about your project that it would otherwise get wrong, for exam
 
 It should suggest saving this as a memory. (If it doesn't, ask it: *"Propose this as a memory."*)
 
-**4. Approve what you want to keep**
+**5. Approve what you want to keep**
 
 ```bash
-npx @fabersep/memory review
+faber-memory web
 ```
 
-You'll see each suggestion as a card. Press `a` to keep it, `e` to edit it first, `r` to throw it away, `s` to skip, or `q` to save and quit.
+This opens a clean local Web UI in your browser (`127.0.0.1` only) where you can review, edit, approve, or reject proposals in one click — and browse or search your active memories. Prefer the terminal? Run `faber-memory review` instead (`a` to approve, `e` to edit, `r` to reject, `s` to skip, `q` to save and quit).
 
-Now open a **new** chat and ask: *"How do I run the tests here?"* Your assistant answers `make test`, without you telling it again.
+Now open a **new** chat (in the same tool or a different one) and ask: *"How do I run the tests here?"* Your assistant answers `make test`, without you telling it again.
 
 > **Already have notes?** If you keep rules in an `AGENTS.md`, a `CLAUDE.md`, Cursor rules or a folder of Markdown files, you can bring them in. They go to the same review step first. See [Importing existing notes](docs/guide.md#importing-existing-notes).
 
@@ -87,10 +113,10 @@ Now open a **new** chat and ask: *"How do I run the tests here?"* Your assistant
 
 ## A normal day with it
 
-- **While you work:** nothing to do. Your assistant reads its short memory list at the start and looks things up as it goes.
-- **When it learns something:** it suggests a memory. The suggestion waits in a "to review" box (`pre-memory`) and changes nothing yet.
-- **When you have a minute:** run `npx @fabersep/memory review`. All your approvals are saved together, in one step.
-- **Changed your mind?** Every memory is a file in `~/.faber/memory`. Edit or delete it like any file, then run `npx @fabersep/memory compile`. Git keeps the history.
+- **While you work:** nothing to do. Every connected assistant reads the same compact memory index at startup and searches details as needed.
+- **When it learns something:** it proposes a memory. The proposal waits in a "to review" box (`pre-memory`) and changes nothing yet.
+- **When you have a minute:** run `faber-memory web` (or `faber-memory review` in the terminal). All your approvals are saved together in one Git commit.
+- **Changed your mind?** Edit or delete any memory right from the Web UI's Browse tab — or edit the Markdown file in `~/.faber/memory` and run `faber-memory compile`. Git keeps the full history.
 
 A memory file looks like this:
 
@@ -118,10 +144,10 @@ No. It's free and open source (Apache-2.0), and it runs on your computer. Your n
 Not directly yet. If you control a computer or server from your phone (for example with Claude Remote Control), memory works in that session.
 
 **How do I update or remove it?**
-`npx @fabersep/memory@latest --version` fetches the newest version and prints its number. `npx @fabersep/memory init --undo` disconnects your assistants and leaves your notes in place. See [Updating and cleaning up](docs/guide.md#updating-and-cleaning-up).
+`npm install -g @fabersep/memory@latest` installs the newest version; `faber-memory --version` shows which one you have. `faber-memory init --undo` disconnects your assistants and leaves your notes in place. `npm uninstall -g @fabersep/memory` removes the command. See [Updating and cleaning up](docs/guide.md#updating-and-cleaning-up).
 
 **Something went wrong.**
-Run `npx @fabersep/memory doctor` first. Then check [Troubleshooting](docs/troubleshooting.md) or [open an issue](https://github.com/fabersep/memory/issues).
+Run `faber-memory doctor` first. Then check [Troubleshooting](docs/troubleshooting.md) or [open an issue](https://github.com/fabersep/memory/issues).
 
 ---
 

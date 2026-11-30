@@ -59,12 +59,19 @@ import {
   normalizeTeamUrl,
   troubleshootingLink,
 } from './ui.js';
+import {
+  InitialWebView,
+  openBrowserBestEffort,
+  startWebServer,
+  validateIdleTimeoutArg,
+  validatePortArg,
+} from './web.js';
 
 // Flags that never take a value, so `init --preview ~/notes` keeps ~/notes as a positional.
 const BOOLEAN_FLAGS = new Set([
   'apply', 'undo', 'preview', 'dry-run', 'check', 'json', 'strict', 'cache', 'share', 'yes',
   'all', 'approve', 'approve-all', 'split-headings', 'normalize-paths', 'project-hint',
-  'include-personal-repo', 'help', 'allow-public',
+  'include-personal-repo', 'help', 'allow-public', 'web', 'no-open',
 ]);
 
 function parseFlags(args: string[]): { positional: string[]; flags: Record<string, string | boolean> } {
@@ -551,7 +558,72 @@ async function main(): Promise<number> {
     return 0;
   }
 
+  async function runWebCommand(initialView: InitialWebView): Promise<number> {
+    const portCheck = validatePortArg(flags.port);
+    if (!portCheck.ok) {
+      printErrorWithHelp(portCheck.error);
+      return 1;
+    }
+    const idleCheck = validateIdleTimeoutArg(flags['idle-timeout']);
+    if (!idleCheck.ok) {
+      printErrorWithHelp(idleCheck.error);
+      return 1;
+    }
+
+    let srv;
+    try {
+      srv = await startWebServer({
+        homeDir,
+        cwd: process.cwd(),
+        port: portCheck.port,
+        idleTimeoutMinutes: idleCheck.minutes,
+        readOnly: Boolean(flags['read-only']),
+        initialView,
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      printErrorWithHelp(`Failed to start local web UI: ${msg}`);
+      return 1;
+    }
+
+    const onSignal = () => {
+      void srv.close();
+    };
+    process.on('SIGINT', onSignal);
+    process.on('SIGTERM', onSignal);
+    try {
+      const modeLabel = srv.readOnly ? 'read-only' : 'writable';
+      const timeoutLabel = idleCheck.minutes > 0 ? `${idleCheck.minutes}m idle timeout` : 'idle timeout disabled';
+      console.log(c.bold('FaberSEP Memory Web UI'));
+      console.log(`URL: ${srv.authUrl}`);
+      console.log(c.dim(`Mode: ${modeLabel} | Loopback only (127.0.0.1) | ${timeoutLabel}`));
+
+      if (!flags['no-open'] && isInteractive()) {
+        const opened = openBrowserBestEffort(srv.authUrl);
+        if (!opened) {
+          console.log(c.dim('Could not launch browser automatically; open the URL above manually.'));
+        }
+      }
+
+      const reason = await srv.waitForClose;
+      if (reason === 'idle') {
+        console.log(c.dim('Local web UI shut down after idle timeout.'));
+      }
+    } finally {
+      process.off('SIGINT', onSignal);
+      process.off('SIGTERM', onSignal);
+    }
+    return 0;
+  }
+
+  if (cmd === 'web') {
+    return runWebCommand('auto');
+  }
+
   if (cmd === 'review') {
+    if (flags.web) {
+      return runWebCommand('review');
+    }
     const config = loadConfig(homeDir);
     if (isReadOnlyRoot(config.roots.personal)) {
       printErrorWithHelp(READ_ONLY_MESSAGE);
@@ -1043,7 +1115,8 @@ Commands:
   status
   stats [--days 1..90] [--json] [--cache] [--engine claude-code|antigravity|all] [--log-dir <path>] [--share]
   doctor [--json] [--strict]
-  review [--approve-all] [--yes]
+  review [--approve-all] [--yes] [--web [--port <n>] [--no-open] [--idle-timeout <min>] [--read-only]]
+  web [--port <n>] [--no-open] [--idle-timeout <min>] [--read-only]
   approve <proposal-id> [...] [--mode auto|pr] [--yes]
   reject <proposal-id> | reject --all [--yes]
   reset [--include-personal-repo] [--yes]

@@ -11,9 +11,9 @@ Entry file for AI coding agents working on `@fabersep/memory` (`fabersep/memory`
 - **Users:** [README.md](README.md) is the plain-language, story-first entry for non-technical users; technical detail goes in [docs/guide.md](docs/guide.md), not the README.
 - **Product:** [docs/master-prd.md](docs/master-prd.md)
 - **Architecture:** [docs/architecture.md](docs/architecture.md)
-- **Specs:** [docs/features/README.md](docs/features/README.md) (`01-core-memory` v0.1 and `02-metrics-and-stats` v0.2, `03-personal-remote` v0.3)
+- **Specs:** [docs/features/README.md](docs/features/README.md) (`01-core-memory` v0.1, `02-metrics-and-stats` v0.2, `03-personal-remote` v0.3, `04-web-ui` v0.4)
 - **Source:** `src/` (TypeScript, ESM, zero runtime dependencies)
-- **Tests:** `test/` (`node:test`, covering `01-core-memory` `AC-01`–`AC-20c` and `02-metrics-and-stats` `02/AC-01`–`02/AC-24b` (with `02/AC-22c`) and `03-personal-remote` `PR-01`–`PR-14`)
+- **Tests:** `test/` (`node:test`, covering `01-core-memory` `AC-01`–`AC-20c`, `02-metrics-and-stats` `02/AC-01`–`02/AC-24b` (with `02/AC-22c`), `03-personal-remote` `PR-01`–`PR-14`, and `04-web-ui` `WUI-01`–`WUI-24`)
 
 ## Gates
 

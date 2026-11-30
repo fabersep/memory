@@ -32,7 +32,7 @@ export function getWebIndexHtml(): string {
         </nav>
       </div>
       <div class="topbar-right">
-        <span id="l0-mini-pill" class="pill pill-muted" title="Compiled L0 token budget"></span>
+        <span id="startup-mini-pill" class="pill pill-muted" title="Tokens loaded automatically at the start of every AI session"></span>
         <span id="readonly-pill" class="pill pill-warn hidden">Read-only</span>
         <button id="btn-refresh" class="btn btn-ghost" title="Refresh data">Refresh</button>
         <button id="btn-theme" class="btn btn-ghost" title="Toggle light/dark theme">Theme</button>
@@ -64,15 +64,15 @@ export function getWebIndexHtml(): string {
       <!-- BROWSE VIEW -->
       <section id="view-browse" class="view hidden" aria-label="Browse Active Memories">
         <div class="browse-controls">
-          <input id="search-input" class="input search-input" type="search" placeholder="Search active memories (BM25)..." autocomplete="off">
+          <input id="search-input" class="input search-input" type="search" placeholder="Search memories..." autocomplete="off">
           <select id="filter-scope" class="select" aria-label="Filter by scope">
             <option value="">All scopes</option>
             <option value="team">Team</option>
             <option value="personal">Personal</option>
             <option value="project">Project</option>
           </select>
-          <select id="filter-type" class="select" aria-label="Filter by type">
-            <option value="">All types</option>
+          <select id="filter-type" class="select" aria-label="Filter by category">
+            <option value="">All categories</option>
             <option value="rule">Rule</option>
             <option value="decision">Decision</option>
             <option value="lesson">Lesson</option>
@@ -85,16 +85,16 @@ export function getWebIndexHtml(): string {
             <option value="deprecated">Deprecated</option>
             <option value="superseded">Superseded</option>
           </select>
-          <select id="filter-l0" class="select" aria-label="Filter by L0 inclusion">
-            <option value="">Any L0</option>
-            <option value="in">In L0 (line/body)</option>
-            <option value="none">Not in L0 (none)</option>
+          <select id="filter-l0" class="select" aria-label="Filter by session loading">
+            <option value="">All visibility</option>
+            <option value="in">Loaded at startup</option>
+            <option value="none">Search only</option>
           </select>
         </div>
         <div class="browse-split">
           <div id="memory-list" class="memory-list" role="listbox" aria-label="Memory entries"></div>
           <article id="memory-detail" class="memory-detail">
-            <div class="empty-state">Select a memory entry to inspect its full L2 Markdown and metadata.</div>
+            <div class="empty-state">Select a memory entry to inspect, edit, or delete it.</div>
           </article>
         </div>
       </section>
@@ -122,7 +122,7 @@ export function getWebIndexHtml(): string {
     </main>
   </div>
 
-  <!-- EDIT MODAL -->
+  <!-- EDIT MODAL (shared for Proposals and Active Memories) -->
   <div id="edit-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="edit-modal-title">
     <div class="modal">
       <div class="modal-header">
@@ -136,38 +136,98 @@ export function getWebIndexHtml(): string {
           <input id="edit-summary" class="input" type="text" required>
         </label>
         <div class="field-row">
-          <label class="field">
-            <span>Type</span>
+          <div class="field">
+            <div class="field-label-row">
+              <label for="edit-type">Category</label>
+              <span class="info-tip" tabindex="0" aria-label="Category help">?
+                <span class="tip-bubble">
+                  <strong>Rule:</strong> Must-follow constraint or convention.<br>
+                  <strong>Decision:</strong> Agreed architectural or product choice.<br>
+                  <strong>Lesson:</strong> Pitfall learned so it is not repeated.<br>
+                  <strong>Preference:</strong> Personal style or workflow choice.<br>
+                  <strong>Reference:</strong> Factual pointer or lookup note.
+                </span>
+              </span>
+            </div>
             <select id="edit-type" class="select">
-              <option value="rule">rule</option>
-              <option value="decision">decision</option>
-              <option value="lesson">lesson</option>
-              <option value="preference">preference</option>
-              <option value="reference">reference</option>
+              <option value="rule">Rule</option>
+              <option value="decision">Decision</option>
+              <option value="lesson">Lesson</option>
+              <option value="preference">Preference</option>
+              <option value="reference">Reference</option>
             </select>
-          </label>
-          <label class="field">
-            <span>L0 Mode</span>
+            <span id="edit-type-hint" class="field-hint"></span>
+          </div>
+          <div class="field">
+            <div class="field-label-row">
+              <label for="edit-l0">Session loading</label>
+              <span class="info-tip" tabindex="0" aria-label="Session loading help">?
+                <span class="tip-bubble">
+                  Controls whether AI agents see this memory automatically at the start of every session or only when they search for it.<br><br>
+                  <strong>1-line at startup:</strong> Adds one compact line (recommended).<br>
+                  <strong>Full note at startup:</strong> Loads the whole note every time.<br>
+                  <strong>Search only:</strong> Saved on disk, retrieved on demand.
+                </span>
+              </span>
+            </div>
             <select id="edit-l0" class="select">
-              <option value="line">line</option>
-              <option value="body">body</option>
-              <option value="none">none</option>
+              <option value="line">1-line at startup (Recommended)</option>
+              <option value="body">Full note at startup</option>
+              <option value="none">Search only (on demand)</option>
             </select>
-          </label>
+            <span id="edit-l0-hint" class="field-hint"></span>
+          </div>
+        </div>
+        <div class="field-row">
           <label class="field">
             <span>Tags (comma-separated)</span>
             <input id="edit-tags" class="input" type="text" placeholder="arch, testing">
           </label>
+          <div id="edit-status-wrap" class="field hidden">
+            <div class="field-label-row">
+              <label for="edit-status">Status</label>
+              <span class="info-tip" tabindex="0" aria-label="Status help">?
+                <span class="tip-bubble">
+                  <strong>Active:</strong> Used in startup index and search.<br>
+                  <strong>Deprecated:</strong> Kept for history, excluded from startup.<br>
+                  <strong>Superseded:</strong> Replaced by a newer memory.
+                </span>
+              </span>
+            </div>
+            <select id="edit-status" class="select">
+              <option value="active">Active</option>
+              <option value="deprecated">Deprecated</option>
+              <option value="superseded">Superseded</option>
+            </select>
+          </div>
         </div>
         <label class="field">
           <span>Markdown Body</span>
-          <textarea id="edit-body" class="textarea" rows="12" required></textarea>
+          <textarea id="edit-body" class="textarea" rows="11" required></textarea>
         </label>
         <div class="modal-footer">
           <button type="button" id="btn-edit-cancel" class="btn btn-secondary">Cancel</button>
           <button type="submit" id="btn-edit-save" class="btn btn-primary">Save Changes</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- DELETE CONFIRMATION MODAL -->
+  <div id="delete-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h2 id="delete-modal-title">Delete Memory</h2>
+        <button id="btn-delete-close" class="btn btn-ghost" aria-label="Close">Close</button>
+      </div>
+      <div class="modal-body">
+        <p id="delete-modal-text" style="margin:0;"></p>
+        <p class="kpi-sub" style="margin:0;">This creates a Git removal commit (recoverable from Git history) and updates the startup index.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn-delete-cancel" class="btn btn-secondary">Cancel</button>
+        <button type="button" id="btn-delete-confirm" class="btn btn-reject selected">Delete</button>
+      </div>
     </div>
   </div>
 
@@ -488,6 +548,7 @@ kbd {
   background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
 }
+.modal-sm { max-width: 460px; }
 .modal-header, .modal-footer {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
   padding: 14px 18px; border-bottom: 1px solid var(--border);
@@ -496,14 +557,51 @@ kbd {
 .modal-header h2 { margin: 0; font-size: 16px; }
 .modal-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
 .field { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; font-weight: 600; color: var(--text-muted); }
-.field-row { display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 10px; }
+.field-label-row { display: flex; align-items: center; gap: 6px; }
+.field-hint { font-size: 11.5px; font-weight: 400; color: var(--text-muted); line-height: 1.35; }
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (max-width: 640px) { .field-row { grid-template-columns: 1fr; } }
+
+.info-tip {
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  width: 16px; height: 16px; border-radius: 999px;
+  background: var(--surface-subtle); border: 1px solid var(--border-strong);
+  color: var(--text-muted); font-size: 10.5px; font-weight: 700; cursor: help;
+}
+.info-tip:hover, .info-tip:focus { color: var(--accent); border-color: var(--accent); outline: none; }
+.tip-bubble {
+  display: none; position: absolute; left: 0; top: 22px; z-index: 60;
+  width: 270px; padding: 10px 12px; border-radius: 8px;
+  background: var(--surface); color: var(--text); border: 1px solid var(--border-strong);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2); font-size: 12px; font-weight: 400; line-height: 1.45;
+}
+.info-tip:hover .tip-bubble, .info-tip:focus .tip-bubble { display: block; }
 `;
 }
 
 export function getWebClientJs(): string {
   return `(function () {
   'use strict';
+
+  const TYPE_HINTS = {
+    rule: 'A must-follow constraint or convention.',
+    decision: 'An agreed architectural or product choice and why.',
+    lesson: 'A pitfall learned the hard way so it is not repeated.',
+    preference: 'A personal style or workflow choice.',
+    reference: 'A factual pointer, link, or lookup note.',
+  };
+
+  const LOADING_HINTS = {
+    line: 'Adds one short line to every new AI session (saves tokens).',
+    body: 'Loads the full note into every new AI session. Use sparingly.',
+    none: 'Not loaded at startup; agents find it on demand via search.',
+  };
+
+  function loadingLabel(mode) {
+    if (mode === 'body') return 'Startup: full';
+    if (mode === 'none') return 'Search only';
+    return 'Startup: 1-line';
+  }
 
   const state = {
     view: 'review',
@@ -513,9 +611,11 @@ export function getWebClientJs(): string {
     awaitingCommit: [],
     decisions: new Map(),
     focusedIndex: 0,
-    editingProposalId: null,
+    editTarget: null, // { kind: 'proposal', id } | { kind: 'memory', scope, id }
+    deleteTarget: null, // { scope, id }
     memories: [],
     selectedMemoryKey: null,
+    selectedMemoryEntry: null,
     health: null,
     searchTimer: null,
   };
@@ -637,6 +737,11 @@ export function getWebClientJs(): string {
     return '<span class="pill ' + cls + '">' + escapeHtml(scope) + '</span>';
   }
 
+  function updateFieldHints() {
+    $('edit-type-hint').textContent = TYPE_HINTS[$('edit-type').value] || '';
+    $('edit-l0-hint').textContent = LOADING_HINTS[$('edit-l0').value] || '';
+  }
+
   function updateReviewCounts() {
     let approved = 0, rejected = 0, skipped = 0;
     for (const p of state.proposals) {
@@ -664,9 +769,9 @@ export function getWebClientJs(): string {
       container.innerHTML =
         '<div class="empty-state">' +
           '<h3>All caught up</h3>' +
-          '<p>No pending proposals in pre-memory.</p>' +
+          '<p>No pending proposals to review.</p>' +
           awaiting +
-          '<button id="btn-empty-browse" class="btn btn-secondary">Browse active memories</button>' +
+          '<button id="btn-empty-browse" class="btn btn-secondary">Browse memories</button>' +
         '</div>';
       const btn = $('btn-empty-browse');
       if (btn) btn.addEventListener('click', () => setView('browse'));
@@ -679,7 +784,7 @@ export function getWebClientJs(): string {
       const disabledAttr = state.readOnly ? ' disabled' : '';
       const tagsHtml = (p.tags || []).map((t) => '<span class="pill pill-muted">#' + escapeHtml(t) + '</span>').join('');
       const reasonHtml = p.forceNew && p.reason
-        ? '<div class="alert alert-warn"><strong>force_new reason:</strong> ' + escapeHtml(p.reason) + '</div>'
+        ? '<div class="alert alert-warn"><strong>Reason for new entry:</strong> ' + escapeHtml(p.reason) + '</div>'
         : '';
       const errHtml = p.error
         ? '<div class="alert alert-danger"><strong>Previous error:</strong> ' + escapeHtml(p.error) + '</div>'
@@ -690,7 +795,7 @@ export function getWebClientJs(): string {
         bodyHtml =
           '<div class="compare-grid">' +
             '<div class="compare-box">' +
-              '<div class="compare-label">Current Committed (' + escapeHtml(p.currentEntry.id) + ')</div>' +
+              '<div class="compare-label">Current (' + escapeHtml(p.currentEntry.id) + ')</div>' +
               '<div class="proposal-summary">' + escapeHtml(p.currentEntry.summary) + '</div>' +
               '<div class="md-body">' + renderMarkdown(p.currentEntry.body) + '</div>' +
             '</div>' +
@@ -712,7 +817,7 @@ export function getWebClientJs(): string {
               scopePill(p.scope) +
               '<span class="pill pill-muted">' + escapeHtml(p.type) + '</span>' +
               '<span class="pill pill-muted">' + escapeHtml(p.action) + (p.targetId ? ' -> ' + escapeHtml(p.targetId) : '') + '</span>' +
-              '<span class="pill pill-muted">l0: ' + escapeHtml(p.l0 || 'line') + '</span>' +
+              '<span class="pill pill-muted">' + escapeHtml(loadingLabel(p.l0 || 'line')) + '</span>' +
               tagsHtml +
             '</div>' +
             '<div class="proposal-actions">' +
@@ -739,7 +844,7 @@ export function getWebClientJs(): string {
         if (!btn) { renderProposals(); return; }
         const act = btn.dataset.act;
         if (act === 'edit') {
-          openEditModal(id);
+          openProposalEditModal(id);
         } else {
           state.decisions.set(id, act);
           renderProposals();
@@ -748,48 +853,95 @@ export function getWebClientJs(): string {
     });
   }
 
-  function openEditModal(id) {
+  function openProposalEditModal(id) {
     if (state.readOnly) return;
     const p = state.proposals.find((x) => x.id === id);
     if (!p) return;
-    state.editingProposalId = id;
+    state.editTarget = { kind: 'proposal', id };
+    $('edit-modal-title').textContent = 'Edit Proposal: ' + p.entryId;
     $('edit-summary').value = p.summary || '';
     $('edit-type').value = p.type || 'rule';
     $('edit-l0').value = p.l0 || 'line';
     $('edit-tags').value = (p.tags || []).join(', ');
     $('edit-body').value = p.body || '';
+    $('edit-status-wrap').classList.add('hidden');
     $('edit-hygiene-error').classList.add('hidden');
     $('edit-hygiene-error').textContent = '';
+    updateFieldHints();
+    $('edit-modal').classList.remove('hidden');
+    $('edit-summary').focus();
+  }
+
+  function openMemoryEditModal(entry) {
+    if (state.readOnly || !entry) return;
+    state.editTarget = { kind: 'memory', scope: entry.scope, id: entry.id };
+    $('edit-modal-title').textContent = 'Edit Memory: ' + entry.id;
+    $('edit-summary').value = entry.summary || '';
+    $('edit-type').value = entry.type || 'rule';
+    $('edit-l0').value = entry.l0 || 'line';
+    $('edit-tags').value = (entry.tags || []).join(', ');
+    $('edit-status').value = entry.status || 'active';
+    $('edit-body').value = entry.body || '';
+    $('edit-status-wrap').classList.remove('hidden');
+    $('edit-hygiene-error').classList.add('hidden');
+    $('edit-hygiene-error').textContent = '';
+    updateFieldHints();
     $('edit-modal').classList.remove('hidden');
     $('edit-summary').focus();
   }
 
   function closeEditModal() {
-    state.editingProposalId = null;
+    state.editTarget = null;
     $('edit-modal').classList.add('hidden');
+  }
+
+  function openDeleteModal(entry) {
+    if (state.readOnly || !entry) return;
+    state.deleteTarget = { scope: entry.scope, id: entry.id };
+    $('delete-modal-text').textContent = 'Delete "' + entry.id + '" (' + entry.scope + ')?';
+    $('delete-modal').classList.remove('hidden');
+  }
+
+  function closeDeleteModal() {
+    state.deleteTarget = null;
+    $('delete-modal').classList.add('hidden');
   }
 
   async function saveEditForm(ev) {
     ev.preventDefault();
-    if (!state.editingProposalId) return;
+    if (!state.editTarget) return;
     const errEl = $('edit-hygiene-error');
     errEl.classList.add('hidden');
     try {
       const tags = $('edit-tags').value.split(',').map((t) => t.trim()).filter(Boolean);
-      const res = await apiPost('/api/proposals/' + encodeURIComponent(state.editingProposalId) + '/edit', {
+      const payload = {
         summary: $('edit-summary').value.trim(),
         type: $('edit-type').value,
         l0: $('edit-l0').value,
         tags,
         body: $('edit-body').value,
-      });
-      const idx = state.proposals.findIndex((x) => x.id === state.editingProposalId);
-      if (idx !== -1 && res.proposal) {
-        state.proposals[idx] = { ...state.proposals[idx], ...res.proposal };
+      };
+      if (state.editTarget.kind === 'proposal') {
+        const res = await apiPost('/api/proposals/' + encodeURIComponent(state.editTarget.id) + '/edit', payload);
+        const idx = state.proposals.findIndex((x) => x.id === state.editTarget.id);
+        if (idx !== -1 && res.proposal) {
+          state.proposals[idx] = { ...state.proposals[idx], ...res.proposal };
+        }
+        closeEditModal();
+        renderProposals();
+        showBanner('ok', 'Proposal updated.');
+      } else {
+        payload.status = $('edit-status').value;
+        const { scope, id } = state.editTarget;
+        const res = await apiPost(
+          '/api/memories/' + encodeURIComponent(scope) + '/' + encodeURIComponent(id) + '/edit',
+          payload,
+        );
+        closeEditModal();
+        showBanner('ok', res.message || 'Memory updated.');
+        await Promise.all([loadMemories(), loadHealth()]);
+        await loadMemoryDetail(scope, id);
       }
-      closeEditModal();
-      renderProposals();
-      showBanner('ok', 'Proposal updated in pre-memory.');
     } catch (err) {
       const findings = err.data && Array.isArray(err.data.findings) ? err.data.findings : [];
       if (findings.length > 0) {
@@ -800,6 +952,26 @@ export function getWebClientJs(): string {
         errEl.textContent = err.message;
       }
       errEl.classList.remove('hidden');
+    }
+  }
+
+  async function confirmDeleteMemory() {
+    if (!state.deleteTarget || state.readOnly) return;
+    const { scope, id } = state.deleteTarget;
+    try {
+      const res = await apiPost(
+        '/api/memories/' + encodeURIComponent(scope) + '/' + encodeURIComponent(id) + '/delete',
+        {},
+      );
+      closeDeleteModal();
+      state.selectedMemoryKey = null;
+      state.selectedMemoryEntry = null;
+      $('memory-detail').innerHTML = '<div class="empty-state">Select a memory entry to inspect, edit, or delete it.</div>';
+      showBanner('ok', res.message || 'Memory deleted.');
+      await Promise.all([loadMemories(), loadHealth()]);
+    } catch (err) {
+      closeDeleteModal();
+      showBanner('danger', err.message);
     }
   }
 
@@ -893,7 +1065,7 @@ export function getWebClientJs(): string {
   function renderMemoryList() {
     const list = $('memory-list');
     if (state.memories.length === 0) {
-      list.innerHTML = '<div class="empty-state">No matching committed memories.</div>';
+      list.innerHTML = '<div class="empty-state">No matching memories.</div>';
       return;
     }
     list.innerHTML = state.memories.map((m) => {
@@ -922,12 +1094,20 @@ export function getWebClientJs(): string {
     try {
       const data = await apiGet('/api/memories/' + encodeURIComponent(scope) + '/' + encodeURIComponent(id));
       const e = data.entry;
+      state.selectedMemoryEntry = e;
       const shadowHtml = e.shadowed
         ? '<div class="alert alert-warn">' + escapeHtml(e.shadowWarning || 'Shadowed by global entry.') + '</div>'
         : '';
       const linksHtml = (e.links || []).length > 0
         ? '<div style="margin-top:12px;"><strong>Links:</strong> ' + e.links.map((l) => '<span class="pill pill-muted">' + escapeHtml(l) + '</span>').join(' ') + '</div>'
         : '';
+      const actionsHtml = state.readOnly
+        ? '<span class="pill pill-muted">Read-only</span>'
+        : '<div class="proposal-actions">' +
+            '<button id="btn-mem-edit" class="btn btn-secondary">Edit</button>' +
+            '<button id="btn-mem-delete" class="btn btn-reject">Delete</button>' +
+          '</div>';
+
       detail.innerHTML =
         '<div class="proposal-head">' +
           '<div class="proposal-meta">' +
@@ -935,9 +1115,9 @@ export function getWebClientJs(): string {
             scopePill(e.scope) +
             '<span class="pill pill-muted">' + escapeHtml(e.type) + '</span>' +
             '<span class="pill pill-muted">' + escapeHtml(e.status) + '</span>' +
-            '<span class="pill pill-muted">l0: ' + escapeHtml(e.l0) + '</span>' +
+            '<span class="pill pill-muted">' + escapeHtml(loadingLabel(e.l0)) + '</span>' +
           '</div>' +
-          '<span class="pill pill-muted">Read-only (committed HEAD)</span>' +
+          actionsHtml +
         '</div>' +
         '<div class="proposal-summary">' + escapeHtml(e.summary) + '</div>' +
         shadowHtml +
@@ -949,6 +1129,11 @@ export function getWebClientJs(): string {
         '</div>' +
         '<div class="md-body">' + renderMarkdown(e.body) + '</div>' +
         linksHtml;
+
+      const editBtn = $('btn-mem-edit');
+      const delBtn = $('btn-mem-delete');
+      if (editBtn) editBtn.addEventListener('click', () => openMemoryEditModal(e));
+      if (delBtn) delBtn.addEventListener('click', () => openDeleteModal(e));
     } catch (err) {
       detail.innerHTML = '<div class="alert alert-danger">' + escapeHtml(err.message) + '</div>';
     }
@@ -964,8 +1149,8 @@ export function getWebClientJs(): string {
     $('readonly-pill').classList.toggle('hidden', !state.readOnly);
 
     const st = data.status || {};
-    const l0Pct = st.tokenBudget > 0 ? Math.min(100, Math.round((st.l0Tokens / st.tokenBudget) * 100)) : 0;
-    $('l0-mini-pill').textContent = 'L0: ' + (st.l0Tokens || 0) + ' / ' + (st.tokenBudget || 1500) + ' tok';
+    const startupPct = st.tokenBudget > 0 ? Math.min(100, Math.round((st.l0Tokens / st.tokenBudget) * 100)) : 0;
+    $('startup-mini-pill').textContent = 'Startup: ' + (st.l0Tokens || 0) + ' / ' + (st.tokenBudget || 1500) + ' tok';
 
     const doc = data.doctor || { overall: 'PASS', checks: [] };
     const dot = $('tab-health-dot');
@@ -975,7 +1160,7 @@ export function getWebClientJs(): string {
     overallPill.textContent = doc.overall || 'PASS';
     overallPill.className = 'pill ' + (doc.overall === 'FAIL' ? 'pill-danger' : doc.overall === 'WARN' ? 'pill-warn' : 'pill-ok');
 
-    const barCls = l0Pct > 95 ? 'danger' : l0Pct >= 80 ? 'warn' : '';
+    const barCls = startupPct > 95 ? 'danger' : startupPct >= 80 ? 'warn' : '';
     const counts = st.counts || { team: 0, personal: 0, project: 0, total: 0 };
     const ahead = st.aheadInfo || { hasRemote: false, ahead: 0 };
     const remoteHtml = ahead.hasRemote
@@ -987,10 +1172,10 @@ export function getWebClientJs(): string {
 
     $('health-kpis').innerHTML =
       '<div class="kpi-card">' +
-        '<div class="kpi-label">L0 Token Budget</div>' +
+        '<div class="kpi-label">Startup Budget</div>' +
         '<div class="kpi-value">' + escapeHtml(st.l0Tokens || 0) + ' / ' + escapeHtml(st.tokenBudget || 1500) + '</div>' +
-        '<div class="progress-track"><div class="progress-bar ' + barCls + '" style="width:' + l0Pct + '%"></div></div>' +
-        '<div class="kpi-sub">' + l0Pct + '% of configured budget</div>' +
+        '<div class="progress-track"><div class="progress-bar ' + barCls + '" style="width:' + startupPct + '%"></div></div>' +
+        '<div class="kpi-sub">' + startupPct + '% of session startup budget</div>' +
       '</div>' +
       '<div class="kpi-card">' +
         '<div class="kpi-label">Active Memories</div>' +
@@ -998,7 +1183,7 @@ export function getWebClientJs(): string {
         '<div class="kpi-sub">Team: ' + counts.team + ' · Personal: ' + counts.personal + ' · Project: ' + counts.project + '</div>' +
       '</div>' +
       '<div class="kpi-card">' +
-        '<div class="kpi-label">Pre-Memory Queue</div>' +
+        '<div class="kpi-label">Pending Review</div>' +
         '<div class="kpi-value">' + escapeHtml(st.pendingProposals || 0) + '</div>' +
         '<div class="kpi-sub">Awaiting project commit: ' + escapeHtml(st.awaitingCommit || 0) + '</div>' +
       '</div>' +
@@ -1037,13 +1222,13 @@ export function getWebClientJs(): string {
       const stab = stats.l0Stability || {};
       const funnel = stats.funnel || {};
       const rows = [
-        ['Corpus vs L0 reduction', (corpus.reductionPct ?? 0) + '% (' + (corpus.corpusTokens ?? 0) + ' -> ' + (corpus.l0Tokens ?? 0) + ' tok)'],
-        ['MCP 3-tool schema', (stats.mcpSchema ? stats.mcpSchema.tokens : 0) + ' tokens'],
-        ['L0 changes (last 7d)', String(stab.changesLast7Days ?? 0) + (stab.churnWarning ? ' (churn warning)' : '')],
+        ['Startup index reduction', (corpus.reductionPct ?? 0) + '% (' + (corpus.corpusTokens ?? 0) + ' -> ' + (corpus.l0Tokens ?? 0) + ' tok)'],
+        ['MCP tool schema size', (stats.mcpSchema ? stats.mcpSchema.tokens : 0) + ' tokens'],
+        ['Startup changes (last 7d)', String(stab.changesLast7Days ?? 0) + (stab.churnWarning ? ' (churn warning)' : '')],
         ['Searches (30d)', String((ret.nonEmptySearches || 0) + (ret.emptySearches || 0))],
-        ['Get / search ratio', ret.getPerSearchRatio != null ? String(ret.getPerSearchRatio) : '-'],
+        ['Reads per search', ret.getPerSearchRatio != null ? String(ret.getPerSearchRatio) : '-'],
         ['Zero-result rate', ret.zeroResultRatePct != null ? (ret.zeroResultRatePct + '%') : '-'],
-        ['BM25 median latency', ret.medianLatencyMs != null ? (ret.medianLatencyMs + ' ms') : '-'],
+        ['Search median latency', ret.medianLatencyMs != null ? (ret.medianLatencyMs + ' ms') : '-'],
         ['Proposals approved / rejected', String(funnel.approved || 0) + ' / ' + String(funnel.rejected || 0)],
       ];
       $('stats-body').innerHTML = rows.map(([k, v]) =>
@@ -1087,6 +1272,11 @@ export function getWebClientJs(): string {
     $('btn-edit-close').addEventListener('click', closeEditModal);
     $('btn-edit-cancel').addEventListener('click', closeEditModal);
     $('edit-form').addEventListener('submit', saveEditForm);
+    $('edit-type').addEventListener('change', updateFieldHints);
+    $('edit-l0').addEventListener('change', updateFieldHints);
+    $('btn-delete-close').addEventListener('click', closeDeleteModal);
+    $('btn-delete-cancel').addEventListener('click', closeDeleteModal);
+    $('btn-delete-confirm').addEventListener('click', confirmDeleteMemory);
 
     const triggerSearch = () => {
       clearTimeout(state.searchTimer);
@@ -1100,11 +1290,12 @@ export function getWebClientJs(): string {
     });
 
     document.addEventListener('keydown', (ev) => {
-      if (state.view !== 'review' || state.proposals.length === 0) return;
-      if (!$('edit-modal').classList.contains('hidden')) {
-        if (ev.key === 'Escape') closeEditModal();
-        return;
+      if (ev.key === 'Escape') {
+        if (!$('edit-modal').classList.contains('hidden')) { closeEditModal(); return; }
+        if (!$('delete-modal').classList.contains('hidden')) { closeDeleteModal(); return; }
       }
+      if (state.view !== 'review' || state.proposals.length === 0) return;
+      if (!$('edit-modal').classList.contains('hidden') || !$('delete-modal').classList.contains('hidden')) return;
       const tag = (ev.target && ev.target.tagName) ? ev.target.tagName.toLowerCase() : '';
       if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
 
@@ -1127,7 +1318,7 @@ export function getWebClientJs(): string {
         renderProposals();
       } else if (!state.readOnly && ev.key === 'e') {
         ev.preventDefault();
-        openEditModal(current.id);
+        openProposalEditModal(current.id);
       }
     });
   }

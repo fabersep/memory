@@ -36,6 +36,10 @@ last_updated: 2026-11-30
 | `WUI-18` | `FR-06` | Error Handling | `--read-only` mode blocks all mutating endpoints with `403 Forbidden` and leaves disk unchanged | `Passed` |
 | `WUI-19` | `FR-06` | Error Handling | Configured read-only personal root automatically enforces read-only mode even without `--read-only` | `Passed` |
 | `WUI-20` | `FR-01`, `FR-07` | Edge Case | Launching `review --web` with zero pending proposals starts cleanly and serves empty-state data | `Passed` |
+| `WUI-21` | `FR-04` | Happy Path | Editing an active personal memory from Browse commits the update and recompiles the startup index | `Passed` |
+| `WUI-22` | `FR-04` | Error Handling | Editing an active memory with a secret or machine path is blocked by hygiene with no Git commit | `Passed` |
+| `WUI-23` | `FR-04` | Happy Path | Deleting an active personal memory from Browse removes the file, commits, and updates the startup index | `Passed` |
+| `WUI-24` | `FR-04`, `FR-06` | Error Handling | Read-only mode blocks Browse memory edit and delete endpoints with `403 Forbidden` | `Passed` |
 
 ---
 
@@ -162,3 +166,23 @@ last_updated: 2026-11-30
 - **GIVEN:** a configured personal root with zero pending proposals in `pre-memory`
 - **WHEN:** the user runs `faber-memory review --web --no-open` and an authenticated client requests `GET /api/proposals`
 - **THEN:** the server starts cleanly, `GET /api/proposals` returns an empty list with `200 OK`, and Browse and Health endpoints remain available
+
+#### Scenario WUI-21: Editing an active personal memory from Browse commits the update and recompiles the startup index
+- **GIVEN:** a committed personal entry `alpha-rule`
+- **WHEN:** an authenticated client sends a CSRF-valid `POST /api/memories/personal/alpha-rule/edit` with an updated summary, type, tags, loading mode, and body
+- **THEN:** the server responds with `200 OK`, commits the updated Markdown file to the personal Git repository, and updates the compiled startup index
+
+#### Scenario WUI-22: Editing an active memory with a secret or machine path is blocked by hygiene
+- **GIVEN:** a committed personal entry `alpha-rule`
+- **WHEN:** an authenticated client sends `POST /api/memories/personal/alpha-rule/edit` containing a secret token or machine-specific absolute path
+- **THEN:** the server responds with `400 Bad Request` with redacted hygiene findings and leaves Git `HEAD` unchanged
+
+#### Scenario WUI-23: Deleting an active personal memory from Browse removes the file, commits, and updates the startup index
+- **GIVEN:** a committed personal entry `alpha-rule` included in the compiled startup index
+- **WHEN:** an authenticated client sends a CSRF-valid `POST /api/memories/personal/alpha-rule/delete`
+- **THEN:** the server responds with `200 OK`, removes the file with a Git commit, and the entry no longer appears in Browse or the compiled startup index
+
+#### Scenario WUI-24: Read-only mode blocks Browse memory edit and delete endpoints with `403 Forbidden`
+- **GIVEN:** a web UI server launched with `--read-only` and a committed personal entry `alpha-rule`
+- **WHEN:** an authenticated client sends `POST /api/memories/personal/alpha-rule/edit` or `POST /api/memories/personal/alpha-rule/delete`
+- **THEN:** both requests return `403 Forbidden` and the entry and Git repository remain unchanged

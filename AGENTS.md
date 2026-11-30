@@ -13,7 +13,7 @@ Entry file for AI coding agents working on `@fabersep/memory` (`fabersep/memory`
 - **Architecture:** [docs/architecture.md](docs/architecture.md)
 - **Specs:** [docs/features/README.md](docs/features/README.md) (`01-core-memory` v0.1, `02-metrics-and-stats` v0.2, `03-personal-remote` v0.3, `04-web-ui` v0.4)
 - **Source:** `src/` (TypeScript, ESM, zero runtime dependencies)
-- **Tests:** `test/` (`node:test`, covering `01-core-memory` `AC-01`–`AC-20c`, `02-metrics-and-stats` `02/AC-01`–`02/AC-24b` (with `02/AC-22c`), `03-personal-remote` `PR-01`–`PR-14`, and `04-web-ui` `WUI-01`–`WUI-20`)
+- **Tests:** `test/` (`node:test`, covering `01-core-memory` `AC-01`–`AC-20c`, `02-metrics-and-stats` `02/AC-01`–`02/AC-24b` (with `02/AC-22c`), `03-personal-remote` `PR-01`–`PR-14`, and `04-web-ui` `WUI-01`–`WUI-24`)
 
 ## Gates
 

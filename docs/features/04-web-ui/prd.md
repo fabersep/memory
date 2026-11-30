@@ -44,7 +44,7 @@ The terminal `faber-memory review` flow works well for quick keyboard-driven ses
 - **NG-01:** No runtime dependencies and no external CDN assets (fonts, scripts, stylesheets, or icons). Everything is served from Node's built-in HTTP module and local package assets.
 - **NG-02:** No network exposure, remote hosting, multi-user accounts, or custom RBAC. The server never binds to `0.0.0.0` or non-loopback interfaces.
 - **NG-03:** No background daemon or persistent auto-start service. The server runs only for the duration of the command and exits on idle timeout, signal, or user stop action.
-- **NG-04:** No direct editing or deletion of committed active memory files from the browser. All writes to active memory continue to flow exclusively through the `pre-memory` proposal approval pipeline (hygiene check, Git commit/worktree, atomic L0 recompile).
+- **NG-04:** No bypassing of Git history or hygiene rules when modifying memories: every edit or deletion from Browse runs the same hygiene scan, Git commit/worktree workflow, and atomic startup-index recompile as proposal approvals.
 - **NG-05:** No change to compiled L0 format, MCP tool contracts, or existing terminal `faber-memory review` behavior when `--web` is not passed.
 
 ---
@@ -94,8 +94,11 @@ The terminal `faber-memory review` flow works well for quick keyboard-driven ses
 - The **Browse** view loads active entries from committed `HEAD` across all configured roots (`team`, `personal`, and active `project` when launched inside a project repo).
 - Users can filter entries by scope (`all`, `team`, `personal`, `project`), type (`rule`, `decision`, `lesson`, `preference`, `reference`), status (`active`, `deprecated`, `superseded`), and L0 inclusion (`line`/`body` vs `none`).
 - A search input queries the same pure-JS BM25 index used by MCP `memory_search`, returning ranked matches with scope, type, summary, tags, and shadowed/pending badges.
-- Selecting an entry opens a detail view showing its full L2 Markdown content, frontmatter fields (`id`, `scope`, `type`, `status`, `l0`, `tags`, `last_verified`, `superseded_by`), outgoing links, and any shadowed warning.
-- Active entries are strictly read-only in this view (`NG-04`).
+- Selecting an entry opens a detail view showing its full Markdown content, frontmatter fields (`id`, `scope`, `type`, `status`, startup loading mode, `tags`, `last_verified`, `superseded_by`), outgoing links, and any shadowed warning.
+- When not in read-only mode, users can **Edit** or **Delete** an existing entry directly from the Browse detail view:
+  - **Edit** (`POST /api/memories/:scope/:id/edit`): updates summary, type, tags, startup loading mode, status, and body; runs the deterministic hygiene scan first (blocking secrets or machine paths with redacted findings), writes and commits per scope (`personal` commit + atomic startup-index recompile + `pushMode` handling; `team` throwaway worktree push or PR branch; `project` uncommitted file in `.faber/memory/` with commit guidance).
+  - **Delete** (`POST /api/memories/:scope/:id/delete`): after an explicit UI confirmation, removes the entry file per scope (`personal` `git rm` + commit + atomic startup-index recompile + `pushMode` handling; `team` throwaway worktree removal + push/PR; `project` file removal with commit guidance).
+  - Both endpoints return `403 Forbidden` in read-only mode (`FR-06`).
 
 ### FR-05: Compact Status, Doctor & Stats Health Summary
 - The **Health** view (and a compact top-bar summary) presents three read-only panels backed by existing diagnostics:
@@ -114,6 +117,7 @@ The terminal `faber-memory review` flow works well for quick keyboard-driven ses
 ### FR-07: Self-Contained, Polished & Accessible UI
 - All HTML, CSS, and client-side JavaScript are served locally from the package with zero external network requests (`NG-01`).
 - Clean, modern visual hierarchy with system font stacks, generous spacing, clear status pills (`PASS`/`WARN`/`FAIL`, scope badges, decision states), responsive layout down to narrow side-by-side windows, and automatic light/dark theme (`prefers-color-scheme`) with a manual theme toggle.
+- Plain-language labels throughout the UI: avoid internal jargon such as "L0" (use user-facing terms like "Startup budget" / "Session loading": 1-line at startup, full note at startup, or search only), and provide inline helper descriptions and `?` info tooltips for technical form fields (`Category` / `type` and `Session loading` / `l0`).
 - Keyboard shortcuts in the Review view (`a` approve, `r` reject, `s` skip, `e` edit, `j`/`k` next/prev) that never fire while typing inside an input or textarea.
 - Every view handles empty states gracefully (e.g., zero pending proposals, zero configured roots, zero metrics recorded) with clear next-step hints.
 

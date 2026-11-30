@@ -825,3 +825,183 @@ test('WUI-20: launching review --web with zero pending proposals starts cleanly'
     await srv.close();
   }
 });
+
+test('WUI-21: editing an active personal memory from Browse commits the update and recompiles startup index', async () => {
+  const { homeDir, personalDir } = setupPersonalEnv();
+  commitMarkdownFile(
+    personalDir,
+    'alpha-rule.md',
+    `---\nsummary: Original rule summary\ntype: rule\nl0: line\n---\n\nOriginal body.\n`,
+  );
+  assert.equal(runCli(['compile'], { homeDir }).status, 0);
+  const commitsBefore = Number(git(['-C', personalDir, 'rev-list', '--count', 'HEAD']));
+
+  const srv = await startWebServer({ homeDir, idleTimeoutMinutes: 0 });
+  try {
+    const cookie = await authenticate(srv.port, srv.token);
+    const res = await rawHttpRequest({
+      port: srv.port,
+      method: 'POST',
+      path: '/api/memories/personal/alpha-rule/edit',
+      headers: {
+        Host: `127.0.0.1:${srv.port}`,
+        Origin: `http://127.0.0.1:${srv.port}`,
+        Cookie: cookie,
+        'X-Faber-Request': '1',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        summary: 'Updated rule summary',
+        type: 'decision',
+        status: 'active',
+        l0: 'line',
+        tags: ['core'],
+        body: 'Updated body text.',
+      }),
+    });
+    assert.equal(res.status, 200);
+    const commitsAfter = Number(git(['-C', personalDir, 'rev-list', '--count', 'HEAD']));
+    assert.equal(commitsAfter, commitsBefore + 1);
+
+    const l0 = fs.readFileSync(getCompiledL0Path(homeDir), 'utf8');
+    assert.match(l0, /Updated rule summary/);
+
+    const detailRes = await rawHttpRequest({
+      port: srv.port,
+      path: '/api/memories/personal/alpha-rule',
+      headers: { Host: `127.0.0.1:${srv.port}`, Cookie: cookie },
+    });
+    assert.equal(detailRes.status, 200);
+    const detail = JSON.parse(detailRes.body).entry;
+    assert.equal(detail.summary, 'Updated rule summary');
+    assert.equal(detail.type, 'decision');
+    assert.match(detail.body, /Updated body text/);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('WUI-22: editing an active memory with a secret or machine path is blocked by hygiene', async () => {
+  const { homeDir, personalDir } = setupPersonalEnv();
+  commitMarkdownFile(
+    personalDir,
+    'alpha-rule.md',
+    `---\nsummary: Original rule summary\ntype: rule\n---\n\nOriginal body.\n`,
+  );
+  const headBefore = git(['-C', personalDir, 'rev-parse', 'HEAD']);
+
+  const srv = await startWebServer({ homeDir, idleTimeoutMinutes: 0 });
+  try {
+    const cookie = await authenticate(srv.port, srv.token);
+    const res = await rawHttpRequest({
+      port: srv.port,
+      method: 'POST',
+      path: '/api/memories/personal/alpha-rule/edit',
+      headers: {
+        Host: `127.0.0.1:${srv.port}`,
+        Origin: `http://127.0.0.1:${srv.port}`,
+        Cookie: cookie,
+        'X-Faber-Request': '1',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        summary: 'Bad update',
+        type: 'rule',
+        l0: 'line',
+        tags: [],
+        body: 'Leaked path /Users/example/private.key',
+      }),
+    });
+    assert.equal(res.status, 400);
+    const data = JSON.parse(res.body);
+    assert.ok(Array.isArray(data.findings) && data.findings.length > 0);
+    assert.equal(git(['-C', personalDir, 'rev-parse', 'HEAD']), headBefore);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('WUI-23: deleting an active personal memory from Browse removes file, commits, and updates startup index', async () => {
+  const { homeDir, personalDir } = setupPersonalEnv();
+  commitMarkdownFile(
+    personalDir,
+    'alpha-rule.md',
+    `---\nsummary: Removable rule\ntype: rule\nl0: line\n---\n\nTo be deleted.\n`,
+  );
+  assert.equal(runCli(['compile'], { homeDir }).status, 0);
+  assert.match(fs.readFileSync(getCompiledL0Path(homeDir), 'utf8'), /`alpha-rule`/);
+
+  const srv = await startWebServer({ homeDir, idleTimeoutMinutes: 0 });
+  try {
+    const cookie = await authenticate(srv.port, srv.token);
+    const res = await rawHttpRequest({
+      port: srv.port,
+      method: 'POST',
+      path: '/api/memories/personal/alpha-rule/delete',
+      headers: {
+        Host: `127.0.0.1:${srv.port}`,
+        Origin: `http://127.0.0.1:${srv.port}`,
+        Cookie: cookie,
+        'X-Faber-Request': '1',
+        'Content-Type': 'application/json',
+      },
+      body: '{}',
+    });
+    assert.equal(res.status, 200);
+    assert.equal(fs.existsSync(path.join(personalDir, 'alpha-rule.md')), false);
+    assert.doesNotMatch(fs.readFileSync(getCompiledL0Path(homeDir), 'utf8'), /`alpha-rule`/);
+
+    const listRes = await rawHttpRequest({
+      port: srv.port,
+      path: '/api/memories',
+      headers: { Host: `127.0.0.1:${srv.port}`, Cookie: cookie },
+    });
+    assert.equal(listRes.status, 200);
+    assert.deepEqual(JSON.parse(listRes.body).entries, []);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('WUI-24: read-only mode blocks Browse memory edit and delete endpoints with 403 Forbidden', async () => {
+  const { homeDir, personalDir } = setupPersonalEnv();
+  commitMarkdownFile(
+    personalDir,
+    'alpha-rule.md',
+    `---\nsummary: Protected rule\ntype: rule\n---\n\nProtected body.\n`,
+  );
+  const headBefore = git(['-C', personalDir, 'rev-parse', 'HEAD']);
+
+  const srv = await startWebServer({ homeDir, idleTimeoutMinutes: 0, readOnly: true });
+  try {
+    const cookie = await authenticate(srv.port, srv.token);
+    const headers = {
+      Host: `127.0.0.1:${srv.port}`,
+      Origin: `http://127.0.0.1:${srv.port}`,
+      Cookie: cookie,
+      'X-Faber-Request': '1',
+      'Content-Type': 'application/json',
+    };
+
+    const editRes = await rawHttpRequest({
+      port: srv.port,
+      method: 'POST',
+      path: '/api/memories/personal/alpha-rule/edit',
+      headers,
+      body: JSON.stringify({ summary: 'X', body: 'Y' }),
+    });
+    assert.equal(editRes.status, 403);
+
+    const delRes = await rawHttpRequest({
+      port: srv.port,
+      method: 'POST',
+      path: '/api/memories/personal/alpha-rule/delete',
+      headers,
+      body: '{}',
+    });
+    assert.equal(delRes.status, 403);
+    assert.equal(git(['-C', personalDir, 'rev-parse', 'HEAD']), headBefore);
+  } finally {
+    await srv.close();
+  }
+});

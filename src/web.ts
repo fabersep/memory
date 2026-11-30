@@ -2,16 +2,30 @@ import { spawn } from 'node:child_process';
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as http from 'node:http';
+import * as path from 'node:path';
 import { BM25Index } from './bm25.js';
-import { estimateTokens } from './compiler.js';
+import { compileGlobalL0, estimateTokens } from './compiler.js';
 import { getCompiledL0Path, getHomeDir, loadConfig } from './config.js';
 import { runDoctor } from './doctor.js';
+import { serializeEntryMarkdown } from './frontmatter.js';
+import {
+  buildCompareUrl,
+  createThrowawayWorktree,
+  getDefaultBranch,
+  getRemoteUrl,
+  gitCommitFiles,
+  gitPullFfOnly,
+  gitSync,
+  isBranchProtectionRejection,
+  removeThrowawayWorktree,
+} from './git.js';
 import { scanHygiene } from './hygiene.js';
 import {
   getAheadInfo,
   getPushMode,
   getUnpushedReminder,
   isReadOnlyRoot,
+  pullRebaseBeforeCommit,
   pushPersonalRoot,
   READ_ONLY_MESSAGE,
 } from './personal-remote.js';
@@ -666,6 +680,272 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           });
 
         sendJson(res, 200, { entries: filtered });
+        return;
+      }
+
+      // POST /api/memories/:scope/:id/edit
+      const memEditMatch = pathname.match(/^\/api\/memories\/([^/]+)\/([^/]+)\/edit$/);
+      if (method === 'POST' && memEditMatch) {
+        const ro = effectiveReadOnly();
+        if (ro.readOnly) {
+          sendJson(res, 403, { error: ro.reason });
+          return;
+        }
+        const scope = decodeURIComponent(memEditMatch[1]);
+        const id = decodeURIComponent(memEditMatch[2]);
+        if (!isValidScope(scope)) {
+          sendJson(res, 400, { error: `Invalid scope "${scope}".` });
+          return;
+        }
+        const config = loadConfig(homeDir);
+        const loaded = loadAllScopes(config, resolveProjectRoot(undefined, cwd));
+        const existing = loaded.allEntries.find((e) => e.scope === scope && e.id === id);
+        if (!existing) {
+          sendJson(res, 404, { error: `Memory entry "${scope}/${id}" not found.` });
+          return;
+        }
+
+        const body = await readJsonBody(req);
+        const nextSummary =
+          typeof body.summary === 'string' ? body.summary.trim() : existing.summary;
+        const nextType =
+          typeof body.type === 'string' && isValidType(body.type) ? body.type : existing.type;
+        const nextStatus =
+          typeof body.status === 'string' && isValidStatus(body.status)
+            ? body.status
+            : existing.status;
+        const nextL0 =
+          typeof body.l0 === 'string' && isValidL0Mode(body.l0) ? body.l0 : existing.l0;
+        const nextBody = typeof body.body === 'string' ? body.body : existing.body;
+        const nextTags = Array.isArray(body.tags)
+          ? body.tags.map((t) => String(t).trim()).filter(Boolean)
+          : existing.tags;
+
+        if (!nextSummary) {
+          sendJson(res, 400, { error: 'Summary must not be empty.' });
+          return;
+        }
+        if (!nextBody.trim()) {
+          sendJson(res, 400, { error: 'Body must not be empty.' });
+          return;
+        }
+
+        const hygieneFindings = [...scanHygiene(nextSummary), ...scanHygiene(nextBody)];
+        if (hygieneFindings.length > 0) {
+          sendJson(res, 400, {
+            error: 'Hygiene scan blocked saving this memory.',
+            findings: hygieneFindings,
+          });
+          return;
+        }
+
+        const content = serializeEntryMarkdown(
+          {
+            summary: nextSummary,
+            type: nextType,
+            tags: nextTags,
+            status: nextStatus,
+            superseded_by: existing.superseded_by,
+            l0: nextL0,
+            last_verified: existing.last_verified,
+          },
+          nextBody,
+        );
+
+        let message = '';
+        let pushResult: { ok: boolean; message: string } | null = null;
+
+        if (scope === 'personal') {
+          const root = config.roots.personal;
+          if (!root) {
+            sendJson(res, 400, { error: 'Personal memory root is not configured.' });
+            return;
+          }
+          await pullRebaseBeforeCommit(root);
+          const absFile = path.join(root.path, existing.filePath);
+          fs.mkdirSync(path.dirname(absFile), { recursive: true });
+          fs.writeFileSync(absFile, content, 'utf8');
+          gitCommitFiles(root.path, [existing.filePath], `memory: update ${existing.id}`);
+          compileGlobalL0(config, { homeDir });
+          message = `Updated and committed ${existing.id} to personal memory.`;
+          if (getPushMode(root) === 'auto') {
+            const aheadNow = getAheadInfo(root.path);
+            if (aheadNow.hasRemote && aheadNow.ahead > 0) {
+              pushResult = await pushPersonalRoot(root, homeDir);
+            }
+          }
+        } else if (scope === 'project') {
+          const projectRoot = loaded.projectResolution.projectRoot;
+          if (!projectRoot) {
+            sendJson(res, 400, { error: 'Active project root not found.' });
+            return;
+          }
+          const absFile = path.join(projectRoot, existing.filePath);
+          fs.mkdirSync(path.dirname(absFile), { recursive: true });
+          fs.writeFileSync(absFile, content, 'utf8');
+          message = `Updated ${existing.filePath} in project working tree. Run "git add ${existing.filePath} && git commit" to activate.`;
+        } else {
+          const teamRoot = config.roots.team;
+          if (!teamRoot) {
+            sendJson(res, 400, { error: 'Team memory root is not configured.' });
+            return;
+          }
+          const defaultBranch = teamRoot.defaultBranch || getDefaultBranch(teamRoot.path);
+          const submitMode = teamRoot.submitMode || 'auto';
+          const worktreeDir = createThrowawayWorktree(teamRoot.path, defaultBranch);
+          try {
+            const absFile = path.join(worktreeDir, existing.filePath);
+            fs.mkdirSync(path.dirname(absFile), { recursive: true });
+            fs.writeFileSync(absFile, content, 'utf8');
+            gitCommitFiles(worktreeDir, [existing.filePath], `memory: update ${existing.id}`);
+            const prBranch = `memory/edit-${existing.id}-${Date.now().toString(36)}`;
+            if (submitMode === 'pr') {
+              const pushPr = gitSync(['-C', worktreeDir, 'push', 'origin', `HEAD:refs/heads/${prBranch}`]);
+              if (!pushPr.ok) throw new Error(pushPr.stderr.trim() || 'Team PR push failed.');
+              const compareUrl = buildCompareUrl(getRemoteUrl(teamRoot.path), defaultBranch, prBranch);
+              message = `Pushed team update branch ${prBranch}: ${compareUrl}`;
+            } else {
+              const pushDirect = gitSync(['-C', worktreeDir, 'push', 'origin', `HEAD:${defaultBranch}`]);
+              if (pushDirect.ok) {
+                await gitPullFfOnly(teamRoot.path, 5000);
+                compileGlobalL0(config, { homeDir });
+                message = `Updated and pushed ${existing.id} to team ${defaultBranch}.`;
+              } else if (isBranchProtectionRejection(pushDirect.stderr)) {
+                const pushPr = gitSync(['-C', worktreeDir, 'push', 'origin', `HEAD:refs/heads/${prBranch}`]);
+                if (!pushPr.ok) throw new Error(pushPr.stderr.trim() || 'Team PR fallback push failed.');
+                const compareUrl = buildCompareUrl(getRemoteUrl(teamRoot.path), defaultBranch, prBranch);
+                message = `Branch protection active; pushed PR branch ${prBranch}: ${compareUrl}`;
+              } else {
+                throw new Error(pushDirect.stderr.trim() || 'Team push failed.');
+              }
+            }
+          } finally {
+            removeThrowawayWorktree(teamRoot.path, worktreeDir);
+          }
+        }
+
+        const aheadInfo = config.roots.personal
+          ? getAheadInfo(config.roots.personal.path)
+          : { hasRemote: false, ahead: 0 };
+        sendJson(res, 200, {
+          ok: true,
+          message,
+          pushResult,
+          aheadInfo,
+          unpushedReminder: getUnpushedReminder(config, homeDir),
+        });
+        return;
+      }
+
+      // POST /api/memories/:scope/:id/delete
+      const memDeleteMatch = pathname.match(/^\/api\/memories\/([^/]+)\/([^/]+)\/delete$/);
+      if (method === 'POST' && memDeleteMatch) {
+        const ro = effectiveReadOnly();
+        if (ro.readOnly) {
+          sendJson(res, 403, { error: ro.reason });
+          return;
+        }
+        const scope = decodeURIComponent(memDeleteMatch[1]);
+        const id = decodeURIComponent(memDeleteMatch[2]);
+        if (!isValidScope(scope)) {
+          sendJson(res, 400, { error: `Invalid scope "${scope}".` });
+          return;
+        }
+        const config = loadConfig(homeDir);
+        const loaded = loadAllScopes(config, resolveProjectRoot(undefined, cwd));
+        const existing = loaded.allEntries.find((e) => e.scope === scope && e.id === id);
+        if (!existing) {
+          sendJson(res, 404, { error: `Memory entry "${scope}/${id}" not found.` });
+          return;
+        }
+
+        let message = '';
+        let pushResult: { ok: boolean; message: string } | null = null;
+
+        if (scope === 'personal') {
+          const root = config.roots.personal;
+          if (!root) {
+            sendJson(res, 400, { error: 'Personal memory root is not configured.' });
+            return;
+          }
+          await pullRebaseBeforeCommit(root);
+          const rmRes = gitSync(['-C', root.path, 'rm', '--', existing.filePath]);
+          if (!rmRes.ok) {
+            throw new Error(`git rm failed: ${rmRes.stderr.trim()}`);
+          }
+          const commitRes = gitSync(['-C', root.path, 'commit', '-m', `memory: delete ${existing.id}`]);
+          if (!commitRes.ok) {
+            throw new Error(`git commit failed: ${commitRes.stderr.trim()}`);
+          }
+          compileGlobalL0(config, { homeDir });
+          message = `Deleted ${existing.id} from personal memory.`;
+          if (getPushMode(root) === 'auto') {
+            const aheadNow = getAheadInfo(root.path);
+            if (aheadNow.hasRemote && aheadNow.ahead > 0) {
+              pushResult = await pushPersonalRoot(root, homeDir);
+            }
+          }
+        } else if (scope === 'project') {
+          const projectRoot = loaded.projectResolution.projectRoot;
+          if (!projectRoot) {
+            sendJson(res, 400, { error: 'Active project root not found.' });
+            return;
+          }
+          const absFile = path.join(projectRoot, existing.filePath);
+          if (fs.existsSync(absFile)) {
+            fs.unlinkSync(absFile);
+          }
+          message = `Removed ${existing.filePath} from project working tree. Run "git rm ${existing.filePath} && git commit" to finalize.`;
+        } else {
+          const teamRoot = config.roots.team;
+          if (!teamRoot) {
+            sendJson(res, 400, { error: 'Team memory root is not configured.' });
+            return;
+          }
+          const defaultBranch = teamRoot.defaultBranch || getDefaultBranch(teamRoot.path);
+          const submitMode = teamRoot.submitMode || 'auto';
+          const worktreeDir = createThrowawayWorktree(teamRoot.path, defaultBranch);
+          try {
+            const rmRes = gitSync(['-C', worktreeDir, 'rm', '--', existing.filePath]);
+            if (!rmRes.ok) throw new Error(`git rm failed: ${rmRes.stderr.trim()}`);
+            const commitRes = gitSync(['-C', worktreeDir, 'commit', '-m', `memory: delete ${existing.id}`]);
+            if (!commitRes.ok) throw new Error(`git commit failed: ${commitRes.stderr.trim()}`);
+            const prBranch = `memory/delete-${existing.id}-${Date.now().toString(36)}`;
+            if (submitMode === 'pr') {
+              const pushPr = gitSync(['-C', worktreeDir, 'push', 'origin', `HEAD:refs/heads/${prBranch}`]);
+              if (!pushPr.ok) throw new Error(pushPr.stderr.trim() || 'Team PR push failed.');
+              const compareUrl = buildCompareUrl(getRemoteUrl(teamRoot.path), defaultBranch, prBranch);
+              message = `Pushed team delete branch ${prBranch}: ${compareUrl}`;
+            } else {
+              const pushDirect = gitSync(['-C', worktreeDir, 'push', 'origin', `HEAD:${defaultBranch}`]);
+              if (pushDirect.ok) {
+                await gitPullFfOnly(teamRoot.path, 5000);
+                compileGlobalL0(config, { homeDir });
+                message = `Deleted ${existing.id} from team ${defaultBranch}.`;
+              } else if (isBranchProtectionRejection(pushDirect.stderr)) {
+                const pushPr = gitSync(['-C', worktreeDir, 'push', 'origin', `HEAD:refs/heads/${prBranch}`]);
+                if (!pushPr.ok) throw new Error(pushPr.stderr.trim() || 'Team PR fallback push failed.');
+                const compareUrl = buildCompareUrl(getRemoteUrl(teamRoot.path), defaultBranch, prBranch);
+                message = `Branch protection active; pushed delete PR branch ${prBranch}: ${compareUrl}`;
+              } else {
+                throw new Error(pushDirect.stderr.trim() || 'Team push failed.');
+              }
+            }
+          } finally {
+            removeThrowawayWorktree(teamRoot.path, worktreeDir);
+          }
+        }
+
+        const aheadInfo = config.roots.personal
+          ? getAheadInfo(config.roots.personal.path)
+          : { hasRemote: false, ahead: 0 };
+        sendJson(res, 200, {
+          ok: true,
+          message,
+          pushResult,
+          aheadInfo,
+          unpushedReminder: getUnpushedReminder(config, homeDir),
+        });
         return;
       }
 

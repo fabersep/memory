@@ -586,25 +586,25 @@ async function main(): Promise<number> {
       return 1;
     }
 
-    const modeLabel = srv.readOnly ? 'read-only' : 'writable';
-    const timeoutLabel = idleCheck.minutes > 0 ? `${idleCheck.minutes}m idle timeout` : 'idle timeout disabled';
-    console.log(c.bold('FaberSEP Memory Web UI'));
-    console.log(`URL: ${srv.authUrl}`);
-    console.log(c.dim(`Mode: ${modeLabel} | Loopback only (127.0.0.1) | ${timeoutLabel}`));
-
-    if (!flags['no-open'] && isInteractive()) {
-      const opened = openBrowserBestEffort(srv.authUrl);
-      if (!opened) {
-        console.log(c.dim('Could not launch browser automatically; open the URL above manually.'));
-      }
-    }
-
     const onSignal = () => {
       void srv.close();
     };
     process.on('SIGINT', onSignal);
     process.on('SIGTERM', onSignal);
     try {
+      const modeLabel = srv.readOnly ? 'read-only' : 'writable';
+      const timeoutLabel = idleCheck.minutes > 0 ? `${idleCheck.minutes}m idle timeout` : 'idle timeout disabled';
+      console.log(c.bold('FaberSEP Memory Web UI'));
+      console.log(`URL: ${srv.authUrl}`);
+      console.log(c.dim(`Mode: ${modeLabel} | Loopback only (127.0.0.1) | ${timeoutLabel}`));
+
+      if (!flags['no-open'] && isInteractive()) {
+        const opened = openBrowserBestEffort(srv.authUrl);
+        if (!opened) {
+          console.log(c.dim('Could not launch browser automatically; open the URL above manually.'));
+        }
+      }
+
       const reason = await srv.waitForClose;
       if (reason === 'idle') {
         console.log(c.dim('Local web UI shut down after idle timeout.'));

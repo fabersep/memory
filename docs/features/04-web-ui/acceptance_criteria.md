@@ -2,13 +2,13 @@
 id: feature.web-ui.acceptance_criteria
 type: acceptance_criteria
 feature: web-ui
-status: draft
+status: approved
 last_updated: 2026-11-30
 ---
 
 # FaberSEP Memory v0.4: Local Web UI — Acceptance Criteria (BDD)
 
-> **Purpose:** Defines the testable behavioral contract for `04-web-ui` ([prd.md](prd.md)) using atomic **GIVEN / WHEN / THEN** scenarios. Scenario IDs use the prefix `WUI-`.
+> **Approved 2026-11-30.** Defines the testable behavioral contract for `04-web-ui` ([prd.md](prd.md)) using atomic **GIVEN / WHEN / THEN** scenarios. Scenario IDs use the prefix `WUI-`.
 
 ---
 
@@ -16,26 +16,26 @@ last_updated: 2026-11-30
 
 | Scenario ID | Requirement | Group | Summary | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| `WUI-01` | `FR-01` | Happy Path | `review --web` and `web` bind to `127.0.0.1` on an ephemeral port and print the auth URL | `Pending` |
-| `WUI-02` | `FR-01` | Error Handling | Invalid `--port` or `--idle-timeout` exits with status 1 before binding | `Pending` |
-| `WUI-03` | `FR-01` | Happy Path | Server shuts down cleanly after idle timeout expires | `Pending` |
-| `WUI-04` | `FR-01` | Happy Path | Authenticated Stop server action shuts down the server cleanly | `Pending` |
-| `WUI-05` | `FR-02` | Happy Path | Valid `/auth?token=...` sets `HttpOnly; SameSite=Strict` cookie and redirects to `/` | `Pending` |
-| `WUI-06` | `FR-02` | Error Handling | Missing or invalid token/cookie returns `401 Unauthorized` | `Pending` |
-| `WUI-07` | `FR-02` | Error Handling | Non-loopback `Host` header is rejected with `403 Forbidden` (DNS rebinding guard) | `Pending` |
-| `WUI-08` | `FR-02` | Error Handling | Mutating `POST` without matching `Origin` and `X-Faber-Request` header returns `403 Forbidden` | `Pending` |
-| `WUI-09` | `FR-02`, `FR-07` | Happy Path | HTML responses include strict CSP and contain zero external CDN URLs | `Pending` |
-| `WUI-10` | `FR-03` | Happy Path | Review endpoint lists pending proposals and includes current entry context for updates | `Pending` |
-| `WUI-11` | `FR-03` | Happy Path | Editing a clean proposal saves updated fields to `pre-memory` | `Pending` |
-| `WUI-12` | `FR-03` | Error Handling | Editing a proposal with a secret or machine path is blocked by hygiene with redacted findings | `Pending` |
-| `WUI-13` | `FR-03` | Happy Path | Batch commit approves selected proposals in one commit, deletes rejected, keeps skipped, and recompiles L0 once | `Pending` |
-| `WUI-14` | `FR-03` | Happy Path | Batch commit on a remote-backed personal root respects `pushMode` (`auto` pushes; `ask` offers push endpoint) | `Pending` |
-| `WUI-15` | `FR-04` | Happy Path | Browse endpoint returns active entries from committed `HEAD` with scope/type/status/L0 filters | `Pending` |
-| `WUI-16` | `FR-04` | Happy Path | Search endpoint queries BM25 index and entry detail returns full L2 Markdown and metadata | `Pending` |
-| `WUI-17` | `FR-05` | Happy Path | Health endpoint returns compact status, L0 token budget usage, read-only doctor checks, and stats summary | `Pending` |
-| `WUI-18` | `FR-06` | Error Handling | `--read-only` mode blocks all mutating endpoints with `403 Forbidden` and leaves disk unchanged | `Pending` |
-| `WUI-19` | `FR-06` | Error Handling | Configured read-only personal root automatically enforces read-only mode even without `--read-only` | `Pending` |
-| `WUI-20` | `FR-01`, `FR-07` | Edge Case | Launching `review --web` with zero pending proposals starts cleanly and serves empty-state data | `Pending` |
+| `WUI-01` | `FR-01` | Happy Path | `review --web` and `web` bind to `127.0.0.1` on an ephemeral port and print the auth URL | `Passed` |
+| `WUI-02` | `FR-01` | Error Handling | Invalid `--port` or `--idle-timeout` exits with status 1 before binding | `Passed` |
+| `WUI-03` | `FR-01` | Happy Path | Server shuts down cleanly after idle timeout expires | `Passed` |
+| `WUI-04` | `FR-01` | Happy Path | Authenticated Stop server action shuts down the server cleanly | `Passed` |
+| `WUI-05` | `FR-02` | Happy Path | Valid `/auth?token=...` sets `HttpOnly; SameSite=Strict` cookie and redirects to `/` | `Passed` |
+| `WUI-06` | `FR-02` | Error Handling | Missing or invalid token/cookie returns `401 Unauthorized` | `Passed` |
+| `WUI-07` | `FR-02` | Error Handling | Non-loopback `Host` header is rejected with `403 Forbidden` (DNS rebinding guard) | `Passed` |
+| `WUI-08` | `FR-02` | Error Handling | Mutating `POST` without matching `Origin` and `X-Faber-Request` header returns `403 Forbidden` | `Passed` |
+| `WUI-09` | `FR-02`, `FR-07` | Happy Path | HTML responses include strict CSP and contain zero external CDN URLs | `Passed` |
+| `WUI-10` | `FR-03` | Happy Path | Review endpoint lists pending proposals and includes current entry context for updates | `Passed` |
+| `WUI-11` | `FR-03` | Happy Path | Editing a clean proposal saves updated fields to `pre-memory` | `Passed` |
+| `WUI-12` | `FR-03` | Error Handling | Editing a proposal with a secret or machine path is blocked by hygiene with redacted findings | `Passed` |
+| `WUI-13` | `FR-03` | Happy Path | Batch commit approves selected proposals in one commit, deletes rejected, keeps skipped, and recompiles L0 once | `Passed` |
+| `WUI-14` | `FR-03` | Happy Path | Batch commit on a remote-backed personal root respects `pushMode` (`auto` pushes; `ask` offers push endpoint) | `Passed` |
+| `WUI-15` | `FR-04` | Happy Path | Browse endpoint returns active entries from committed `HEAD` with scope/type/status/L0 filters | `Passed` |
+| `WUI-16` | `FR-04` | Happy Path | Search endpoint queries BM25 index and entry detail returns full L2 Markdown and metadata | `Passed` |
+| `WUI-17` | `FR-05` | Happy Path | Health endpoint returns compact status, L0 token budget usage, read-only doctor checks, and stats summary | `Passed` |
+| `WUI-18` | `FR-06` | Error Handling | `--read-only` mode blocks all mutating endpoints with `403 Forbidden` and leaves disk unchanged | `Passed` |
+| `WUI-19` | `FR-06` | Error Handling | Configured read-only personal root automatically enforces read-only mode even without `--read-only` | `Passed` |
+| `WUI-20` | `FR-01`, `FR-07` | Edge Case | Launching `review --web` with zero pending proposals starts cleanly and serves empty-state data | `Passed` |
 
 ---
 

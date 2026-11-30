@@ -1,0 +1,790 @@
+import { spawn } from 'node:child_process';
+import * as crypto from 'node:crypto';
+import * as fs from 'node:fs';
+import * as http from 'node:http';
+import { BM25Index } from './bm25.js';
+import { estimateTokens } from './compiler.js';
+import { getCompiledL0Path, getHomeDir, loadConfig } from './config.js';
+import { runDoctor } from './doctor.js';
+import { scanHygiene } from './hygiene.js';
+import {
+  getAheadInfo,
+  getPushMode,
+  getUnpushedReminder,
+  isReadOnlyRoot,
+  pushPersonalRoot,
+  READ_ONLY_MESSAGE,
+} from './personal-remote.js';
+import {
+  approveProposalsBatch,
+  CACHE_GUIDANCE_NOTE,
+  findProposalById,
+  reconcileAwaitingCommitProposals,
+  rejectProposal,
+  saveProposal,
+} from './proposals.js';
+import { computeStats } from './stats.js';
+import { loadAllScopes, resolveProjectRoot } from './store.js';
+import {
+  EntryStatus,
+  EntryType,
+  L0Mode,
+  MemoryEntry,
+  Proposal,
+  Scope,
+  VALID_L0_MODES,
+  VALID_STATUSES,
+  VALID_TYPES,
+} from './types.js';
+import { getPackageVersion } from './version.js';
+import { getWebClientJs, getWebCss, getWebIndexHtml } from './web-assets.js';
+
+export const DEFAULT_IDLE_TIMEOUT_MINUTES = 15;
+export const SESSION_COOKIE_NAME = 'faber_session';
+export const WEB_CSP_HEADER =
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const MAX_JSON_BODY_BYTES = 2 * 1024 * 1024;
+const READ_ONLY_WEB_MESSAGE = 'Read-only mode: mutations are disabled.';
+
+export type InitialWebView = 'auto' | 'review' | 'browse' | 'health';
+
+export interface WebServerOptions {
+  homeDir?: string;
+  cwd?: string;
+  port?: number;
+  idleTimeoutMinutes?: number;
+  /** Test-only millisecond override for fast idle-timeout verification. */
+  idleTimeoutMsOverride?: number;
+  readOnly?: boolean;
+  initialView?: InitialWebView;
+}
+
+export interface RunningWebServer {
+  port: number;
+  host: '127.0.0.1';
+  token: string;
+  baseUrl: string;
+  authUrl: string;
+  readOnly: boolean;
+  idleTimeoutMs: number;
+  close: () => Promise<void>;
+  waitForClose: Promise<'stop' | 'idle' | 'signal' | 'close'>;
+}
+
+export function validatePortArg(
+  raw: unknown,
+): { ok: true; port: number } | { ok: false; error: string } {
+  if (raw === undefined || raw === false) {
+    return { ok: true, port: 0 };
+  }
+  if (raw === true || typeof raw !== 'string' || !/^\d+$/.test(raw.trim())) {
+    return { ok: false, error: `--port must be an integer between 0 and 65535 (got "${String(raw)}").` };
+  }
+  const parsed = Number.parseInt(raw.trim(), 10);
+  if (!Number.isInteger(parsed) || parsed < 0 || parsed > 65535) {
+    return { ok: false, error: `--port must be an integer between 0 and 65535 (got ${parsed}).` };
+  }
+  return { ok: true, port: parsed };
+}
+
+export function validateIdleTimeoutArg(
+  raw: unknown,
+): { ok: true; minutes: number } | { ok: false; error: string } {
+  if (raw === undefined || raw === false) {
+    return { ok: true, minutes: DEFAULT_IDLE_TIMEOUT_MINUTES };
+  }
+  if (raw === true || typeof raw !== 'string' || !/^\d+(\.\d+)?$/.test(raw.trim())) {
+    return {
+      ok: false,
+      error: `--idle-timeout must be a non-negative number of minutes (got "${String(raw)}").`,
+    };
+  }
+  const parsed = Number.parseFloat(raw.trim());
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    return {
+      ok: false,
+      error: `--idle-timeout must be a non-negative number of minutes (got ${parsed}).`,
+    };
+  }
+  return { ok: true, minutes: parsed };
+}
+
+function constantTimeEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function parseCookies(header: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!header) return out;
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    if (key) out[key] = val;
+  }
+  return out;
+}
+
+function sendJson(
+  res: http.ServerResponse,
+  statusCode: number,
+  payload: unknown,
+  extraHeaders: Record<string, string> = {},
+): void {
+  const body = JSON.stringify(payload);
+  res.writeHead(statusCode, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    ...extraHeaders,
+  });
+  res.end(body);
+}
+
+function sendHtml(
+  res: http.ServerResponse,
+  statusCode: number,
+  html: string,
+  extraHeaders: Record<string, string> = {},
+): void {
+  res.writeHead(statusCode, {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Content-Security-Policy': WEB_CSP_HEADER,
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    ...extraHeaders,
+  });
+  res.end(html);
+}
+
+function readJsonBody(req: http.IncomingMessage): Promise<Record<string, unknown>> {
+  return new Promise((resolve, reject) => {
+    let total = 0;
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk: Buffer) => {
+      total += chunk.length;
+      if (total > MAX_JSON_BODY_BYTES) {
+        reject(new Error('Request body too large.'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8').trim();
+      if (!raw) {
+        resolve({});
+        return;
+      }
+      try {
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          reject(new Error('JSON request body must be an object.'));
+          return;
+        }
+        resolve(parsed as Record<string, unknown>);
+      } catch {
+        reject(new Error('Invalid JSON request body.'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function isValidScope(s: string): s is Scope {
+  return s === 'team' || s === 'personal' || s === 'project';
+}
+
+function isValidType(s: string): s is EntryType {
+  return (VALID_TYPES as readonly string[]).includes(s);
+}
+
+function isValidStatus(s: string): s is EntryStatus {
+  return (VALID_STATUSES as readonly string[]).includes(s);
+}
+
+function isValidL0Mode(s: string): s is L0Mode {
+  return (VALID_L0_MODES as readonly string[]).includes(s);
+}
+
+export function openBrowserBestEffort(url: string): boolean {
+  try {
+    let cmd: string;
+    let args: string[];
+    if (process.platform === 'darwin') {
+      cmd = 'open';
+      args = [url];
+    } else if (process.platform === 'win32') {
+      cmd = 'cmd';
+      args = ['/c', 'start', '', url];
+    } else {
+      cmd = 'xdg-open';
+      args = [url];
+    }
+    const child = spawn(cmd, args, { detached: true, stdio: 'ignore' });
+    child.on('error', () => {
+      // Non-fatal: URL is still printed to stdout
+    });
+    child.unref();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function startWebServer(options: WebServerOptions = {}): Promise<RunningWebServer> {
+  const homeDir = options.homeDir || getHomeDir();
+  const cwd = options.cwd || process.cwd();
+  const requestedPort = options.port ?? 0;
+  const initialView: InitialWebView = options.initialView ?? 'auto';
+  const idleTimeoutMs =
+    options.idleTimeoutMsOverride !== undefined
+      ? options.idleTimeoutMsOverride
+      : Math.round((options.idleTimeoutMinutes ?? DEFAULT_IDLE_TIMEOUT_MINUTES) * 60 * 1000);
+
+  const token = crypto.randomBytes(32).toString('hex');
+  const initialConfig = loadConfig(homeDir);
+  const effectiveReadOnly = (): { readOnly: boolean; reason: string } => {
+    if (options.readOnly) {
+      return { readOnly: true, reason: READ_ONLY_WEB_MESSAGE };
+    }
+    const cfg = loadConfig(homeDir);
+    if (isReadOnlyRoot(cfg.roots.personal)) {
+      return { readOnly: true, reason: READ_ONLY_MESSAGE };
+    }
+    return { readOnly: false, reason: '' };
+  };
+
+  let boundPort = requestedPort;
+  let idleTimer: NodeJS.Timeout | undefined;
+  let closed = false;
+  let resolveClose!: (reason: 'stop' | 'idle' | 'signal' | 'close') => void;
+  const waitForClose = new Promise<'stop' | 'idle' | 'signal' | 'close'>((resolve) => {
+    resolveClose = resolve;
+  });
+
+  const clearIdleTimer = () => {
+    if (idleTimer) {
+      clearTimeout(idleTimer);
+      idleTimer = undefined;
+    }
+  };
+
+  const closeWithReason = (reason: 'stop' | 'idle' | 'signal' | 'close'): Promise<void> => {
+    if (closed) return Promise.resolve();
+    closed = true;
+    clearIdleTimer();
+    return new Promise<void>((resolve) => {
+      server.close(() => {
+        resolveClose(reason);
+        resolve();
+      });
+      // Destroy idle keep-alive sockets so server.close() finishes promptly
+      if (typeof server.closeAllConnections === 'function') {
+        server.closeAllConnections();
+      }
+    });
+  };
+
+  const resetIdleTimer = () => {
+    clearIdleTimer();
+    if (idleTimeoutMs > 0 && !closed) {
+      idleTimer = setTimeout(() => {
+        void closeWithReason('idle');
+      }, idleTimeoutMs);
+      idleTimer.unref();
+    }
+  };
+
+  const server = http.createServer(async (req, res) => {
+    resetIdleTimer();
+
+    const expectedHost = `127.0.0.1:${boundPort}`;
+    const hostHeader = req.headers.host;
+    if (hostHeader !== expectedHost) {
+      sendJson(res, 403, { error: 'Forbidden: invalid Host header.' });
+      return;
+    }
+
+    const method = (req.method || 'GET').toUpperCase();
+    let url: URL;
+    try {
+      url = new URL(req.url || '/', `http://${expectedHost}`);
+    } catch {
+      sendJson(res, 400, { error: 'Invalid request URL.' });
+      return;
+    }
+    const pathname = url.pathname;
+
+    // 1. One-time token exchange -> HttpOnly SameSite=Strict cookie + 302 redirect to /
+    if (pathname === '/auth' && method === 'GET') {
+      const provided = url.searchParams.get('token') || '';
+      if (!provided || !constantTimeEqual(provided, token)) {
+        sendHtml(res, 401, '<!DOCTYPE html><title>Unauthorized</title><p>401 Unauthorized</p>');
+        return;
+      }
+      res.writeHead(302, {
+        Location: '/',
+        'Set-Cookie': `${SESSION_COOKIE_NAME}=${token}; HttpOnly; SameSite=Strict; Path=/`,
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'no-referrer',
+      });
+      res.end();
+      return;
+    }
+
+    // 2. Require valid session cookie for all other routes
+    const cookies = parseCookies(req.headers.cookie);
+    const sessionCookie = cookies[SESSION_COOKIE_NAME] || '';
+    if (!sessionCookie || !constantTimeEqual(sessionCookie, token)) {
+      if (pathname.startsWith('/api/')) {
+        sendJson(res, 401, { error: 'Unauthorized: missing or invalid session.' });
+      } else {
+        sendHtml(res, 401, '<!DOCTYPE html><title>Unauthorized</title><p>401 Unauthorized</p>');
+      }
+      return;
+    }
+
+    // 3. CSRF guard on all POST requests
+    if (method === 'POST') {
+      const expectedOrigin = `http://${expectedHost}`;
+      const origin = req.headers.origin;
+      const customHeader = req.headers['x-faber-request'];
+      if (origin !== expectedOrigin || customHeader !== '1') {
+        sendJson(res, 403, { error: 'Forbidden: CSRF check failed.' });
+        return;
+      }
+    }
+
+    try {
+      // Static local UI assets
+      if (method === 'GET' && pathname === '/') {
+        sendHtml(res, 200, getWebIndexHtml());
+        return;
+      }
+      if (method === 'GET' && pathname === '/assets/app.css') {
+        res.writeHead(200, {
+          'Content-Type': 'text/css; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        res.end(getWebCss());
+        return;
+      }
+      if (method === 'GET' && pathname === '/assets/app.js') {
+        res.writeHead(200, {
+          'Content-Type': 'application/javascript; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        res.end(getWebClientJs());
+        return;
+      }
+
+      // Stop server (allowed in read-only mode too)
+      if (method === 'POST' && pathname === '/api/server/stop') {
+        sendJson(res, 200, { ok: true, message: 'Server shutting down.' });
+        setImmediate(() => {
+          void closeWithReason('stop');
+        });
+        return;
+      }
+
+      // GET /api/proposals
+      if (method === 'GET' && pathname === '/api/proposals') {
+        const config = loadConfig(homeDir);
+        const all = reconcileAwaitingCommitProposals(homeDir);
+        const reviewable = all.filter((p) => p.status !== 'awaiting_commit');
+        const awaitingCommit = all.filter((p) => p.status === 'awaiting_commit');
+        const loaded = loadAllScopes(config, resolveProjectRoot(undefined, cwd));
+        const entryMap = new Map<string, MemoryEntry>();
+        for (const e of loaded.allEntries) {
+          entryMap.set(`${e.scope}:${e.id}`, e);
+        }
+        const enriched = reviewable.map((p) => {
+          const targetId = p.targetId || (p.action !== 'create' ? p.entryId : undefined);
+          const current = targetId ? entryMap.get(`${p.scope}:${targetId}`) : undefined;
+          return {
+            ...p,
+            currentEntry: current
+              ? {
+                  id: current.id,
+                  scope: current.scope,
+                  type: current.type,
+                  summary: current.summary,
+                  tags: current.tags,
+                  l0: current.l0,
+                  body: current.body,
+                }
+              : null,
+          };
+        });
+        sendJson(res, 200, { proposals: enriched, awaitingCommit });
+        return;
+      }
+
+      // POST /api/proposals/:id/edit
+      const editMatch = pathname.match(/^\/api\/proposals\/([^/]+)\/edit$/);
+      if (method === 'POST' && editMatch) {
+        const ro = effectiveReadOnly();
+        if (ro.readOnly) {
+          sendJson(res, 403, { error: ro.reason });
+          return;
+        }
+        const id = decodeURIComponent(editMatch[1]);
+        const proposal = findProposalById(id, homeDir);
+        if (!proposal) {
+          sendJson(res, 404, { error: `Proposal "${id}" not found.` });
+          return;
+        }
+        const body = await readJsonBody(req);
+        const nextSummary =
+          typeof body.summary === 'string' ? body.summary.trim() : proposal.summary;
+        const nextType =
+          typeof body.type === 'string' && isValidType(body.type) ? body.type : proposal.type;
+        const nextL0 =
+          typeof body.l0 === 'string' && isValidL0Mode(body.l0) ? body.l0 : proposal.l0 || 'line';
+        const nextBody = typeof body.body === 'string' ? body.body : proposal.body;
+        const nextTags = Array.isArray(body.tags)
+          ? body.tags.map((t) => String(t).trim()).filter(Boolean)
+          : proposal.tags;
+
+        if (!nextSummary) {
+          sendJson(res, 400, { error: 'Summary must not be empty.' });
+          return;
+        }
+        if (!nextBody.trim()) {
+          sendJson(res, 400, { error: 'Body must not be empty.' });
+          return;
+        }
+
+        const hygieneFindings = [
+          ...scanHygiene(nextSummary),
+          ...scanHygiene(nextBody),
+        ];
+        if (hygieneFindings.length > 0) {
+          sendJson(res, 400, {
+            error: 'Hygiene scan blocked saving this proposal.',
+            findings: hygieneFindings,
+          });
+          return;
+        }
+
+        const updated: Proposal = {
+          ...proposal,
+          summary: nextSummary,
+          type: nextType,
+          l0: nextL0,
+          tags: nextTags,
+          body: nextBody,
+        };
+        saveProposal(updated, homeDir);
+        sendJson(res, 200, { ok: true, proposal: updated });
+        return;
+      }
+
+      // POST /api/review/commit
+      if (method === 'POST' && pathname === '/api/review/commit') {
+        const ro = effectiveReadOnly();
+        if (ro.readOnly) {
+          sendJson(res, 403, { error: ro.reason });
+          return;
+        }
+        const body = await readJsonBody(req);
+        const decisions =
+          body.decisions && typeof body.decisions === 'object' && !Array.isArray(body.decisions)
+            ? (body.decisions as Record<string, string>)
+            : {};
+
+        const config = loadConfig(homeDir);
+        const currentProposals = reconcileAwaitingCommitProposals(homeDir).filter(
+          (p) => p.status !== 'awaiting_commit',
+        );
+        const toApprove: Proposal[] = [];
+        const toReject: Proposal[] = [];
+        let skippedCount = 0;
+
+        for (const p of currentProposals) {
+          const decision = decisions[p.id] || 'skip';
+          if (decision === 'approve') toApprove.push(p);
+          else if (decision === 'reject') toReject.push(p);
+          else skippedCount++;
+        }
+
+        const messages: string[] = [];
+        const errors: string[] = [];
+        let ok = true;
+        let personalCommitted = false;
+
+        if (toApprove.length > 0) {
+          const outcome = await approveProposalsBatch(config, toApprove, { homeDir });
+          messages.push(...outcome.messages);
+          errors.push(...outcome.errors);
+          ok = outcome.ok;
+          personalCommitted = Boolean(outcome.personalCommitted);
+        }
+
+        for (const p of toReject) {
+          try {
+            rejectProposal(p.id, homeDir);
+            messages.push(`Rejected and removed proposal ${p.id}.`);
+          } catch (err: unknown) {
+            ok = false;
+            errors.push(err instanceof Error ? err.message : String(err));
+          }
+        }
+
+        let pushResult: { ok: boolean; message: string } | null = null;
+        if (personalCommitted && config.roots.personal && !isReadOnlyRoot(config.roots.personal)) {
+          const mode = getPushMode(config.roots.personal);
+          const aheadBefore = getAheadInfo(config.roots.personal.path);
+          if (aheadBefore.hasRemote && aheadBefore.ahead > 0 && mode === 'auto') {
+            pushResult = await pushPersonalRoot(config.roots.personal, homeDir);
+          }
+        }
+
+        const aheadInfo = config.roots.personal
+          ? getAheadInfo(config.roots.personal.path)
+          : { hasRemote: false, ahead: 0 };
+        const unpushedReminder = getUnpushedReminder(config, homeDir);
+
+        sendJson(res, 200, {
+          ok,
+          approvedCount: toApprove.length,
+          rejectedCount: toReject.length,
+          skippedCount,
+          messages,
+          errors,
+          cacheGuidance: toApprove.length > 0 ? CACHE_GUIDANCE_NOTE : null,
+          pushResult,
+          aheadInfo,
+          unpushedReminder,
+        });
+        return;
+      }
+
+      // POST /api/remote/push
+      if (method === 'POST' && pathname === '/api/remote/push') {
+        const ro = effectiveReadOnly();
+        if (ro.readOnly) {
+          sendJson(res, 403, { error: ro.reason });
+          return;
+        }
+        const config = loadConfig(homeDir);
+        if (!config.roots.personal) {
+          sendJson(res, 400, { error: 'Personal memory root is not configured.' });
+          return;
+        }
+        const pushRes = await pushPersonalRoot(config.roots.personal, homeDir);
+        const aheadInfo = getAheadInfo(config.roots.personal.path);
+        const unpushedReminder = getUnpushedReminder(config, homeDir);
+        sendJson(res, pushRes.ok ? 200 : 409, {
+          ok: pushRes.ok,
+          message: pushRes.message,
+          aheadInfo,
+          unpushedReminder,
+        });
+        return;
+      }
+
+      // GET /api/memories
+      if (method === 'GET' && pathname === '/api/memories') {
+        const config = loadConfig(homeDir);
+        const loaded = loadAllScopes(config, resolveProjectRoot(undefined, cwd));
+        const scopeFilter = url.searchParams.get('scope') || '';
+        const typeFilter = url.searchParams.get('type') || '';
+        const statusFilter = url.searchParams.get('status') || 'active';
+        const l0Filter = url.searchParams.get('l0') || '';
+
+        const entries = loaded.allEntries.filter((e) => {
+          if (scopeFilter && isValidScope(scopeFilter) && e.scope !== scopeFilter) return false;
+          if (typeFilter && isValidType(typeFilter) && e.type !== typeFilter) return false;
+          if (statusFilter !== 'all' && isValidStatus(statusFilter) && e.status !== statusFilter) {
+            return false;
+          }
+          if (l0Filter === 'in' && e.l0 === 'none') return false;
+          if (l0Filter === 'none' && e.l0 !== 'none') return false;
+          return true;
+        });
+
+        sendJson(res, 200, {
+          entries: entries.map((e) => ({
+            id: e.id,
+            scope: e.scope,
+            type: e.type,
+            status: e.status,
+            l0: e.l0,
+            summary: e.summary,
+            tags: e.tags,
+            shadowed: Boolean(e.shadowed),
+            shadowWarning: e.shadowWarning,
+          })),
+        });
+        return;
+      }
+
+      // GET /api/memories/search?q=...
+      if (method === 'GET' && pathname === '/api/memories/search') {
+        const config = loadConfig(homeDir);
+        const loaded = loadAllScopes(config, resolveProjectRoot(undefined, cwd));
+        const q = url.searchParams.get('q') || '';
+        const scopeFilter = url.searchParams.get('scope') || '';
+        const typeFilter = url.searchParams.get('type') || '';
+        const l0Filter = url.searchParams.get('l0') || '';
+
+        const index = new BM25Index();
+        index.rebuild(loaded.activeEntries, []);
+        const results = index.search(q, {
+          scope: scopeFilter && isValidScope(scopeFilter) ? scopeFilter : undefined,
+          type: typeFilter && isValidType(typeFilter) ? typeFilter : undefined,
+          limit: 100,
+        });
+        const entryByKey = new Map<string, MemoryEntry>();
+        for (const e of loaded.activeEntries) {
+          entryByKey.set(`${e.scope}:${e.id}`, e);
+        }
+        const filtered = results
+          .map((r) => {
+            const full = entryByKey.get(`${r.scope}:${r.id}`);
+            return {
+              ...r,
+              status: full?.status || 'active',
+              l0: full?.l0 || 'line',
+            };
+          })
+          .filter((r) => {
+            if (l0Filter === 'in' && r.l0 === 'none') return false;
+            if (l0Filter === 'none' && r.l0 !== 'none') return false;
+            return true;
+          });
+
+        sendJson(res, 200, { entries: filtered });
+        return;
+      }
+
+      // GET /api/memories/:scope/:id
+      const detailMatch = pathname.match(/^\/api\/memories\/([^/]+)\/([^/]+)$/);
+      if (method === 'GET' && detailMatch) {
+        const scope = decodeURIComponent(detailMatch[1]);
+        const id = decodeURIComponent(detailMatch[2]);
+        if (!isValidScope(scope)) {
+          sendJson(res, 400, { error: `Invalid scope "${scope}".` });
+          return;
+        }
+        const config = loadConfig(homeDir);
+        const loaded = loadAllScopes(config, resolveProjectRoot(undefined, cwd));
+        const entry = loaded.allEntries.find((e) => e.scope === scope && e.id === id);
+        if (!entry) {
+          sendJson(res, 404, { error: `Memory entry "${scope}/${id}" not found.` });
+          return;
+        }
+        sendJson(res, 200, { entry });
+        return;
+      }
+
+      // GET /api/health
+      if (method === 'GET' && pathname === '/api/health') {
+        const config = loadConfig(homeDir);
+        const ro = effectiveReadOnly();
+        const loaded = loadAllScopes(config, resolveProjectRoot(undefined, cwd));
+        const allProposals = reconcileAwaitingCommitProposals(homeDir);
+        const pendingProposals = allProposals.filter((p) => p.status !== 'awaiting_commit').length;
+        const awaitingCommit = allProposals.filter((p) => p.status === 'awaiting_commit').length;
+
+        const l0Path = getCompiledL0Path(homeDir);
+        const l0Tokens = fs.existsSync(l0Path)
+          ? estimateTokens(fs.readFileSync(l0Path, 'utf8'))
+          : 0;
+        const aheadInfo = config.roots.personal
+          ? getAheadInfo(config.roots.personal.path)
+          : { hasRemote: false, ahead: 0 };
+        const unpushedReminder = getUnpushedReminder(config, homeDir);
+
+        const doctor = runDoctor({ homeDir, cwd, strict: false });
+        const stats = computeStats({ homeDir, cwd, days: 30 });
+
+        const teamCount = loaded.activeEntries.filter((e) => e.scope === 'team').length;
+        const personalCount = loaded.activeEntries.filter((e) => e.scope === 'personal').length;
+        const projectCount = loaded.activeEntries.filter((e) => e.scope === 'project').length;
+
+        sendJson(res, 200, {
+          version: getPackageVersion(),
+          readOnly: ro.readOnly,
+          readOnlyReason: ro.reason,
+          initialView,
+          status: {
+            roots: {
+              team: Boolean(config.roots.team),
+              personal: Boolean(config.roots.personal),
+              project: loaded.projectResolution.source !== 'none',
+            },
+            counts: {
+              team: teamCount,
+              personal: personalCount,
+              project: projectCount,
+              total: loaded.activeEntries.length,
+            },
+            pendingProposals,
+            awaitingCommit,
+            l0Tokens,
+            tokenBudget: config.tokenBudget,
+            aheadInfo,
+            unpushedReminder,
+          },
+          doctor,
+          stats,
+        });
+        return;
+      }
+
+      sendJson(res, 404, { error: `Not found: ${method} ${pathname}` });
+    } catch (err: unknown) {
+      sendJson(res, 500, {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+
+  await new Promise<void>((resolve, reject) => {
+    const onError = (err: Error) => {
+      server.off('listening', onListening);
+      reject(err);
+    };
+    const onListening = () => {
+      server.off('error', onError);
+      const addr = server.address();
+      if (addr && typeof addr === 'object') {
+        boundPort = addr.port;
+      }
+      resolve();
+    };
+    server.once('error', onError);
+    server.once('listening', onListening);
+    server.listen(requestedPort, '127.0.0.1');
+  });
+
+  resetIdleTimer();
+
+  const baseUrl = `http://127.0.0.1:${boundPort}`;
+  const authUrl = `${baseUrl}/auth?token=${token}`;
+  const roInitial = Boolean(options.readOnly) || isReadOnlyRoot(initialConfig.roots.personal);
+
+  return {
+    port: boundPort,
+    host: '127.0.0.1',
+    token,
+    baseUrl,
+    authUrl,
+    readOnly: roInitial,
+    idleTimeoutMs,
+    close: () => closeWithReason('close'),
+    waitForClose,
+  };
+}

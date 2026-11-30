@@ -2,13 +2,13 @@
 id: feature.web-ui.prd
 type: prd
 feature: web-ui
-status: draft
+status: approved
 last_updated: 2026-11-30
 ---
 
 # FaberSEP Memory v0.4: Local Web UI (`review --web` / `web`) — Product Requirements Document (PRD)
 
-> **Purpose:** Defines the intended behavior, user goals, functional requirements (`FR-01`–`FR-07`), boundaries, and edge cases for the optional local web UI (**WHAT** and **WHY**). Builds on `01-core-memory` (`FR-04`, `FR-05`, `FR-06`), `02-metrics-and-stats` (`FR-03`, `FR-06`), and `03-personal-remote` (`FR-02`, `FR-03`, `FR-05`). Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md) (`WUI-` prefix).
+> **Approved 2026-11-30.** Defines the intended behavior, user goals, functional requirements (`FR-01`–`FR-07`), boundaries, and edge cases for the optional local web UI (**WHAT** and **WHY**). Builds on `01-core-memory` (`FR-04`, `FR-05`, `FR-06`), `02-metrics-and-stats` (`FR-03`, `FR-06`), and `03-personal-remote` (`FR-02`, `FR-03`, `FR-05`). Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md) (`WUI-` prefix).
 
 ---
 
@@ -16,13 +16,13 @@ last_updated: 2026-11-30
 
 | Capability | Target Release | Priority | Primary User / Caller | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| **Local HTTP server & CLI launch (`review --web`, `web`)** | `v0.4` | `P0 (Must Have)` | Solo developer, team member | `Draft` |
-| **Loopback-only security (token, HttpOnly cookie, CSRF, CSP)** | `v0.4` | `P0 (Must Have)` | Solo developer, team member | `Draft` |
-| **Proposal review queue with edit & single batch commit** | `v0.4` | `P0 (Must Have)` | Solo developer, team member | `Draft` |
-| **Active memory browser & BM25 search across scopes** | `v0.4` | `P0 (Must Have)` | Solo developer, team member | `Draft` |
-| **Compact status, doctor & stats health summary** | `v0.4` | `P0 (Must Have)` | Solo developer, team member | `Draft` |
-| **Read-only mode (`--read-only` and read-only host enforcement)** | `v0.4` | `P1 (Should Have)` | Solo developer, CI/server operator | `Draft` |
-| **Auto-shutdown on idle timeout & explicit stop control** | `v0.4` | `P1 (Should Have)` | Solo developer | `Draft` |
+| **Local HTTP server & CLI launch (`review --web`, `web`)** | `v0.4` | `P0 (Must Have)` | Solo developer, team member | `Built` |
+| **Loopback-only security (token, HttpOnly cookie, CSRF, CSP)** | `v0.4` | `P0 (Must Have)` | Solo developer, team member | `Built` |
+| **Proposal review queue with edit & single batch commit** | `v0.4` | `P0 (Must Have)` | Solo developer, team member | `Built` |
+| **Active memory browser & BM25 search across scopes** | `v0.4` | `P0 (Must Have)` | Solo developer, team member | `Built` |
+| **Compact status, doctor & stats health summary** | `v0.4` | `P0 (Must Have)` | Solo developer, team member | `Built` |
+| **Read-only mode (`--read-only` and read-only host enforcement)** | `v0.4` | `P1 (Should Have)` | Solo developer, CI/server operator | `Built` |
+| **Auto-shutdown on idle timeout & explicit stop control** | `v0.4` | `P1 (Should Have)` | Solo developer | `Built` |
 
 ---
 
@@ -159,10 +159,10 @@ flowchart TD
 
 ---
 
-## 7. Open Questions & Dependencies
+## 7. Open Questions (resolved 2026-11-30)
 
 | ID | Question / Dependency | Impact | Status |
 | :--- | :--- | :--- | :--- |
-| **OQ-01** | Default idle timeout duration? | Proposed default: `15` minutes (`--idle-timeout 0` to disable). | `Proposed` |
-| **OQ-02** | Should `faber-memory review --web` start even when there are 0 pending proposals? | Proposed: Yes — show an "All caught up" empty state so users can still inspect Browse and Health without restarting. | `Proposed` |
-| **OQ-03** | Should editing active committed memories directly from Browse be allowed in v0.4? | Proposed: No (`NG-04`) — keep all writes flowing through proposals/Git to preserve auditability and hygiene guarantees. | `Proposed` |
+| **OQ-01** | Default idle timeout duration? | Default `15` minutes (`--idle-timeout 0` disables). | `Resolved` |
+| **OQ-02** | Should `faber-memory review --web` start even when there are 0 pending proposals? | Yes — show an "All caught up" empty state so users can still inspect Browse and Health without restarting. | `Resolved` |
+| **OQ-03** | Should editing active committed memories directly from Browse be allowed in v0.4? | No (`NG-04`) — keep all writes flowing through proposals/Git to preserve auditability and hygiene guarantees. | `Resolved` |

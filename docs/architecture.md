@@ -35,7 +35,9 @@ src/
   cache-logs.ts   # Opt-in read-only numeric prompt-cache log parser (Claude Code, Antigravity) & L0 correlation
   stats.ts        # Context efficiency, retrieval quality, entry temperature, funnel, and allowlist --share card
   doctor.ts       # Read-only 6-category health diagnostics (PASS/WARN/FAIL) with zero disk or Git index mutations
-  cli.ts          # CLI entrypoint (init, compile, sync, review, approve, reject, status, stats, doctor, import, serve, config, reset)
+  web.ts          # Loopback-only local HTTP server (review --web / web), token/cookie auth, CSRF/CSP, idle shutdown
+  web-assets.ts   # Self-contained HTML/CSS/JS assets for the local web UI (zero runtime deps, zero external CDNs)
+  cli.ts          # CLI entrypoint (init, compile, sync, review, web, approve, reject, status, stats, doctor, import, serve, config, reset)
   index.ts        # Public library exports
 ```
 

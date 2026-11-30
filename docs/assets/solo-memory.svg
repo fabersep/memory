@@ -1,47 +1,41 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 440" width="920" height="440" role="img" aria-label="Animation: In the morning using Claude Code, you say we use pnpm not npm and approve the proposed memory into your local Git folder ~/.faber/memory. In the afternoon you switch to Antigravity and in the evening to Codex on the same machine — both read use-pnpm automatically and run pnpm commands without being told again.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 440" width="920" height="440" role="img" aria-label="Animation: You tell Claude Code that you use pnpm, approve the proposed use-pnpm memory once, then switch to Antigravity and Codex on the same machine — each tool automatically reads use-pnpm from your local ~/.faber/memory folder and runs pnpm.">
 <style>
 :root {
   --bg: #ffffff;
   --panel: #f6f8fa;
   --card: #ffffff;
+  --chrome: #eef1f5;
   --line: #d0d7de;
   --line-soft: #e6ebf1;
   --fg: #1f2328;
   --muted: #59636e;
   --accent: #0969da;
-  --accent-soft: #ddf4ff;
+  --accent-bg: #ddf4ff;
   --amber: #9a6700;
   --amber-bg: #fff8c5;
   --amber-line: #d4a72c;
   --good: #1a7f37;
   --good-bg: #dafbe1;
   --good-line: #4ac26b;
-  --purple: #8250df;
-  --purple-bg: #fbefff;
-  --teal: #0e7490;
-  --teal-bg: #ecfeff;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #0d1117;
     --panel: #161b22;
     --card: #1c2128;
+    --chrome: #21262d;
     --line: #30363d;
     --line-soft: #262c36;
     --fg: #e6edf3;
     --muted: #8b949e;
     --accent: #58a6ff;
-    --accent-soft: #13233a;
+    --accent-bg: #13233a;
     --amber: #e3b341;
     --amber-bg: #2b2109;
     --amber-line: #9e6a03;
     --good: #3fb950;
     --good-bg: #12261e;
     --good-line: #2ea043;
-    --purple: #d2a8ff;
-    --purple-bg: #271b38;
-    --teal: #38bdf8;
-    --teal-bg: #102532;
   }
 }
 
@@ -54,230 +48,347 @@ text {
 }
 .bg { fill: var(--bg); stroke: var(--line-soft); stroke-width: 1; }
 .panel { fill: var(--panel); stroke: var(--line); stroke-width: 1.2; }
-.card { fill: var(--card); stroke: var(--line); stroke-width: 1.2; }
-.title { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
-.subtitle { font-size: 13px; fill: var(--muted); }
-.time-lbl { font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; fill: var(--muted); }
-.name { font-size: 14px; font-weight: 700; }
-.sm { font-size: 12px; }
-.xs { font-size: 11px; }
-.xxs { font-size: 10px; }
+.card { fill: var(--card); stroke: var(--line); stroke-width: 1.3; }
+.chrome { fill: var(--chrome); }
 .muted { fill: var(--muted); }
-.good-txt { fill: var(--good); font-weight: 600; }
+.accent-txt { fill: var(--accent); font-weight: 700; }
 .amber-txt { fill: var(--amber); font-weight: 600; }
+.good-txt { fill: var(--good); font-weight: 700; }
+.white-txt { fill: #ffffff; font-weight: 700; }
+.xs { font-size: 11px; }
+.sm { font-size: 13px; }
+.md { font-size: 15px; }
+.lg { font-size: 18px; font-weight: 700; }
+.xl { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
 .track { fill: none; stroke: var(--line); stroke-width: 2; stroke-linecap: round; }
 
-/* 12s smooth loop */
-.a-msg { animation: kMsg 12s ease-in-out infinite; opacity: 0; }
-.a-draft { animation: kDraft 12s ease-in-out infinite; opacity: 0; }
-.a-approved { animation: kApproved 12s ease-in-out infinite; opacity: 0; }
-.a-down { stroke-dasharray: 56; stroke-dashoffset: 56; animation: kDown 12s ease-in-out infinite; }
-.a-down-lbl { animation: kDownLbl 12s ease-in-out infinite; opacity: 0; }
-.a-hub-glow { animation: kHubGlow 12s ease-in-out infinite; opacity: 0; }
-.a-new-pill { animation: kNewPill 12s ease-in-out infinite; opacity: 0; }
-.a-up1 { stroke-dasharray: 56; stroke-dashoffset: 56; animation: kUp1 12s ease-in-out infinite; }
-.a-c2-glow { animation: kC2 12s ease-in-out infinite; opacity: 0; }
-.a-c2-res { animation: kC2 12s ease-in-out infinite; opacity: 0; }
-.a-up2 { stroke-dasharray: 56; stroke-dashoffset: 56; animation: kUp2 12s ease-in-out infinite; }
-.a-c3-glow { animation: kC3 12s ease-in-out infinite; opacity: 0; }
-.a-c3-res { animation: kC3 12s ease-in-out infinite; opacity: 0; }
+/* 14s single-stage sequence */
+.sc1 { animation: kSc1 14s ease-in-out infinite; opacity: 0; }
+.sc1-prop { animation: kSc1Prop 14s ease-in-out infinite; opacity: 0; }
 
-@keyframes kMsg {
-  0%, 3% { opacity: 0; transform: translateY(4px); }
-  8%, 92% { opacity: 1; transform: translateY(0); }
-  97%, 100% { opacity: 0; transform: translateY(0); }
+.sc2 { animation: kSc2 14s ease-in-out infinite; opacity: 0; }
+.sc2-btn-idle { animation: kSc2Idle 14s linear infinite; }
+.sc2-btn-done { animation: kSc2Done 14s linear infinite; opacity: 0; }
+.sc2-ring { animation: kSc2Ring 14s ease-out infinite; opacity: 0; transform-origin: 299px 236px; }
+.sc2-saved { animation: kSc2Done 14s ease-in-out infinite; opacity: 0; }
+
+.sc3 { animation: kSc3 14s ease-in-out infinite; opacity: 0; }
+.sc3-res { animation: kSc3Res 14s ease-in-out infinite; opacity: 0; }
+
+.sc4 { animation: kSc4 14s ease-in-out infinite; opacity: 0; }
+.sc4-res { animation: kSc4Res 14s ease-in-out infinite; opacity: 0; }
+
+.sc5 { animation: kSc5 14s ease-in-out infinite; opacity: 0; }
+
+/* Step pills */
+.st1 { animation: kSt1 14s linear infinite; opacity: 0; }
+.st2 { animation: kSt2 14s linear infinite; opacity: 0; }
+.st3 { animation: kSt3 14s linear infinite; opacity: 0; }
+.st4 { animation: kSt4 14s linear infinite; opacity: 0; }
+
+/* Connector and Dock */
+.beam-down { stroke-dasharray: 44; stroke-dashoffset: 44; animation: kBeamDown 14s ease-in-out infinite; }
+.beam-up { stroke-dasharray: 44; stroke-dashoffset: 44; animation: kBeamUp 14s ease-in-out infinite; }
+.dock-wait { animation: kDockWait 14s linear infinite; }
+.dock-ready { animation: kDockReady 14s ease-in-out infinite; opacity: 0; }
+.dock-glow { animation: kDockReady 14s ease-in-out infinite; opacity: 0; }
+
+/* Scene 1: 0% -> 22% */
+@keyframes kSc1 {
+  0% { opacity: 0; transform: translateY(8px); }
+  4%, 19% { opacity: 1; transform: translateY(0); }
+  22%, 100% { opacity: 0; transform: translateY(-6px); }
 }
-@keyframes kDraft {
-  0%, 10% { opacity: 0; }
-  14%, 25% { opacity: 1; }
-  27%, 100% { opacity: 0; }
+@keyframes kSc1Prop {
+  0%, 7% { opacity: 0; transform: translateY(4px); }
+  11%, 19% { opacity: 1; transform: translateY(0); }
+  22%, 100% { opacity: 0; transform: translateY(0); }
 }
-@keyframes kApproved {
-  0%, 24% { opacity: 0; }
-  27%, 92% { opacity: 1; }
-  97%, 100% { opacity: 0; }
+
+/* Scene 2: 22% -> 40% */
+@keyframes kSc2 {
+  0%, 21% { opacity: 0; transform: translateY(8px); }
+  24%, 37% { opacity: 1; transform: translateY(0); }
+  40%, 100% { opacity: 0; transform: translateY(-6px); }
 }
-@keyframes kDown {
-  0%, 27% { stroke-dashoffset: 56; opacity: 0; }
-  28% { opacity: 1; }
-  36%, 92% { stroke-dashoffset: 0; opacity: 1; }
-  97%, 100% { stroke-dashoffset: 0; opacity: 0; }
+@keyframes kSc2Idle {
+  0%, 29.5% { opacity: 1; }
+  30.5%, 100% { opacity: 0; }
 }
-@keyframes kDownLbl {
-  0%, 31% { opacity: 0; }
-  36%, 92% { opacity: 1; }
-  97%, 100% { opacity: 0; }
+@keyframes kSc2Done {
+  0%, 29.5% { opacity: 0; }
+  30.5%, 37% { opacity: 1; }
+  40%, 100% { opacity: 0; }
 }
-@keyframes kHubGlow {
-  0%, 34% { opacity: 0; }
-  39%, 92% { opacity: 1; }
-  97%, 100% { opacity: 0; }
+@keyframes kSc2Ring {
+  0%, 27% { opacity: 0; transform: scale(0.8); }
+  30% { opacity: 0.9; transform: scale(1.0); }
+  34% { opacity: 0; transform: scale(1.3); }
+  100% { opacity: 0; transform: scale(1.3); }
 }
-@keyframes kNewPill {
-  0%, 35% { opacity: 0; transform: translateY(3px); }
-  40%, 92% { opacity: 1; transform: translateY(0); }
-  97%, 100% { opacity: 0; transform: translateY(0); }
+
+/* Scene 3: 40% -> 61% */
+@keyframes kSc3 {
+  0%, 39% { opacity: 0; transform: translateY(8px); }
+  43%, 58% { opacity: 1; transform: translateY(0); }
+  61%, 100% { opacity: 0; transform: translateY(-6px); }
 }
-@keyframes kUp1 {
-  0%, 44% { stroke-dashoffset: 56; opacity: 0; }
-  45% { opacity: 1; }
-  53%, 92% { stroke-dashoffset: 0; opacity: 1; }
-  97%, 100% { stroke-dashoffset: 0; opacity: 0; }
+@keyframes kSc3Res {
+  0%, 46% { opacity: 0; transform: translateY(5px); }
+  50%, 58% { opacity: 1; transform: translateY(0); }
+  61%, 100% { opacity: 0; transform: translateY(0); }
 }
-@keyframes kC2 {
-  0%, 51% { opacity: 0; }
-  56%, 92% { opacity: 1; }
-  97%, 100% { opacity: 0; }
+
+/* Scene 4: 61% -> 82% */
+@keyframes kSc4 {
+  0%, 60% { opacity: 0; transform: translateY(8px); }
+  64%, 79% { opacity: 1; transform: translateY(0); }
+  82%, 100% { opacity: 0; transform: translateY(-6px); }
 }
-@keyframes kUp2 {
-  0%, 60% { stroke-dashoffset: 56; opacity: 0; }
-  61% { opacity: 1; }
-  69%, 92% { stroke-dashoffset: 0; opacity: 1; }
-  97%, 100% { stroke-dashoffset: 0; opacity: 0; }
+@keyframes kSc4Res {
+  0%, 67% { opacity: 0; transform: translateY(5px); }
+  71%, 79% { opacity: 1; transform: translateY(0); }
+  82%, 100% { opacity: 0; transform: translateY(0); }
 }
-@keyframes kC3 {
-  0%, 67% { opacity: 0; }
-  72%, 92% { opacity: 1; }
-  97%, 100% { opacity: 0; }
+
+/* Scene 5 (Finale): 82% -> 100% */
+@keyframes kSc5 {
+  0%, 81% { opacity: 0; transform: translateY(6px); }
+  85%, 96% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(0); }
+}
+
+/* Step indicator highlights */
+@keyframes kSt1 { 0%, 2% { opacity: 0; } 4%, 20% { opacity: 1; } 22%, 100% { opacity: 0; } }
+@keyframes kSt2 { 0%, 22% { opacity: 0; } 24%, 38% { opacity: 1; } 40%, 100% { opacity: 0; } }
+@keyframes kSt3 { 0%, 40% { opacity: 0; } 42%, 59% { opacity: 1; } 61%, 100% { opacity: 0; } }
+@keyframes kSt4 { 0%, 61% { opacity: 0; } 63%, 80% { opacity: 1; } 82%, 100% { opacity: 0; } }
+
+/* Connector beams */
+@keyframes kBeamDown {
+  0%, 30% { stroke-dashoffset: 44; opacity: 0; }
+  31% { opacity: 1; }
+  36%, 39% { stroke-dashoffset: 0; opacity: 1; }
+  41%, 100% { stroke-dashoffset: 0; opacity: 0; }
+}
+@keyframes kBeamUp {
+  0%, 42% { stroke-dashoffset: 44; opacity: 0; }
+  43% { opacity: 1; }
+  48%, 57% { stroke-dashoffset: 0; opacity: 1; }
+  60% { stroke-dashoffset: 0; opacity: 0; }
+  63% { stroke-dashoffset: 44; opacity: 0; }
+  64% { opacity: 1; }
+  69%, 78% { stroke-dashoffset: 0; opacity: 1; }
+  81%, 100% { stroke-dashoffset: 0; opacity: 0; }
+}
+
+/* Memory Dock state */
+@keyframes kDockWait {
+  0%, 33% { opacity: 1; }
+  35%, 97% { opacity: 0; }
+  99%, 100% { opacity: 1; }
+}
+@keyframes kDockReady {
+  0%, 33% { opacity: 0; }
+  36%, 96% { opacity: 1; }
+  99%, 100% { opacity: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; }
-  .a-msg, .a-approved, .a-down-lbl, .a-hub-glow, .a-new-pill,
-  .a-c2-glow, .a-c2-res, .a-c3-glow, .a-c3-res { opacity: 1 !important; }
-  .a-draft { opacity: 0 !important; }
-  .a-down, .a-up1, .a-up2 { stroke-dashoffset: 0 !important; opacity: 1 !important; }
+  .sc1, .sc2, .sc3, .sc4, .dock-wait, .beam-down, .beam-up { opacity: 0 !important; }
+  .sc5, .dock-ready, .dock-glow { opacity: 1 !important; }
 }
 </style>
 
 <!-- Background -->
 <rect class="bg" x="0.5" y="0.5" width="919" height="439" rx="16"/>
 
-<!-- Header -->
-<text x="460" y="38" class="title" text-anchor="middle">Switch AI tools. Never start over.</text>
-<text x="460" y="60" class="subtitle" text-anchor="middle">One local memory on your machine — every assistant reads the same rules.</text>
-
-<!-- ===================== CARD 1: MORNING · CLAUDE CODE ===================== -->
+<!-- ===================== TOP STEP STRIP ===================== -->
 <g>
-  <rect x="28" y="90" width="272" height="186" rx="14" class="panel"/>
-  <text x="44" y="116" class="time-lbl">MORNING</text>
-  <rect x="198" y="101" width="88" height="24" rx="12" fill="var(--card)" stroke="var(--line)"/>
-  <text x="242" y="117" class="xs" font-weight="600" text-anchor="middle">Claude Code</text>
+  <!-- Pill 1: Claude Code -->
+  <rect x="190" y="22" width="122" height="28" rx="14" class="panel"/>
+  <rect x="190" y="22" width="122" height="28" rx="14" fill="var(--accent-bg)" stroke="var(--accent)" stroke-width="1.3" class="st1"/>
+  <text x="251" y="40" class="xs" font-weight="600" text-anchor="middle">1 · Claude Code</text>
 
-  <!-- Chat bubble -->
-  <g class="a-msg">
-    <rect x="42" y="136" width="244" height="44" rx="10" class="card"/>
-    <text x="54" y="153" class="xxs muted" font-weight="700">YOU</text>
-    <text x="54" y="170" class="sm">“We use pnpm here, not npm.”</text>
-  </g>
+  <text x="326" y="40" class="sm muted" text-anchor="middle">›</text>
 
-  <!-- Draft proposal state -->
-  <g class="a-draft">
-    <rect x="42" y="190" width="244" height="52" rx="10" fill="var(--amber-bg)" stroke="var(--amber-line)" stroke-dasharray="4 3" stroke-width="1.2"/>
-    <circle cx="56" cy="209" r="4" fill="var(--amber)"/>
-    <text x="66" y="213" class="xs amber-txt">Proposes use-pnpm · draft</text>
-    <text x="54" y="231" class="xxs muted">Waits for your OK before saving</text>
-  </g>
+  <!-- Pill 2: Approve -->
+  <rect x="340" y="22" width="104" height="28" rx="14" class="panel"/>
+  <rect x="340" y="22" width="104" height="28" rx="14" fill="var(--good-bg)" stroke="var(--good-line)" stroke-width="1.3" class="st2"/>
+  <text x="392" y="40" class="xs" font-weight="600" text-anchor="middle">2 · Approve</text>
 
-  <!-- Approved state -->
-  <g class="a-approved">
-    <rect x="42" y="190" width="244" height="52" rx="10" fill="var(--good-bg)" stroke="var(--good-line)" stroke-width="1.3"/>
-    <text x="54" y="212" class="xs mono good-txt">use-pnpm · Approved ✓</text>
-    <text x="54" y="230" class="xxs muted">Saved once to ~/.faber/memory</text>
-  </g>
+  <text x="458" y="40" class="sm muted" text-anchor="middle">›</text>
 
-  <text x="164" y="263" class="xxs muted" text-anchor="middle">Assistants propose — you approve.</text>
+  <!-- Pill 3: Antigravity -->
+  <rect x="472" y="22" width="122" height="28" rx="14" class="panel"/>
+  <rect x="472" y="22" width="122" height="28" rx="14" fill="var(--good-bg)" stroke="var(--good-line)" stroke-width="1.3" class="st3"/>
+  <text x="533" y="40" class="xs" font-weight="600" text-anchor="middle">3 · Antigravity</text>
+
+  <text x="608" y="40" class="sm muted" text-anchor="middle">›</text>
+
+  <!-- Pill 4: Codex -->
+  <rect x="622" y="22" width="108" height="28" rx="14" class="panel"/>
+  <rect x="622" y="22" width="108" height="28" rx="14" fill="var(--good-bg)" stroke="var(--good-line)" stroke-width="1.3" class="st4"/>
+  <text x="676" y="40" class="xs" font-weight="600" text-anchor="middle">4 · Codex</text>
 </g>
 
-<!-- ===================== CARD 2: AFTERNOON · ANTIGRAVITY ===================== -->
-<g>
-  <rect x="324" y="90" width="272" height="186" rx="14" class="panel"/>
-  <rect x="324" y="90" width="272" height="186" rx="14" fill="var(--card)" stroke="var(--good-line)" stroke-width="1.6" class="a-c2-glow"/>
-  <text x="340" y="116" class="time-lbl">AFTERNOON</text>
-  <rect x="494" y="101" width="88" height="24" rx="12" fill="var(--bg)" stroke="var(--line)"/>
-  <text x="538" y="117" class="xs" font-weight="600" text-anchor="middle">Antigravity</text>
+<!-- ===================== MAIN STAGE (x=160..760, y=72..302) ===================== -->
 
-  <text x="340" y="142" class="xxs muted">Switched tool · brand new chat</text>
+<!-- SCENE 1: CLAUDE CODE -->
+<g class="sc1">
+  <rect x="160" y="72" width="600" height="230" rx="16" class="card"/>
+  <path d="M 160 88 Q 160 72 176 72 L 744 72 Q 760 72 760 88 L 760 108 L 160 108 Z" class="chrome"/>
+  <line x1="160" y1="108" x2="760" y2="108" stroke="var(--line-soft)"/>
+  <circle cx="182" cy="90" r="5" fill="#ff5f56"/>
+  <circle cx="198" cy="90" r="5" fill="#ffbd2e"/>
+  <circle cx="214" cy="90" r="5" fill="#27c93f"/>
+  <text x="460" y="95" class="sm" font-weight="700" text-anchor="middle">Claude Code</text>
 
-  <rect x="338" y="152" width="244" height="40" rx="10" class="panel"/>
-  <text x="350" y="168" class="xxs muted" font-weight="700">YOU</text>
-  <text x="350" y="183" class="xs">“Install project dependencies.”</text>
+  <!-- Command line -->
+  <text x="196" y="154" class="md mono"><tspan class="accent-txt">❯</tspan>  “We use pnpm here, not npm.”</text>
 
-  <g class="a-c2-res">
-    <rect x="338" y="202" width="244" height="54" rx="10" fill="var(--good-bg)"/>
-    <text x="350" y="221" class="xxs mono muted">reads ~/.faber/memory/use-pnpm.md</text>
-    <text x="350" y="242" class="sm mono good-txt">pnpm install ✓</text>
+  <!-- Proposal pill -->
+  <g class="sc1-prop">
+    <rect x="196" y="180" width="380" height="52" rx="12" fill="var(--amber-bg)" stroke="var(--amber-line)" stroke-dasharray="5 3" stroke-width="1.4"/>
+    <circle cx="218" cy="206" r="5" fill="var(--amber)"/>
+    <text x="234" y="211" class="sm amber-txt">Proposes memory:  <tspan class="mono">use-pnpm</tspan></text>
+    <text x="196" y="264" class="xs muted">Draft only — waits for your approval before saving.</text>
   </g>
 </g>
 
-<!-- ===================== CARD 3: EVENING · CODEX ===================== -->
-<g>
-  <rect x="620" y="90" width="272" height="186" rx="14" class="panel"/>
-  <rect x="620" y="90" width="272" height="186" rx="14" fill="var(--card)" stroke="var(--good-line)" stroke-width="1.6" class="a-c3-glow"/>
-  <text x="636" y="116" class="time-lbl">EVENING</text>
-  <rect x="810" y="101" width="68" height="24" rx="12" fill="var(--bg)" stroke="var(--line)"/>
-  <text x="844" y="117" class="xs" font-weight="600" text-anchor="middle">Codex</text>
+<!-- SCENE 2: APPROVE IN WEB UI -->
+<g class="sc2">
+  <rect x="184" y="76" width="552" height="222" rx="16" class="card"/>
+  <path d="M 184 92 Q 184 76 200 76 L 720 76 Q 736 76 736 92 L 736 112 L 184 112 Z" class="chrome"/>
+  <line x1="184" y1="112" x2="736" y2="112" stroke="var(--line-soft)"/>
+  <circle cx="206" cy="94" r="5" fill="#ff5f56"/>
+  <circle cx="222" cy="94" r="5" fill="#ffbd2e"/>
+  <circle cx="238" cy="94" r="5" fill="#27c93f"/>
+  <text x="460" y="99" class="xs mono muted" text-anchor="middle">faber-memory web · Review</text>
 
-  <text x="636" y="142" class="xxs muted">Switched again · brand new chat</text>
+  <text x="224" y="156" class="lg mono">use-pnpm</text>
+  <rect x="330" y="139" width="44" height="22" rx="11" class="panel"/>
+  <text x="352" y="154" class="xs muted" font-weight="600" text-anchor="middle">rule</text>
 
-  <rect x="634" y="152" width="244" height="40" rx="10" class="panel"/>
-  <text x="646" y="168" class="xxs muted" font-weight="700">YOU</text>
-  <text x="646" y="183" class="xs">“Add zod to the project.”</text>
+  <text x="224" y="186" class="md muted">Use pnpm, never npm, in all repositories.</text>
 
-  <g class="a-c3-res">
-    <rect x="634" y="202" width="244" height="54" rx="10" fill="var(--good-bg)"/>
-    <text x="646" y="221" class="xxs mono muted">reads ~/.faber/memory/use-pnpm.md</text>
-    <text x="646" y="242" class="sm mono good-txt">pnpm add zod ✓</text>
+  <!-- Approve button (idle -> approved) -->
+  <g class="sc2-btn-idle">
+    <rect x="224" y="214" width="150" height="44" rx="10" fill="var(--accent)"/>
+    <text x="299" y="241" class="md white-txt" text-anchor="middle">Approve</text>
+  </g>
+  <g class="sc2-btn-done">
+    <rect x="224" y="214" width="150" height="44" rx="10" fill="var(--good)"/>
+    <text x="299" y="241" class="md white-txt" text-anchor="middle">Approved ✓</text>
+  </g>
+  <rect x="219" y="209" width="160" height="54" rx="13" fill="none" stroke="var(--good)" stroke-width="2.5" class="sc2-ring"/>
+
+  <text x="396" y="241" class="sm good-txt sc2-saved">Saved to ~/.faber/memory</text>
+</g>
+
+<!-- SCENE 3: SWITCH TO ANTIGRAVITY -->
+<g class="sc3">
+  <rect x="160" y="72" width="600" height="230" rx="16" class="card"/>
+  <path d="M 160 88 Q 160 72 176 72 L 744 72 Q 760 72 760 88 L 760 108 L 160 108 Z" class="chrome"/>
+  <line x1="160" y1="108" x2="760" y2="108" stroke="var(--line-soft)"/>
+  <circle cx="182" cy="90" r="5" fill="#ff5f56"/>
+  <circle cx="198" cy="90" r="5" fill="#ffbd2e"/>
+  <circle cx="214" cy="90" r="5" fill="#27c93f"/>
+  <text x="460" y="95" class="sm" font-weight="700" text-anchor="middle">Antigravity</text>
+  <rect x="646" y="79" width="98" height="22" rx="11" fill="var(--bg)" stroke="var(--line)"/>
+  <text x="695" y="94" class="xs muted" font-weight="600" text-anchor="middle">Switched tool</text>
+
+  <!-- Memory badge -->
+  <rect x="196" y="124" width="176" height="24" rx="12" fill="var(--good-bg)"/>
+  <text x="284" y="140" class="xs mono good-txt" text-anchor="middle">↑ reads use-pnpm.md</text>
+
+  <!-- Prompt -->
+  <text x="196" y="182" class="md"><tspan class="muted">You:</tspan>  “Install project dependencies.”</text>
+
+  <!-- Result bar -->
+  <g class="sc3-res">
+    <rect x="196" y="204" width="528" height="62" rx="12" fill="var(--good-bg)" stroke="var(--good-line)" stroke-width="1.4"/>
+    <text x="220" y="241" class="lg mono good-txt">pnpm install</text>
+    <circle cx="690" cy="235" r="16" fill="var(--good)"/>
+    <text x="690" y="241" class="md white-txt" text-anchor="middle">✓</text>
   </g>
 </g>
 
-<!-- ===================== VERTICAL CONNECTORS ===================== -->
-<!-- Connector 1: Claude Code -> Local Memory (DOWN) -->
-<path d="M 164 276 L 164 328" class="track"/>
-<path d="M 164 276 L 164 328" fill="none" stroke="var(--good)" stroke-width="2.5" stroke-linecap="round" class="a-down"/>
-<polygon points="159,321 169,321 164,329" fill="var(--good)" class="a-down-lbl"/>
-<text x="176" y="307" class="xxs good-txt a-down-lbl">saved</text>
+<!-- SCENE 4: SWITCH TO CODEX -->
+<g class="sc4">
+  <rect x="160" y="72" width="600" height="230" rx="16" class="card"/>
+  <path d="M 160 88 Q 160 72 176 72 L 744 72 Q 760 72 760 88 L 760 108 L 160 108 Z" class="chrome"/>
+  <line x1="160" y1="108" x2="760" y2="108" stroke="var(--line-soft)"/>
+  <circle cx="182" cy="90" r="5" fill="#ff5f56"/>
+  <circle cx="198" cy="90" r="5" fill="#ffbd2e"/>
+  <circle cx="214" cy="90" r="5" fill="#27c93f"/>
+  <text x="460" y="95" class="sm" font-weight="700" text-anchor="middle">Codex</text>
+  <rect x="636" y="79" width="108" height="22" rx="11" fill="var(--bg)" stroke="var(--line)"/>
+  <text x="690" y="94" class="xs muted" font-weight="600" text-anchor="middle">Switched again</text>
 
-<!-- Connector 2: Local Memory -> Antigravity (UP) -->
-<path d="M 460 328 L 460 276" class="track"/>
-<path d="M 460 328 L 460 276" fill="none" stroke="var(--good)" stroke-width="2.5" stroke-linecap="round" class="a-up1"/>
-<polygon points="455,283 465,283 460,275" fill="var(--good)" class="a-c2-res"/>
-<text x="472" y="307" class="xxs good-txt a-c2-res">reads</text>
+  <!-- Memory badge -->
+  <rect x="196" y="124" width="176" height="24" rx="12" fill="var(--good-bg)"/>
+  <text x="284" y="140" class="xs mono good-txt" text-anchor="middle">↑ reads use-pnpm.md</text>
 
-<!-- Connector 3: Local Memory -> Codex (UP) -->
-<path d="M 756 328 L 756 276" class="track"/>
-<path d="M 756 328 L 756 276" fill="none" stroke="var(--good)" stroke-width="2.5" stroke-linecap="round" class="a-up2"/>
-<polygon points="751,283 761,283 756,275" fill="var(--good)" class="a-c3-res"/>
-<text x="768" y="307" class="xxs good-txt a-c3-res">reads</text>
+  <!-- Prompt -->
+  <text x="196" y="182" class="md"><tspan class="muted">You:</tspan>  “Add zod to the project.”</text>
 
-<!-- ===================== BOTTOM HUB: YOUR LOCAL MEMORY ===================== -->
+  <!-- Result bar -->
+  <g class="sc4-res">
+    <rect x="196" y="204" width="528" height="62" rx="12" fill="var(--good-bg)" stroke="var(--good-line)" stroke-width="1.4"/>
+    <text x="220" y="241" class="lg mono good-txt">pnpm add zod</text>
+    <circle cx="690" cy="235" r="16" fill="var(--good)"/>
+    <text x="690" y="241" class="md white-txt" text-anchor="middle">✓</text>
+  </g>
+</g>
+
+<!-- SCENE 5: FINALE SUMMARY (also static fallback for reduced-motion) -->
+<g class="sc5">
+  <rect x="160" y="72" width="600" height="230" rx="16" class="panel"/>
+  <text x="460" y="138" class="xl" text-anchor="middle">Switch AI tools. Never start over.</text>
+
+  <!-- 3 tool badges with checkmarks -->
+  <rect x="218" y="166" width="152" height="40" rx="20" fill="var(--good-bg)" stroke="var(--good-line)" stroke-width="1.4"/>
+  <text x="294" y="191" class="sm good-txt" text-anchor="middle">Claude Code  ✓</text>
+
+  <rect x="386" y="166" width="148" height="40" rx="20" fill="var(--good-bg)" stroke="var(--good-line)" stroke-width="1.4"/>
+  <text x="460" y="191" class="sm good-txt" text-anchor="middle">Antigravity  ✓</text>
+
+  <rect x="550" y="166" width="152" height="40" rx="20" fill="var(--good-bg)" stroke="var(--good-line)" stroke-width="1.4"/>
+  <text x="626" y="191" class="sm good-txt" text-anchor="middle">Codex  ✓</text>
+
+  <text x="460" y="248" class="sm muted" text-anchor="middle">One local memory on your machine — also works with Cursor &amp; Claude Desktop.</text>
+</g>
+
+<!-- ===================== STAGE <-> MEMORY CONNECTOR ===================== -->
+<path d="M 460 302 L 460 344" class="track"/>
+<path d="M 460 302 L 460 344" fill="none" stroke="var(--good)" stroke-width="3" stroke-linecap="round" class="beam-down"/>
+<path d="M 460 344 L 460 302" fill="none" stroke="var(--good)" stroke-width="3" stroke-linecap="round" class="beam-up"/>
+
+<!-- ===================== PERSISTENT LOCAL MEMORY DOCK ===================== -->
 <g>
-  <rect x="28" y="328" width="864" height="84" rx="14" class="panel"/>
-  <rect x="28" y="328" width="864" height="84" rx="14" fill="var(--good-bg)" stroke="var(--good-line)" stroke-width="1.8" class="a-hub-glow"/>
+  <rect x="160" y="344" width="600" height="72" rx="14" class="panel"/>
+  <rect x="160" y="344" width="600" height="72" rx="14" fill="var(--good-bg)" stroke="var(--good-line)" stroke-width="1.6" class="dock-glow"/>
 
-  <!-- Git node icon -->
-  <circle cx="56" cy="358" r="5" fill="none" stroke="var(--good)" stroke-width="2"/>
-  <line x1="56" y1="363" x2="56" y2="377" stroke="var(--good)" stroke-width="2"/>
-  <circle cx="56" cy="382" r="5" fill="var(--good)"/>
+  <!-- Git icon -->
+  <circle cx="192" cy="370" r="5" fill="none" stroke="var(--good)" stroke-width="2"/>
+  <line x1="192" y1="375" x2="192" y2="389" stroke="var(--good)" stroke-width="2"/>
+  <circle cx="192" cy="394" r="5" fill="var(--good)"/>
 
-  <text x="74" y="365" class="name">Your Local Memory</text>
-  <text x="74" y="384" class="xs mono muted">~/.faber/memory · Git</text>
+  <text x="212" y="376" class="sm mono" font-weight="700">~/.faber/memory</text>
+  <text x="212" y="395" class="xs muted">Plain Markdown · Git · Zero cloud</text>
 
-  <!-- Existing memory pills (always visible) -->
-  <rect x="444" y="356" width="112" height="28" rx="14" class="card"/>
-  <text x="500" y="374" class="xs mono muted" text-anchor="middle">make-test.md</text>
-
-  <rect x="566" y="356" width="108" height="28" rx="14" class="card"/>
-  <text x="620" y="374" class="xs mono muted" text-anchor="middle">api-style.md</text>
-
-  <!-- Newly approved memory pill -->
-  <g class="a-new-pill">
-    <rect x="304" y="356" width="130" height="28" rx="14" fill="var(--card)" stroke="var(--good-line)" stroke-width="1.4"/>
-    <text x="369" y="374" class="xs mono good-txt" text-anchor="middle">use-pnpm.md ✓</text>
+  <!-- Waiting state -->
+  <g class="dock-wait">
+    <rect x="546" y="366" width="186" height="28" rx="14" fill="var(--card)" stroke="var(--line)" stroke-dasharray="4 3"/>
+    <text x="639" y="384" class="xs muted" text-anchor="middle">waiting for approval…</text>
   </g>
 
-  <!-- Right summary -->
-  <text x="872" y="366" class="xs" font-weight="600" text-anchor="end">Plain Markdown · Zero cloud</text>
-  <text x="872" y="384" class="xxs muted" text-anchor="end">Also works with Cursor &amp; Claude Desktop</text>
+  <!-- Ready state -->
+  <g class="dock-ready">
+    <rect x="582" y="366" width="150" height="28" rx="14" fill="var(--card)" stroke="var(--good-line)" stroke-width="1.4"/>
+    <text x="657" y="384" class="xs mono good-txt" text-anchor="middle">use-pnpm.md ✓</text>
+  </g>
 </g>
 </svg>

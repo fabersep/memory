@@ -51,7 +51,7 @@ import {
   VALID_TYPES,
 } from './types.js';
 import { getPackageVersion } from './version.js';
-import { getWebClientJs, getWebCss, getWebIndexHtml } from './web-assets.js';
+import { getWebClientJs, getWebCss, getWebFaviconSvg, getWebIndexHtml } from './web-assets.js';
 
 export const DEFAULT_IDLE_TIMEOUT_MINUTES = 15;
 export const SESSION_COOKIE_NAME = 'faber_session';
@@ -381,6 +381,15 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
       // Static local UI assets
       if (method === 'GET' && pathname === '/') {
         sendHtml(res, 200, getWebIndexHtml());
+        return;
+      }
+      if (method === 'GET' && pathname === '/assets/favicon.svg') {
+        res.writeHead(200, {
+          'Content-Type': 'image/svg+xml; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        res.end(getWebFaviconSvg());
         return;
       }
       if (method === 'GET' && pathname === '/assets/app.css') {

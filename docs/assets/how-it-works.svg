@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 486" width="920" height="486" role="img" aria-label="Animation: without memory an assistant forgets on Tuesday that you use pnpm and runs npm install; with FaberSEP Memory it suggests a note on Monday, you approve it, and on Tuesday it runs pnpm install.">
+<style>
+:root{--bg:#ffffff;--panel:#f6f8fa;--line:#d0d7de;--fg:#1f2328;--muted:#656d76;--bad:#cf222e;--good:#1a7f37;--track:#e6e9ed;--kind:#8250df}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1117;--panel:#161b22;--line:#30363d;--fg:#e6edf3;--muted:#8b949e;--bad:#ff7b72;--good:#56d364;--track:#262c36;--kind:#d2a8ff}}
+text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;fill:var(--fg)}
+.bg{fill:var(--bg)}.panel{fill:var(--panel);stroke:var(--line)}
+.q{font-size:18px;font-weight:600}.ptitle{font-size:17px;font-weight:700}
+.muted{fill:var(--muted)}.sm{font-size:13px}.xs{font-size:11px}
+.code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.kind{fill:var(--kind);font-weight:700}
+.hit{font-weight:700}
+.count{font-size:14px;font-weight:600}
+.bad{fill:var(--bad)}.good{fill:var(--good)}
+.track{fill:var(--track)}
+.fill.bad{fill:var(--bad)}.fill.good{fill:var(--good)}
+.foot{font-size:20px;font-weight:700}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;opacity:1!important}}
+@keyframes k1{0%,6.00%{opacity:0}8.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k2{0%,6.00%{opacity:0}8.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k3{0%,8.00%{opacity:0}10.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k4{0%,15.00%{opacity:0}17.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k5{0%,8.00%{opacity:0}10.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k6{0%,15.00%{opacity:0}17.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k7{0%,25.00%{opacity:0}27.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k8{0%,31.00%{opacity:0}33.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k9{0%,41.00%{opacity:0}43.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k10{0%,41.00%{opacity:0}43.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k11{0%,46.00%{opacity:0}48.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k12{0%,53.00%{opacity:0}55.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k13{0%,46.00%{opacity:0}48.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k14{0%,53.00%{opacity:0}55.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k15{0%,58.00%{opacity:0}60.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k16{0%,31.00%{transform:scaleX(0)}36.00%,90%{transform:scaleX(1)}96%,100%{transform:scaleX(0)}}@keyframes k17{0%,58.00%{opacity:0}60.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k18{0%,66.00%{opacity:0}68.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k19{0%,72.00%{opacity:0}74.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}</style>
+<rect class="bg" width="920" height="486" rx="16"/>
+<rect x="30" y="96" width="410" height="322" rx="14" class="panel"/>
+<text x="52" y="130" class="ptitle bad">Without memory</text>
+<text x="52" y="150" class="muted sm">Every chat starts from zero</text>
+<rect x="480" y="96" width="410" height="322" rx="14" class="panel"/>
+<text x="502" y="130" class="ptitle good">With FaberSEP Memory</text>
+<text x="502" y="150" class="muted sm">A memory you approve and can read</text>
+<text x="460" y="40" class="q" text-anchor="middle">“We use pnpm, not npm.” Will it still know on Tuesday?</text>
+<text x="460" y="62" class="muted sm" text-anchor="middle">Same sentence, said once, to the same AI assistant</text>
+<g style="animation:k1 16.0s linear infinite;opacity:0"><text x="52" y="178" class="muted xs">MONDAY</text></g>
+<g style="animation:k2 16.0s linear infinite;opacity:0"><text x="502" y="178" class="muted xs">MONDAY</text></g>
+<g style="animation:k3 16.0s linear infinite;opacity:0"><text x="52" y="200" class="code"><tspan class="kind">you</tspan>  “We use pnpm, not npm.”</text></g>
+<g style="animation:k4 16.0s linear infinite;opacity:0"><text x="52" y="222" class="code"><tspan class="kind">assistant</tspan>  “Got it!”</text></g>
+<g style="animation:k5 16.0s linear infinite;opacity:0"><text x="502" y="200" class="code"><tspan class="kind">you</tspan>  “We use pnpm, not npm.”</text></g>
+<g style="animation:k6 16.0s linear infinite;opacity:0"><text x="502" y="222" class="code"><tspan class="kind">suggests</tspan>  save “use-pnpm”</text><text x="502" y="236" class="muted xs mono">waits in pre-memory, nothing saved yet</text></g>
+<g style="animation:k7 16.0s linear infinite;opacity:0"><text x="502" y="258" class="code"><tspan class="kind">you press</tspan> <tspan class="hit good">a</tspan>  approved</text></g>
+<g style="animation:k8 16.0s linear infinite;opacity:0"><text x="502" y="280" class="code">use-pnpm.md</text><text x="502" y="294" class="muted xs mono">saved in ~/.faber/memory, kept in Git</text></g>
+<g style="animation:k9 16.0s linear infinite;opacity:0"><text x="52" y="308" class="muted xs">TUESDAY · NEW CHAT</text></g>
+<g style="animation:k10 16.0s linear infinite;opacity:0"><text x="502" y="308" class="muted xs">TUESDAY · NEW CHAT</text></g>
+<g style="animation:k11 16.0s linear infinite;opacity:0"><text x="52" y="330" class="code muted">Monday is gone.</text></g>
+<g style="animation:k12 16.0s linear infinite;opacity:0"><text x="232" y="330" class="code"><tspan class="kind">runs</tspan> <tspan class="hit bad">npm install</tspan>  <tspan class="bad hit">✗</tspan></text></g>
+<g style="animation:k13 16.0s linear infinite;opacity:0"><text x="502" y="330" class="code"><tspan class="kind">reads</tspan> use-pnpm</text></g>
+<g style="animation:k14 16.0s linear infinite;opacity:0"><text x="652" y="330" class="code"><tspan class="kind">runs</tspan> <tspan class="hit good">pnpm install</tspan>  <tspan class="good hit">✓</tspan></text></g>
+<text x="52" y="358" class="muted xs">remembered</text>
+<rect x="52" y="366" width="366" height="8" rx="4" class="track"/>
+<rect x="52" y="366" width="366" height="8" rx="4" class="fill bad" style="transform:scaleX(0);transform-origin:52px 370px"/>
+<text x="52" y="402" class="count bad" style="animation:k15 16.0s linear infinite;opacity:0">Nothing. You say it again.</text>
+<text x="502" y="358" class="muted xs">remembered</text>
+<rect x="502" y="366" width="366" height="8" rx="4" class="track"/>
+<rect x="502" y="366" width="366" height="8" rx="4" class="fill good" style="transform:scaleX(1);transform-origin:502px 370px;animation:k16 16.0s linear infinite"/>
+<text x="502" y="402" class="count good" style="animation:k17 16.0s linear infinite;opacity:0">Your rule, approved once.</text>
+<text x="460" y="450" class="foot" text-anchor="middle" style="animation:k18 16.0s linear infinite;opacity:0">Say it once. Every assistant remembers.</text>
+<text x="460" y="472" class="muted sm" text-anchor="middle" style="animation:k19 16.0s linear infinite;opacity:0">Memories are plain files on your computer, kept in Git. Nothing is saved without your OK.</text>
+</svg>

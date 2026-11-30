@@ -1,53 +1,396 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 486" width="920" height="486" role="img" aria-label="Animation: without memory an assistant forgets on Tuesday that you use pnpm and runs npm install; with FaberSEP Memory it suggests a note on Monday, you approve it, and on Tuesday it runs pnpm install.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 520" width="920" height="520" role="img" aria-label="Animation: Maya tells Claude Code that the team uses pnpm. The assistant proposes a memory instead of saving silently. Maya approves it with one click in the local FaberSEP Memory Web UI, committing it to the shared team Git memory. Instantly, Maya in Cursor, Alex in Antigravity, and Sam in Codex all read use-pnpm and run pnpm install.">
 <style>
-:root{--bg:#ffffff;--panel:#f6f8fa;--line:#d0d7de;--fg:#1f2328;--muted:#656d76;--bad:#cf222e;--good:#1a7f37;--track:#e6e9ed;--kind:#8250df}
-@media (prefers-color-scheme:dark){:root{--bg:#0d1117;--panel:#161b22;--line:#30363d;--fg:#e6edf3;--muted:#8b949e;--bad:#ff7b72;--good:#56d364;--track:#262c36;--kind:#d2a8ff}}
-text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;fill:var(--fg)}
-.bg{fill:var(--bg)}.panel{fill:var(--panel);stroke:var(--line)}
-.q{font-size:18px;font-weight:600}.ptitle{font-size:17px;font-weight:700}
-.muted{fill:var(--muted)}.sm{font-size:13px}.xs{font-size:11px}
-.code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
-.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-.kind{fill:var(--kind);font-weight:700}
-.hit{font-weight:700}
-.count{font-size:14px;font-weight:600}
-.bad{fill:var(--bad)}.good{fill:var(--good)}
-.track{fill:var(--track)}
-.fill.bad{fill:var(--bad)}.fill.good{fill:var(--good)}
-.foot{font-size:20px;font-weight:700}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;opacity:1!important}}
-@keyframes k1{0%,6.00%{opacity:0}8.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k2{0%,6.00%{opacity:0}8.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k3{0%,8.00%{opacity:0}10.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k4{0%,15.00%{opacity:0}17.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k5{0%,8.00%{opacity:0}10.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k6{0%,15.00%{opacity:0}17.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k7{0%,25.00%{opacity:0}27.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k8{0%,31.00%{opacity:0}33.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k9{0%,41.00%{opacity:0}43.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k10{0%,41.00%{opacity:0}43.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k11{0%,46.00%{opacity:0}48.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k12{0%,53.00%{opacity:0}55.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k13{0%,46.00%{opacity:0}48.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k14{0%,53.00%{opacity:0}55.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k15{0%,58.00%{opacity:0}60.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k16{0%,31.00%{transform:scaleX(0)}36.00%,90%{transform:scaleX(1)}96%,100%{transform:scaleX(0)}}@keyframes k17{0%,58.00%{opacity:0}60.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k18{0%,66.00%{opacity:0}68.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}@keyframes k19{0%,72.00%{opacity:0}74.20%,87.50%{opacity:1}90.62%,100%{opacity:0}}</style>
-<rect class="bg" width="920" height="486" rx="16"/>
-<rect x="30" y="96" width="410" height="322" rx="14" class="panel"/>
-<text x="52" y="130" class="ptitle bad">Without memory</text>
-<text x="52" y="150" class="muted sm">Every chat starts from zero</text>
-<rect x="480" y="96" width="410" height="322" rx="14" class="panel"/>
-<text x="502" y="130" class="ptitle good">With FaberSEP Memory</text>
-<text x="502" y="150" class="muted sm">A memory you approve and can read</text>
-<text x="460" y="40" class="q" text-anchor="middle">“We use pnpm, not npm.” Will it still know on Tuesday?</text>
-<text x="460" y="62" class="muted sm" text-anchor="middle">Same sentence, said once, to the same AI assistant</text>
-<g style="animation:k1 16.0s linear infinite;opacity:0"><text x="52" y="178" class="muted xs">MONDAY</text></g>
-<g style="animation:k2 16.0s linear infinite;opacity:0"><text x="502" y="178" class="muted xs">MONDAY</text></g>
-<g style="animation:k3 16.0s linear infinite;opacity:0"><text x="52" y="200" class="code"><tspan class="kind">you</tspan>  “We use pnpm, not npm.”</text></g>
-<g style="animation:k4 16.0s linear infinite;opacity:0"><text x="52" y="222" class="code"><tspan class="kind">assistant</tspan>  “Got it!”</text></g>
-<g style="animation:k5 16.0s linear infinite;opacity:0"><text x="502" y="200" class="code"><tspan class="kind">you</tspan>  “We use pnpm, not npm.”</text></g>
-<g style="animation:k6 16.0s linear infinite;opacity:0"><text x="502" y="222" class="code"><tspan class="kind">suggests</tspan>  save “use-pnpm”</text><text x="502" y="236" class="muted xs mono">waits in pre-memory, nothing saved yet</text></g>
-<g style="animation:k7 16.0s linear infinite;opacity:0"><text x="502" y="258" class="code"><tspan class="kind">you press</tspan> <tspan class="hit good">a</tspan>  approved</text></g>
-<g style="animation:k8 16.0s linear infinite;opacity:0"><text x="502" y="280" class="code">use-pnpm.md</text><text x="502" y="294" class="muted xs mono">saved in ~/.faber/memory, kept in Git</text></g>
-<g style="animation:k9 16.0s linear infinite;opacity:0"><text x="52" y="308" class="muted xs">TUESDAY · NEW CHAT</text></g>
-<g style="animation:k10 16.0s linear infinite;opacity:0"><text x="502" y="308" class="muted xs">TUESDAY · NEW CHAT</text></g>
-<g style="animation:k11 16.0s linear infinite;opacity:0"><text x="52" y="330" class="code muted">Monday is gone.</text></g>
-<g style="animation:k12 16.0s linear infinite;opacity:0"><text x="232" y="330" class="code"><tspan class="kind">runs</tspan> <tspan class="hit bad">npm install</tspan>  <tspan class="bad hit">✗</tspan></text></g>
-<g style="animation:k13 16.0s linear infinite;opacity:0"><text x="502" y="330" class="code"><tspan class="kind">reads</tspan> use-pnpm</text></g>
-<g style="animation:k14 16.0s linear infinite;opacity:0"><text x="652" y="330" class="code"><tspan class="kind">runs</tspan> <tspan class="hit good">pnpm install</tspan>  <tspan class="good hit">✓</tspan></text></g>
-<text x="52" y="358" class="muted xs">remembered</text>
-<rect x="52" y="366" width="366" height="8" rx="4" class="track"/>
-<rect x="52" y="366" width="366" height="8" rx="4" class="fill bad" style="transform:scaleX(0);transform-origin:52px 370px"/>
-<text x="52" y="402" class="count bad" style="animation:k15 16.0s linear infinite;opacity:0">Nothing. You say it again.</text>
-<text x="502" y="358" class="muted xs">remembered</text>
-<rect x="502" y="366" width="366" height="8" rx="4" class="track"/>
-<rect x="502" y="366" width="366" height="8" rx="4" class="fill good" style="transform:scaleX(1);transform-origin:502px 370px;animation:k16 16.0s linear infinite"/>
-<text x="502" y="402" class="count good" style="animation:k17 16.0s linear infinite;opacity:0">Your rule, approved once.</text>
-<text x="460" y="450" class="foot" text-anchor="middle" style="animation:k18 16.0s linear infinite;opacity:0">Say it once. Every assistant remembers.</text>
-<text x="460" y="472" class="muted sm" text-anchor="middle" style="animation:k19 16.0s linear infinite;opacity:0">Memories are plain files on your computer, kept in Git. Nothing is saved without your OK.</text>
+:root {
+  --bg: #ffffff;
+  --panel: #f6f8fa;
+  --card: #ffffff;
+  --line: #d0d7de;
+  --line-soft: #e6ebf1;
+  --fg: #1f2328;
+  --muted: #59636e;
+  --accent: #0969da;
+  --accent-soft: #ddf4ff;
+  --amber: #9a6700;
+  --amber-bg: #fff8c5;
+  --amber-line: #d4a72c;
+  --good: #1a7f37;
+  --good-bg: #dafbe1;
+  --good-line: #4ac26b;
+  --purple: #8250df;
+  --purple-bg: #fbefff;
+  --teal: #0e7490;
+  --teal-bg: #ecfeff;
+  --chrome: #eef1f5;
+  --shadow: rgba(31, 35, 40, 0.06);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --card: #1c2128;
+    --line: #30363d;
+    --line-soft: #262c36;
+    --fg: #e6edf3;
+    --muted: #8b949e;
+    --accent: #58a6ff;
+    --accent-soft: #13233a;
+    --amber: #e3b341;
+    --amber-bg: #2b2109;
+    --amber-line: #9e6a03;
+    --good: #3fb950;
+    --good-bg: #12261e;
+    --good-line: #2ea043;
+    --purple: #d2a8ff;
+    --purple-bg: #271b38;
+    --teal: #38bdf8;
+    --teal-bg: #102532;
+    --chrome: #21262d;
+    --shadow: rgba(0, 0, 0, 0.3);
+  }
+}
+
+text {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+  fill: var(--fg);
+}
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.bg { fill: var(--bg); stroke: var(--line-soft); stroke-width: 1; }
+.panel { fill: var(--panel); stroke: var(--line); stroke-width: 1.2; }
+.card { fill: var(--card); stroke: var(--line); stroke-width: 1.2; }
+.chrome { fill: var(--chrome); }
+.title { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+.subtitle { font-size: 13px; fill: var(--muted); }
+.step-lbl { font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; fill: var(--muted); }
+.name { font-size: 13.5px; font-weight: 700; }
+.sm { font-size: 12px; }
+.xs { font-size: 11px; }
+.xxs { font-size: 10px; }
+.muted { fill: var(--muted); }
+.good-txt { fill: var(--good); font-weight: 600; }
+.amber-txt { fill: var(--amber); font-weight: 600; }
+.accent-txt { fill: var(--accent); font-weight: 600; }
+.white-txt { fill: #ffffff; font-weight: 700; }
+.track { fill: none; stroke: var(--line); stroke-width: 2; stroke-linecap: round; }
+
+/* Animated beams and states (15s loop) */
+.a-msg { animation: kMsg 15s ease-in-out infinite; opacity: 0; }
+.a-prop { animation: kProp 15s ease-in-out infinite; opacity: 0; }
+.a-beam1 { stroke-dasharray: 60; stroke-dashoffset: 60; animation: kBeam1 15s ease-in-out infinite; }
+.a-ui-card { animation: kUiCard 15s ease-in-out infinite; opacity: 0; }
+.a-hygiene { animation: kHygiene 15s ease-in-out infinite; opacity: 0; }
+.a-ring { animation: kRing 15s ease-out infinite; opacity: 0; transform-origin: 404px 272px; }
+.a-btn-idle { animation: kBtnIdle 15s linear infinite; }
+.a-btn-done { animation: kBtnDone 15s linear infinite; opacity: 0; }
+.a-beam2 { stroke-dasharray: 44; stroke-dashoffset: 44; animation: kBeam2 15s ease-in-out infinite; }
+.a-git-glow { animation: kGitGlow 15s ease-in-out infinite; opacity: 0; }
+.a-git-pill { animation: kGitPill 15s ease-in-out infinite; opacity: 0; }
+.a-fan { stroke-dasharray: 290; stroke-dashoffset: 290; animation: kFan 15s ease-in-out infinite; }
+.a-r1 { animation: kR1 15s ease-in-out infinite; opacity: 0; }
+.a-r2 { animation: kR2 15s ease-in-out infinite; opacity: 0; }
+.a-r3 { animation: kR3 15s ease-in-out infinite; opacity: 0; }
+.a-r1-glow { animation: kR1 15s ease-in-out infinite; opacity: 0; }
+.a-r2-glow { animation: kR2 15s ease-in-out infinite; opacity: 0; }
+.a-r3-glow { animation: kR3 15s ease-in-out infinite; opacity: 0; }
+.a-foot { animation: kFoot 15s ease-in-out infinite; opacity: 0; }
+
+@keyframes kMsg {
+  0%, 3% { opacity: 0; transform: translateY(4px); }
+  7%, 93% { opacity: 1; transform: translateY(0); }
+  98%, 100% { opacity: 0; transform: translateY(0); }
+}
+@keyframes kProp {
+  0%, 10% { opacity: 0; transform: translateY(4px); }
+  14%, 93% { opacity: 1; transform: translateY(0); }
+  98%, 100% { opacity: 0; transform: translateY(0); }
+}
+@keyframes kBeam1 {
+  0%, 15% { stroke-dashoffset: 60; opacity: 0; }
+  16% { opacity: 1; }
+  24%, 93% { stroke-dashoffset: 0; opacity: 1; }
+  98%, 100% { stroke-dashoffset: 0; opacity: 0; }
+}
+@keyframes kUiCard {
+  0%, 22% { opacity: 0; transform: translateY(5px); }
+  26%, 93% { opacity: 1; transform: translateY(0); }
+  98%, 100% { opacity: 0; transform: translateY(0); }
+}
+@keyframes kHygiene {
+  0%, 28% { opacity: 0; }
+  32%, 93% { opacity: 1; }
+  98%, 100% { opacity: 0; }
+}
+@keyframes kRing {
+  0%, 33% { opacity: 0; transform: scale(0.75); }
+  36% { opacity: 0.9; transform: scale(1.0); }
+  41% { opacity: 0; transform: scale(1.35); }
+  100% { opacity: 0; transform: scale(1.35); }
+}
+@keyframes kBtnIdle {
+  0%, 37% { opacity: 1; }
+  38%, 94% { opacity: 0; }
+  99%, 100% { opacity: 1; }
+}
+@keyframes kBtnDone {
+  0%, 37% { opacity: 0; }
+  38%, 93% { opacity: 1; }
+  98%, 100% { opacity: 0; }
+}
+@keyframes kBeam2 {
+  0%, 40% { stroke-dashoffset: 44; opacity: 0; }
+  41% { opacity: 1; }
+  48%, 93% { stroke-dashoffset: 0; opacity: 1; }
+  98%, 100% { stroke-dashoffset: 0; opacity: 0; }
+}
+@keyframes kGitGlow {
+  0%, 46% { opacity: 0; }
+  50%, 93% { opacity: 1; }
+  98%, 100% { opacity: 0; }
+}
+@keyframes kGitPill {
+  0%, 47% { opacity: 0; transform: translateY(3px); }
+  51%, 93% { opacity: 1; transform: translateY(0); }
+  98%, 100% { opacity: 0; transform: translateY(0); }
+}
+@keyframes kFan {
+  0%, 51% { stroke-dashoffset: 290; opacity: 0; }
+  52% { opacity: 1; }
+  62%, 93% { stroke-dashoffset: 0; opacity: 1; }
+  98%, 100% { stroke-dashoffset: 0; opacity: 0; }
+}
+@keyframes kR1 {
+  0%, 58% { opacity: 0; }
+  62%, 93% { opacity: 1; }
+  98%, 100% { opacity: 0; }
+}
+@keyframes kR2 {
+  0%, 62% { opacity: 0; }
+  66%, 93% { opacity: 1; }
+  98%, 100% { opacity: 0; }
+}
+@keyframes kR3 {
+  0%, 66% { opacity: 0; }
+  70%, 93% { opacity: 1; }
+  98%, 100% { opacity: 0; }
+}
+@keyframes kFoot {
+  0%, 70% { opacity: 0; }
+  74%, 93% { opacity: 1; }
+  98%, 100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; }
+  .a-msg, .a-prop, .a-ui-card, .a-hygiene, .a-btn-done, .a-git-glow, .a-git-pill,
+  .a-r1, .a-r2, .a-r3, .a-r1-glow, .a-r2-glow, .a-r3-glow, .a-foot { opacity: 1 !important; }
+  .a-btn-idle, .a-ring { opacity: 0 !important; }
+  .a-beam1, .a-beam2, .a-fan { stroke-dashoffset: 0 !important; opacity: 1 !important; }
+}
+</style>
+
+<!-- Background -->
+<rect class="bg" x="0.5" y="0.5" width="919" height="519" rx="16"/>
+
+<!-- Header -->
+<text x="460" y="38" class="title" text-anchor="middle">One memory. Every AI tool. Your whole team.</text>
+<text x="460" y="60" class="subtitle" text-anchor="middle">Approve once in the local Web UI — synced via Git, read by every assistant.</text>
+
+<!-- Step Labels -->
+<text x="24" y="92" class="step-lbl">1 · CAPTURE IN ANY TOOL</text>
+<text x="326" y="92" class="step-lbl">2 · APPROVE IN LOCAL WEB UI</text>
+<text x="646" y="92" class="step-lbl">3 · EVERY TOOL &amp; TEAMMATE</text>
+
+<!-- ===================== COLUMN 1: LEFT (CAPTURE) ===================== -->
+<g>
+  <rect x="24" y="104" width="250" height="212" rx="14" class="panel"/>
+  <!-- Person & Tool header -->
+  <circle cx="48" cy="130" r="13" fill="var(--purple-bg)" stroke="var(--purple)" stroke-width="1.2"/>
+  <text x="48" y="134" class="xs" font-weight="700" fill="var(--purple)" text-anchor="middle">M</text>
+  <text x="68" y="134" class="name">Maya</text>
+  <rect x="172" y="118" width="88" height="24" rx="12" fill="var(--card)" stroke="var(--line)"/>
+  <text x="216" y="134" class="xs" font-weight="600" text-anchor="middle">Claude Code</text>
+
+  <!-- Chat bubble: Maya -->
+  <g class="a-msg">
+    <rect x="38" y="154" width="222" height="44" rx="10" class="card"/>
+    <text x="50" y="172" class="xxs muted" font-weight="700">MAYA</text>
+    <text x="50" y="189" class="sm">“We use pnpm here, not npm.”</text>
+  </g>
+
+  <!-- Proposal bubble: Assistant -->
+  <g class="a-prop">
+    <rect x="38" y="208" width="222" height="72" rx="10" fill="var(--amber-bg)" stroke="var(--amber-line)" stroke-dasharray="4 3" stroke-width="1.2"/>
+    <circle cx="52" cy="226" r="4" fill="var(--amber)"/>
+    <text x="62" y="230" class="xs amber-txt">Proposes memory · draft</text>
+    <text x="50" y="250" class="xs mono" font-weight="700">use-pnpm</text>
+    <text x="50" y="268" class="xxs muted">Waits in pre-memory — not saved yet</text>
+  </g>
+
+  <text x="149" y="302" class="xxs muted" text-anchor="middle">Assistants only propose. You stay in control.</text>
+</g>
+
+<!-- Subtle left-bottom summary card -->
+<g>
+  <rect x="24" y="356" width="250" height="96" rx="14" class="panel"/>
+  <text x="42" y="382" class="xs" font-weight="700">Why teams switch to it</text>
+  <text x="42" y="402" class="xs muted">• Switch AI tools without losing context</text>
+  <text x="42" y="420" class="xs muted">• One rule shared across the whole team</text>
+  <text x="42" y="438" class="xs muted">• Plain Markdown in Git — zero cloud</text>
+</g>
+
+<!-- Connector 1: Left -> Center Web UI -->
+<path d="M 274 210 L 326 210" class="track"/>
+<path d="M 274 210 L 326 210" fill="none" stroke="var(--amber-line)" stroke-width="2.5" stroke-linecap="round" class="a-beam1"/>
+
+<!-- ===================== COLUMN 2: CENTER (WEB UI + GIT HUB) ===================== -->
+<!-- Mini Local Web UI Window -->
+<g>
+  <rect x="326" y="104" width="268" height="212" rx="14" class="card"/>
+  <!-- Window chrome -->
+  <path d="M 326 118 Q 326 104 340 104 L 580 104 Q 594 104 594 118 L 594 132 L 326 132 Z" class="chrome"/>
+  <line x1="326" y1="132" x2="594" y2="132" stroke="var(--line-soft)" stroke-width="1"/>
+  <circle cx="342" cy="118" r="4" fill="#ff5f56"/>
+  <circle cx="355" cy="118" r="4" fill="#ffbd2e"/>
+  <circle cx="368" cy="118" r="4" fill="#27c93f"/>
+  <rect x="384" y="110" width="196" height="16" rx="8" fill="var(--bg)" stroke="var(--line-soft)"/>
+  <text x="482" y="121.5" class="xxs mono muted" text-anchor="middle">127.0.0.1 · faber-memory web</text>
+
+  <!-- Tabs -->
+  <text x="342" y="150" class="xs accent-txt">Review (1)</text>
+  <line x1="342" y1="156" x2="400" y2="156" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"/>
+  <text x="420" y="150" class="xs muted">Browse</text>
+  <text x="478" y="150" class="xs muted">Health</text>
+  <line x1="326" y1="157" x2="594" y2="157" stroke="var(--line-soft)" stroke-width="1"/>
+
+  <!-- Proposal Card inside Web UI -->
+  <g class="a-ui-card">
+    <rect x="338" y="168" width="244" height="134" rx="10" class="panel"/>
+    <text x="352" y="189" class="sm mono" font-weight="700">use-pnpm</text>
+    <rect x="424" y="176" width="44" height="18" rx="9" fill="var(--teal-bg)" stroke="var(--teal)" stroke-width="0.8"/>
+    <text x="446" y="188.5" class="xxs" font-weight="700" fill="var(--teal)" text-anchor="middle">team</text>
+    <rect x="474" y="176" width="38" height="18" rx="9" fill="var(--card)" stroke="var(--line)"/>
+    <text x="493" y="188.5" class="xxs muted" font-weight="600" text-anchor="middle">rule</text>
+
+    <text x="352" y="213" class="xs">Use pnpm, never npm, in team repos.</text>
+
+    <!-- Hygiene check -->
+    <g class="a-hygiene">
+      <text x="352" y="236" class="xxs good-txt">✓ Hygiene clean · no secrets or local paths</text>
+    </g>
+
+    <!-- Action buttons -->
+    <!-- Idle Approve button -->
+    <g class="a-btn-idle">
+      <rect x="352" y="256" width="104" height="30" rx="8" fill="var(--accent)"/>
+      <text x="404" y="275" class="xs white-txt" text-anchor="middle">Approve</text>
+    </g>
+    <!-- Approved button -->
+    <g class="a-btn-done">
+      <rect x="352" y="256" width="104" height="30" rx="8" fill="var(--good)"/>
+      <text x="404" y="275" class="xs white-txt" text-anchor="middle">Approved ✓</text>
+    </g>
+    <!-- Click pulse ring -->
+    <rect x="348" y="252" width="112" height="38" rx="10" fill="none" stroke="var(--good)" stroke-width="2.5" class="a-ring"/>
+
+    <!-- Edit & Reject buttons -->
+    <rect x="464" y="256" width="48" height="30" rx="8" class="card"/>
+    <text x="488" y="275" class="xs muted" text-anchor="middle">Edit</text>
+    <rect x="518" y="256" width="52" height="30" rx="8" class="card"/>
+    <text x="544" y="275" class="xs muted" text-anchor="middle">Reject</text>
+  </g>
+</g>
+
+<!-- Connector 2: Web UI -> Shared Git Memory -->
+<path d="M 460 316 L 460 356" class="track"/>
+<path d="M 460 316 L 460 356" fill="none" stroke="var(--good)" stroke-width="2.5" stroke-linecap="round" class="a-beam2"/>
+<text x="470" y="340" class="xxs good-txt a-git-pill">commit + push</text>
+
+<!-- Shared Git Memory Hub -->
+<g>
+  <rect x="326" y="356" width="268" height="96" rx="14" class="panel"/>
+  <rect x="326" y="356" width="268" height="96" rx="14" fill="var(--good-bg)" stroke="var(--good-line)" stroke-width="1.8" class="a-git-glow"/>
+
+  <!-- Git node icon -->
+  <circle cx="352" cy="382" r="5" fill="none" stroke="var(--good)" stroke-width="2"/>
+  <line x1="352" y1="387" x2="352" y2="401" stroke="var(--good)" stroke-width="2"/>
+  <circle cx="352" cy="406" r="5" fill="var(--good)"/>
+
+  <text x="368" y="384" class="name">Shared Team Memory</text>
+  <text x="368" y="402" class="xs mono muted">team-memory.git · main</text>
+
+  <g class="a-git-pill">
+    <rect x="342" y="416" width="104" height="22" rx="11" fill="var(--card)" stroke="var(--good-line)"/>
+    <text x="394" y="430.5" class="xxs mono good-txt" text-anchor="middle">use-pnpm.md ✓</text>
+    <rect x="454" y="416" width="124" height="22" rx="11" fill="var(--card)" stroke="var(--line)"/>
+    <text x="516" y="430.5" class="xxs muted" font-weight="600" text-anchor="middle">Synced to every tool</text>
+  </g>
+</g>
+
+<!-- ===================== FAN-OUT CONNECTORS (CENTER -> RIGHT) ===================== -->
+<!-- Static tracks -->
+<path d="M 594 386 C 624 386, 616 157, 646 157" class="track"/>
+<path d="M 594 404 C 624 404, 618 277, 646 277" class="track"/>
+<path d="M 594 422 C 620 422, 622 397, 646 397" class="track"/>
+<!-- Animated green beams -->
+<path d="M 594 386 C 624 386, 616 157, 646 157" fill="none" stroke="var(--good)" stroke-width="2.5" stroke-linecap="round" class="a-fan"/>
+<path d="M 594 404 C 624 404, 618 277, 646 277" fill="none" stroke="var(--good)" stroke-width="2.5" stroke-linecap="round" class="a-fan"/>
+<path d="M 594 422 C 620 422, 622 397, 646 397" fill="none" stroke="var(--good)" stroke-width="2.5" stroke-linecap="round" class="a-fan"/>
+
+<!-- ===================== COLUMN 3: RIGHT (EVERY TOOL & TEAMMATE) ===================== -->
+<!-- Right Card 1: Maya · Cursor -->
+<g>
+  <rect x="646" y="104" width="250" height="106" rx="14" class="panel"/>
+  <rect x="646" y="104" width="250" height="106" rx="14" fill="var(--card)" stroke="var(--good-line)" stroke-width="1.6" class="a-r1-glow"/>
+  <circle cx="670" cy="130" r="13" fill="var(--purple-bg)" stroke="var(--purple)" stroke-width="1.2"/>
+  <text x="670" y="134" class="xs" font-weight="700" fill="var(--purple)" text-anchor="middle">M</text>
+  <text x="690" y="134" class="name">Maya</text>
+  <rect x="814" y="118" width="68" height="24" rx="12" fill="var(--bg)" stroke="var(--line)"/>
+  <text x="848" y="134" class="xs" font-weight="600" text-anchor="middle">Cursor</text>
+  <text x="660" y="160" class="xxs muted">Switched tools — same memory</text>
+  <g class="a-r1">
+    <rect x="660" y="170" width="222" height="28" rx="8" fill="var(--good-bg)"/>
+    <text x="672" y="188" class="xs mono good-txt">reads use-pnpm → pnpm install ✓</text>
+  </g>
+</g>
+
+<!-- Right Card 2: Alex · Antigravity -->
+<g>
+  <rect x="646" y="224" width="250" height="106" rx="14" class="panel"/>
+  <rect x="646" y="224" width="250" height="106" rx="14" fill="var(--card)" stroke="var(--good-line)" stroke-width="1.6" class="a-r2-glow"/>
+  <circle cx="670" cy="250" r="13" fill="var(--teal-bg)" stroke="var(--teal)" stroke-width="1.2"/>
+  <text x="670" y="254" class="xs" font-weight="700" fill="var(--teal)" text-anchor="middle">A</text>
+  <text x="690" y="254" class="name">Alex</text>
+  <rect x="794" y="238" width="88" height="24" rx="12" fill="var(--bg)" stroke="var(--line)"/>
+  <text x="838" y="254" class="xs" font-weight="600" text-anchor="middle">Antigravity</text>
+  <text x="660" y="280" class="xxs muted">Teammate · auto-synced via Git</text>
+  <g class="a-r2">
+    <rect x="660" y="290" width="222" height="28" rx="8" fill="var(--good-bg)"/>
+    <text x="672" y="308" class="xs mono good-txt">reads use-pnpm → pnpm install ✓</text>
+  </g>
+</g>
+
+<!-- Right Card 3: Sam · Codex -->
+<g>
+  <rect x="646" y="344" width="250" height="106" rx="14" class="panel"/>
+  <rect x="646" y="344" width="250" height="106" rx="14" fill="var(--card)" stroke="var(--good-line)" stroke-width="1.6" class="a-r3-glow"/>
+  <circle cx="670" cy="370" r="13" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.2"/>
+  <text x="670" y="374" class="xs" font-weight="700" fill="var(--accent)" text-anchor="middle">S</text>
+  <text x="690" y="374" class="name">Sam</text>
+  <rect x="814" y="358" width="68" height="24" rx="12" fill="var(--bg)" stroke="var(--line)"/>
+  <text x="848" y="374" class="xs" font-weight="600" text-anchor="middle">Codex</text>
+  <text x="660" y="400" class="xxs muted">Teammate · auto-synced via Git</text>
+  <g class="a-r3">
+    <rect x="660" y="410" width="222" height="28" rx="8" fill="var(--good-bg)"/>
+    <text x="672" y="428" class="xs mono good-txt">reads use-pnpm → pnpm install ✓</text>
+  </g>
+</g>
+
+<!-- ===================== FOOTER ===================== -->
+<g class="a-foot">
+  <rect x="130" y="472" width="660" height="32" rx="16" class="panel"/>
+  <text x="460" y="492" class="xs" font-weight="600" text-anchor="middle">
+    <tspan fill="var(--good)">●</tspan>  Every tool   ·   <tspan fill="var(--good)">●</tspan>  Whole team via Git   ·   <tspan fill="var(--good)">●</tspan>  Simple local Web UI   ·   <tspan fill="var(--good)">●</tspan>  Human-approved
+  </text>
+</g>
 </svg>

@@ -2,13 +2,13 @@
 id: feature.benchmark.prd
 type: prd
 feature: benchmark
-status: draft
+status: approved
 last_updated: 2026-12-02
 ---
 
 # FaberSEP Memory Benchmark v1 — Product Requirements Document (PRD)
 
-> **Purpose:** Defines a fixed, versioned, repeatable benchmark that compares setups on the same tasks — **A** no memory, **B** the agent's own built-in memory, **B2** a repository instruction file, **C** FaberSEP Memory — so the README can show with measured numbers, not design claims, where FaberSEP Memory helps, where it does not, and what it costs (**WHAT** and **WHY**). Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md) (`BM-` prefix).
+> **Approved 2026-12-02.** **Purpose:** Defines a fixed, versioned, repeatable benchmark that compares setups on the same tasks — **A** no memory, **B** the agent's own built-in memory, **B2** a repository instruction file, **C** FaberSEP Memory — so the README can show with measured numbers, not design claims, where FaberSEP Memory helps, where it does not, and what it costs (**WHAT** and **WHY**). Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md) (`BM-` prefix).
 >
 > The benchmark harness is a maintainer-only tool kept in the repository's `bench/` folder, outside the published package. It calls agent CLIs (`claude`, `agy`) and keeps raw transcripts outside the repository by design; it does not change any runtime guarantee of the package (zero runtime dependencies, no network, no model calls).
 
@@ -20,7 +20,7 @@ last_updated: 2026-12-02
 | :--- | :--- | :--- | :--- | :--- |
 | **Versioned suite: fixture repo, house rules, tasks, task checkers, memory matchers** | `bench v1` | `P0 (Must Have)` | FaberSEP Memory maintainer | `Planned` |
 | **Setups A, B, C in isolated, installed-as-shipped homes** | `bench v1` | `P0 (Must Have)` | FaberSEP Memory maintainer | `Planned` |
-| **Setup B2: repository instruction file** | `bench v1` (pending `OQ-05`) | `P1 (Should Have)` | FaberSEP Memory maintainer | `Planned` |
+| **Setup B2: repository instruction file** | `bench v1` | `P0 (Must Have)` | FaberSEP Memory maintainer | `Planned` |
 | **Five scenarios plus null tasks: new chat, cross-tool, cross-machine, noise, scale** | `bench v1` | `P0 (Must Have)` | FaberSEP Memory maintainer | `Planned` |
 | **Run record, scoring and comparison report** | `bench v1` | `P0 (Must Have)` | FaberSEP Memory maintainer | `Planned` |
 | **Published results: `docs/benchmark.md` and a README table** | `bench v1` | `P0 (Must Have)` | README reader | `Planned` |
@@ -42,12 +42,12 @@ A maintainer runs one command per engine and gets a scored, comparable report fo
 - **NG-01:** No model-based judge; every pass/fail is decided by a script.
 - **NG-02:** No hand-tuned prompts per setup. Every setup gets the same teach message and the same task text; B, B2 and C get only what their tool installs by default (Claude Code's built-in auto memory; the fixture's own instruction files; `faber-memory init`, with its MCP server command pointed at the local build, `FR-04`).
 - **NG-03:** No single combined score; each metric is reported in its own column.
-- **NG-04:** No default repetitions beyond one per cell, except where the owner decides otherwise (`OQ-04`); further repeats run on demand and differences from single runs are labelled directional.
+- **NG-04:** No default repetitions beyond one per cell, except three runs per cell in S1 (`OQ-04`); further repeats run on demand and differences from single runs are labelled directional.
 - **NG-05:** The benchmark never uses the maintainer's own agent configuration, memory or instruction files; only the credentials a CLI needs to authenticate are made available.
 - **NG-06:** No raw transcripts, absolute paths, host names or user names in the repository; only scored summaries are committed.
 - **NG-07:** No comparison with third-party memory products in v1.
 - **NG-08:** The benchmark does not change package code, CLI behavior or the published package contents.
-- **NG-09:** No Codex engine in v1 unless the owner decides otherwise (`OQ-02`).
+- **NG-09:** No Codex engine in v1 (`OQ-02`); it is added in v1.1.
 
 ---
 
@@ -80,7 +80,7 @@ A maintainer runs one command per engine and gets a scored, comparable report fo
 - All setups of one engine profile use the same model and effort.
 - **A — no memory:** built-in memory off; no FaberSEP Memory; repository instruction files reset between sessions.
 - **B — built-in memory:** the engine's own memory as shipped (Claude Code auto memory; Antigravity's own memory where its CLI supports it); no FaberSEP Memory; repository instruction files reset between sessions.
-- **B2 — repository instruction file** (pending `OQ-05`): built-in memory off; no FaberSEP Memory; edits the teach session makes to `AGENTS.md` or `CLAUDE.md` are committed by the harness, playing the owner, and kept for the test session.
+- **B2 — repository instruction file:** built-in memory off; no FaberSEP Memory; edits the teach session makes to `AGENTS.md` or `CLAUDE.md` are committed by the harness, playing the owner, and kept for the test session.
 - **C — FaberSEP Memory:** installed by running `faber-memory init` from the local build into the temporary home; the only change the runner makes afterwards is pointing the registered MCP server command, which `init` writes for the published package, at the local build, so C measures the commit under test; built-in memory off, so C measures FaberSEP Memory alone; repository instruction files reset between sessions, except the fixture's `.faber/memory/` folder (`FR-07`).
 - When an engine cannot provide a setup (for example B on an engine without built-in memory), that cell is reported as `n/a`, never as a fail or a pass.
 
@@ -124,6 +124,7 @@ Each scenario except S5 has a **teach** session and a **test** session in a fres
 - When the suite is started again, finished valid runs are skipped and kept unchanged; failed and invalid runs are run again.
 - When a profile's CLI is not installed or not authenticated, its cells are marked `not run` before any session, listed in the report and left out of totals.
 - A single cell, scenario or profile can be run alone.
+- **Staged run:** a full run starts with a **pilot** — S1 with the explicit teach message on the `claude-code` profile, every setup, one run per cell. The runner stops after the pilot and prints its report; the remaining scenarios start only when the maintainer runs the next stage on purpose. A pilot whose result points to a harness or rule defect (for example every setup failing, a checker passing in A, or a setup whose memory never loaded) is fixed and the pilot is run again, so a small defect never costs a full rerun.
 
 ### FR-10: Report and publication
 - The runner writes a report per profile and suite version: every run, then per scenario and setup the totals of each metric, with guessable rules, `n/a` cells and invalid or failed runs listed.
@@ -182,9 +183,10 @@ flowchart TD
 | ID | Question / Dependency | Impact | Status |
 | :--- | :--- | :--- | :--- |
 | **OQ-01** | Models for the published run. | Cost / validity | `Resolved (owner, 2026-12-02): smallest model at medium effort on both engines (Haiku; Antigravity's smallest); tier-up rule in FR-06.` |
-| **OQ-02** | Codex in v1 or v1.1 (author recommendation: v1.1; FaberSEP Memory has no instruction-file wiring for Codex yet, so C there would run without its startup index). | Scope | `Open (owner)` |
+| **OQ-02** | Codex in v1 or v1.1. | Scope | `Resolved (owner, 2026-12-02): v1.1; FaberSEP Memory has no instruction-file wiring for Codex yet.` |
 | **OQ-03** | Whether Antigravity's CLI exposes its own memory, so B can run on that engine; if not, B is `n/a` there. | Scope | `Open (author, checked during build)` |
-| **OQ-04** | One run per cell everywhere, or three runs on S1 to reduce single-run noise (author recommendation: three on S1 only). | Cost / rigor | `Open (owner)` |
-| **OQ-05** | Setup B2 (repository instruction file) in v1 (about 25–30% more sessions per profile; answers "why not just `AGENTS.md`?") or v1.1 (author recommendation: v1). | Scope / cost | `Open (owner)` |
-| **OQ-06** | Which profiles get the full published run: both `claude-code` and `antigravity` on every scenario (author recommendation; the small models keep it cheap), or `antigravity` only as S2's test engine. | Scope / cost | `Open (owner)` |
+| **OQ-04** | Runs per cell. | Cost / rigor | `Resolved (owner, 2026-12-02): three runs per cell in S1, one elsewhere; the pilot runs one.` |
+| **OQ-05** | Setup B2 (repository instruction file) in v1 or v1.1. | Scope / cost | `Resolved (owner, 2026-12-02): v1.` |
+| **OQ-06** | Which profiles get the full published run. | Scope / cost | `Resolved (owner, 2026-12-02): both profiles on every scenario, after the pilot (FR-09).` |
+| **OQ-07** | Staged run. | Cost | `Resolved (owner, 2026-12-02): pilot first; continue only when its result is sensible (FR-09).` |
 | **DEP-01** | The run host needs Node 20+, Git and authenticated `claude` and `agy` CLIs usable with a temporary home folder. | Runs | `Open (author)` |

@@ -2,13 +2,13 @@
 id: feature.benchmark.acceptance_criteria
 type: acceptance_criteria
 feature: benchmark
-status: draft
+status: approved
 last_updated: 2026-12-02
 ---
 
 # FaberSEP Memory Benchmark v1 — Acceptance Criteria (BDD)
 
-> Defines the testable behavioral contract for `05-benchmark` ([prd.md](prd.md)) using atomic **GIVEN / WHEN / THEN** scenarios. Scenario IDs use the prefix `BM-`. Scenarios marked *unit* are covered by harness tests that need no agent CLI; scenarios marked *run* are checked on the recorded run.
+> **Approved 2026-12-02.** Defines the testable behavioral contract for `05-benchmark` ([prd.md](prd.md)) using atomic **GIVEN / WHEN / THEN** scenarios. Scenario IDs use the prefix `BM-`. Scenarios marked *unit* are covered by harness tests that need no agent CLI; scenarios marked *run* are checked on the recorded run.
 
 ---
 
@@ -55,6 +55,7 @@ last_updated: 2026-12-02
 | `BM-37` | `FR-05` | Error Handling | FaberSEP Memory loaded in A, B or B2, or missing in C, stops the session as invalid | unit | `Planned` |
 | `BM-38` | `FR-08` | Edge Case | A cell run three times counts three in `N` and shows median, minimum and maximum | unit | `Planned` |
 | `BM-39` | `FR-09` | Edge Case | A profile whose CLI is missing or unauthenticated is `not run` | unit | `Planned` |
+| `BM-40` | `FR-09` | Happy Path | A full run stops after the pilot stage and continues only when started on purpose | unit | `Planned` |
 
 ---
 
@@ -268,3 +269,8 @@ last_updated: 2026-12-02
 - **GIVEN:** a profile whose CLI is not installed on the run host
 - **WHEN:** the suite starts
 - **THEN:** no session starts for that profile, its cells show `not run` in the report, and they are left out of totals
+
+#### Scenario BM-40: Pilot stage stops the run
+- **GIVEN:** an empty results folder
+- **WHEN:** the maintainer starts the suite without naming a stage
+- **THEN:** only S1 with the explicit teach message on `claude-code` runs, the pilot report is printed, and no other scenario starts until the maintainer starts the next stage

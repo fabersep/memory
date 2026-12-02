@@ -2,13 +2,13 @@
 id: feature.user-dictated-memory.prd
 type: prd
 feature: user-dictated-memory
-status: in_review
+status: approved
 last_updated: 2026-12-02
 ---
 
 # FaberSEP Memory: User-Dictated Memory — Product Requirements Document (PRD)
 
-> **In review.** **Purpose:** Defines a second write path for `memory_propose`: when the **user** explicitly tells the agent to remember something, it is saved to personal active memory at once, with no review step, and always lands in the startup index (L0). Memories the **agent** decides to save on its own still go to `pre-memory` and wait for approval, as defined in `01-core-memory` `FR-05` (**WHAT** and **WHY**). Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md) (`UDM-` prefix).
+> **Approved 2026-12-02.** **Purpose:** Defines a second write path for `memory_propose`: when the **user** explicitly tells the agent to remember something, it is saved to personal active memory at once, with no review step, and always lands in the startup index (L0). Memories the **agent** decides to save on its own still go to `pre-memory` and wait for approval, as defined in `01-core-memory` `FR-05` (**WHAT** and **WHY**). Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md) (`UDM-` prefix).
 >
 > This feature amends `01-core-memory` (`FR-04` tool schema, `FR-05` approval, `FR-08` instruction line), `02-metrics-and-stats` (proposal funnel) and `04-web-ui` (Browse badge, Review badge). Where this document and those specs differ, this document wins for the cases it names.
 
@@ -18,11 +18,11 @@ last_updated: 2026-12-02
 
 | Capability | Target Release | Priority | Primary User / Caller | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| **`memory_propose` `source: "user"` + `user_quote`** | next minor | `P0 (Must Have)` | AI coding agents | `Planned` |
-| **Direct save to personal memory (one commit + L0 recompile)** | next minor | `P0 (Must Have)` | AI coding agents on the user's word | `Planned` |
-| **User-dictated entries always in L0 (`l0: line` floor)** | next minor | `P0 (Must Have)` | Every later session | `Planned` |
-| **Off switch, per-session cap, undo, visibility** | next minor | `P1 (Should Have)` | Solo developer | `Planned` |
-| **Funnel metrics for direct saves** | next minor | `P1 (Should Have)` | `faber-memory stats` | `Planned` |
+| **`memory_propose` `source: "user"` + `user_quote`** | next minor | `P0 (Must Have)` | AI coding agents | `Implemented` |
+| **Direct save to personal memory (one commit + L0 recompile)** | next minor | `P0 (Must Have)` | AI coding agents on the user's word | `Implemented` |
+| **User-dictated entries always in L0 (`l0: line` floor)** | next minor | `P0 (Must Have)` | Every later session | `Implemented` |
+| **Off switch, per-session cap, undo, visibility** | next minor | `P1 (Should Have)` | Solo developer | `Implemented` |
+| **Funnel metrics for direct saves** | next minor | `P1 (Should Have)` | `faber-memory stats` | `Implemented` |
 
 ---
 
@@ -87,7 +87,7 @@ A `source: "user"` call is **saved directly** when all of these hold: scope is `
 
 ### FR-04: Staged user-dictated proposals
 
-A `source: "user"` call that is not saved directly (team or project scope, direct save off, cap reached, or L0 budget full) is staged in `pre-memory` like any proposal, but the proposal also stores `source: "user"`, `userQuote` and, when set, `stagedReason` (`scope`, `disabled`, `session_cap`, `l0_budget`). The result is `status: "staged"` with `staged_reason`. `faber-memory review` and the web UI Review page show these proposals with a "user asked" label and the quote.
+A `source: "user"` call that is not saved directly (team or project scope, direct save off, cap reached, or L0 budget full) is staged in `pre-memory` like any proposal, but the proposal also stores `source: "user"`, `userQuote` and, when set, `stagedReason` (`scope`, `disabled`, `session_cap`, `l0_budget`, or `compile_error` when L0 fails to compile for another reason). The result is `status: "staged"` with `staged_reason`. `faber-memory review` and the web UI Review page show these proposals with a "user asked" label and the quote.
 
 ### FR-05: On/off switch
 
@@ -146,6 +146,7 @@ If the agent instead learns something on its own (a lesson from a failed build),
 | Personal root has uncommitted edits | Same as `approve` today: only the entry's own file is committed; existing uncommitted-edit warnings still show. |
 | Pull before commit fails or times out | Commit locally, warning in the result (`03` `FR-04`). |
 | L0 budget full | No commit; staged with reason `l0_budget`. |
+| L0 fails to compile for another reason | No commit; staged with reason `compile_error`, compile errors in `warnings`. |
 | Read-only host | Read-only error; nothing staged. |
 | 6th direct save in one session | Staged with reason `session_cap`. |
 | Undo after the entry was edited again | Refused, with the newer commit named. |
@@ -157,8 +158,8 @@ If the agent instead learns something on its own (a lesson from a failed build),
 
 | ID | Question | Recommended default | Status |
 | :--- | :--- | :--- | :--- |
-| **OQ-1** | Direct save only for personal scope (team and project via review)? | Yes | `Open` |
-| **OQ-2** | Per-session cap of 5 direct saves, the rest staged? | Yes | `Open` |
-| **OQ-3** | With `pushMode: ask`, keep the commit local and rely on the unpushed reminder? | Yes | `Open` |
-| **OQ-4** | Direct save on by default, with `config set-direct-save off`? | Yes | `Open` |
-| **OQ-5** | Undo as `faber-memory undo <entry-id>` plus a web UI button and "added directly" badge? | Yes | `Open` |
+| **OQ-1** | Direct save only for personal scope (team and project via review)? | Yes | `Resolved` |
+| **OQ-2** | Per-session cap of 5 direct saves, the rest staged? | Yes | `Resolved` |
+| **OQ-3** | With `pushMode: ask`, keep the commit local and rely on the unpushed reminder? | Yes | `Resolved` |
+| **OQ-4** | Direct save on by default, with `config set-direct-save off`? | Yes | `Resolved` |
+| **OQ-5** | Undo as `faber-memory undo <entry-id>` plus a web UI button and "added directly" badge? | Yes | `Resolved` |

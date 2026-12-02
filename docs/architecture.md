@@ -27,6 +27,7 @@ src/
   compiler.ts     # Deterministic L0 compiler, token estimator, duplicate-ID & budget guards, atomic write
   bm25.ts         # Pure-JS in-memory BM25 search index & near-duplicate similarity check
   proposals.ts    # pre-memory CRUD, collision-free IDs, awaiting_commit / push_failed lifecycle, batch approve
+  direct-save.ts  # User-dictated personal memory: direct commit + L0 recompile, rollback, log, undo (feature 06)
   sync.ts         # Non-blocking pull --ff-only with 5s timeout, dirty-clone refusal, recompile
   importer.ts     # Deterministic zero-LLM import (markdown-dir, claude-memory, agents-md, cursor-rules)
   init.ts         # Multi-engine delivery matrix, apply-by-default with --preview diff, managed blocks, .bak backup, --undo
@@ -45,3 +46,4 @@ src/
 
 1. **Read / Search path:** MCP server checks `HEAD` SHA of each configured root on each tool call -> rebuilds in-memory BM25 index if any SHA changed -> returns L0/L1 summaries (`memory_search`) or L2 full content (`memory_get`).
 2. **Write / Approval path:** Agent calls `memory_propose` -> hygiene scan + near-duplicate check -> writes proposal JSON/Markdown to `<stateDir>/pre-memory/<rootUuid>/<id>.json` -> human runs `faber-memory review` or `approve` -> hygiene re-scan -> applies per scope (solo commit / team throwaway worktree push or PR branch / project uncommitted `.faber/memory/` file) -> atomic L0 recompile.
+3. **User-dictated path (feature 06):** Agent calls `memory_propose` with `source: "user"` + `user_quote` -> same validation, hygiene (quote included) and duplicate checks -> for personal scope (switch on, under the per-session cap): pull, write entry, one commit with the quote in its body, atomic L0 recompile (commit rolled back and proposal staged if L0 fails), push per `pushMode`, append `<stateDir>/direct-saves.jsonl`. Other scopes are staged with `source: "user"`. `faber-memory undo <id>` reverts the commit.

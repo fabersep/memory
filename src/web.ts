@@ -6,6 +6,7 @@ import * as path from 'node:path';
 import { BM25Index } from './bm25.js';
 import { compileGlobalL0, estimateTokens } from './compiler.js';
 import { getCompiledL0Path, getHomeDir, loadConfig } from './config.js';
+import { getActiveDirectSaves, undoDirectSave } from './direct-save.js';
 import { runDoctor } from './doctor.js';
 import { serializeEntryMarkdown } from './frontmatter.js';
 import {
@@ -637,8 +638,10 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           return true;
         });
 
+        const direct = getActiveDirectSaves(homeDir);
         sendJson(res, 200, {
           entries: entries.map((e) => ({
+            addedDirectly: e.scope === 'personal' && direct.has(e.id),
             id: e.id,
             scope: e.scope,
             type: e.type,
@@ -669,6 +672,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           type: typeFilter && isValidType(typeFilter) ? typeFilter : undefined,
           limit: 100,
         });
+        const direct = getActiveDirectSaves(homeDir);
         const entryByKey = new Map<string, MemoryEntry>();
         for (const e of loaded.activeEntries) {
           entryByKey.set(`${e.scope}:${e.id}`, e);
@@ -678,6 +682,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
             const full = entryByKey.get(`${r.scope}:${r.id}`);
             return {
               ...r,
+              addedDirectly: r.scope === 'personal' && direct.has(r.id),
               status: full?.status || 'active',
               l0: full?.l0 || 'line',
             };
@@ -959,6 +964,35 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
       }
 
       // GET /api/memories/:scope/:id
+      // POST /api/memories/personal/:id/undo (06 FR-06)
+      const undoMatch = pathname.match(/^\/api\/memories\/personal\/([^/]+)\/undo$/);
+      if (method === 'POST' && undoMatch) {
+        const ro = effectiveReadOnly();
+        if (ro.readOnly) {
+          sendJson(res, 403, { error: ro.reason });
+          return;
+        }
+        const config = loadConfig(homeDir);
+        const result = undoDirectSave(config, decodeURIComponent(undoMatch[1]), homeDir);
+        if (!result.ok) {
+          sendJson(res, 400, { error: result.errors.join('\n'), messages: result.messages });
+          return;
+        }
+        let pushResult: { ok: boolean; message: string } | null = null;
+        const root = config.roots.personal;
+        if (root && getPushMode(root) === 'auto') {
+          const aheadNow = getAheadInfo(root.path);
+          if (aheadNow.hasRemote && aheadNow.ahead > 0) pushResult = await pushPersonalRoot(root, homeDir);
+        }
+        sendJson(res, 200, {
+          ok: true,
+          message: result.messages.join(' '),
+          pushResult,
+          unpushedReminder: getUnpushedReminder(config, homeDir),
+        });
+        return;
+      }
+
       const detailMatch = pathname.match(/^\/api\/memories\/([^/]+)\/([^/]+)$/);
       if (method === 'GET' && detailMatch) {
         const scope = decodeURIComponent(detailMatch[1]);
@@ -974,7 +1008,11 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           sendJson(res, 404, { error: `Memory entry "${scope}/${id}" not found.` });
           return;
         }
-        sendJson(res, 200, { entry });
+        const rec = scope === 'personal' ? getActiveDirectSaves(homeDir).get(id) : undefined;
+        sendJson(res, 200, {
+          entry,
+          directSave: rec ? { quote: rec.quote || '', ts: rec.ts, commit: rec.commit.slice(0, 7) } : null,
+        });
         return;
       }
 

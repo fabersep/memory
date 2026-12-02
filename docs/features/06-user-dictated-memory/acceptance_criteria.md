@@ -2,13 +2,13 @@
 id: feature.user-dictated-memory.acceptance_criteria
 type: acceptance_criteria
 feature: user-dictated-memory
-status: in_review
+status: approved
 last_updated: 2026-12-02
 ---
 
 # FaberSEP Memory: User-Dictated Memory — Acceptance Criteria (BDD)
 
-> **In review.** Defines the testable behavioural contract for `06-user-dictated-memory` ([prd.md](prd.md)) using atomic **GIVEN / WHEN / THEN** scenarios. Scenario IDs use the prefix `UDM-`.
+> **Approved 2026-12-02.** Defines the testable behavioural contract for `06-user-dictated-memory` ([prd.md](prd.md)) using atomic **GIVEN / WHEN / THEN** scenarios. Scenario IDs use the prefix `UDM-`.
 
 ---
 
@@ -16,30 +16,30 @@ last_updated: 2026-12-02
 
 | Scenario ID | Requirement | Group | Summary | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| `UDM-01` | `FR-01` | Error Handling | `source: "user"` without `user_quote`, or an unknown `source`, is a validation error | `Planned` |
-| `UDM-02` | `FR-01`, `FR-09` | Happy Path | Tool schema lists `source` and `user_quote`; server still has exactly 3 tools | `Planned` |
-| `UDM-03` | `FR-02` | Happy Path | Personal `create` with `source: "user"` commits once, recompiles L0 once, returns `saved` + `tell_user` | `Planned` |
-| `UDM-04` | `FR-02` | Happy Path | Commit subject ends `[user]` and body holds the verbatim quote; entry frontmatter has no quote | `Planned` |
-| `UDM-05` | `FR-02` | Happy Path | Direct `update` and `supersede` write files exactly as `approve` would | `Planned` |
-| `UDM-06` | `FR-02`, `FR-06` | Error Handling | Secret or machine path in summary, body or quote blocks the call; no commit, nothing staged | `Planned` |
-| `UDM-07` | `FR-02` | Error Handling | Near-duplicate of an active entry is blocked as for a staged create | `Planned` |
-| `UDM-08` | `FR-02` | Error Handling | Read-only personal root returns the read-only message; nothing written or staged | `Planned` |
-| `UDM-09` | `FR-02` | Edge Case | L0 budget overflow undoes the commit and stages the entry with `staged_reason: "l0_budget"` | `Planned` |
-| `UDM-10` | `FR-02` | Happy Path | `pushMode: auto` pushes after a direct save; `ask`/`never` keep it local and the unpushed reminder shows it | `Planned` |
-| `UDM-11` | `FR-03` | Happy Path | `l0: none` or missing becomes `line` for user-dictated personal/team entries; `body` is kept; `l0_note` says so | `Planned` |
-| `UDM-12` | `FR-03` | Happy Path | `source: "agent"` with `l0: none` still stages `none` (unchanged behaviour) | `Planned` |
-| `UDM-13` | `FR-04` | Happy Path | User-dictated team and project calls are staged with `source`, quote and `staged_reason: "scope"` | `Planned` |
-| `UDM-14` | `FR-04` | Happy Path | `review` and the web UI Review list show a "user asked" label and the quote | `Planned` |
-| `UDM-15` | `FR-05` | Happy Path | `config set-direct-save off` makes user-dictated calls stage with reason `disabled`; `status` shows the setting | `Planned` |
-| `UDM-16` | `FR-06` | Edge Case | The 6th user-dictated personal call in one server process is staged with reason `session_cap` | `Planned` |
-| `UDM-17` | `FR-06` | Happy Path | Each direct save appends to `state/direct-saves.jsonl`; `status` and `doctor` show the 7-day count | `Planned` |
-| `UDM-18` | `FR-06` | Happy Path | Web UI Browse marks directly added entries with an "added directly" badge and shows the quote in detail | `Planned` |
-| `UDM-19` | `FR-06` | Happy Path | `faber-memory undo <entry-id>` reverts the direct-save commit in one commit and recompiles L0 | `Planned` |
-| `UDM-20` | `FR-06` | Error Handling | `undo` refuses for an entry with no direct save, a later commit on its file, or a read-only host | `Planned` |
-| `UDM-21` | `FR-07` | Happy Path | A direct save leaves no L0 text in the MCP response and states the new L0 applies from the next session | `Planned` |
-| `UDM-22` | `FR-08` | Happy Path | Metrics record `origin` and outcome `direct_saved`; `stats` shows direct saves apart from staged | `Planned` |
-| `UDM-23` | `FR-09` | Happy Path | `init` writes the new guidance line; the rest of the managed block is byte-identical | `Planned` |
-| `UDM-24` | `FR-01` | Happy Path | A call without `source` stages in `pre-memory` exactly as before | `Planned` |
+| `UDM-01` | `FR-01` | Error Handling | `source: "user"` without `user_quote`, or an unknown `source`, is a validation error | `Passed` |
+| `UDM-02` | `FR-01`, `FR-09` | Happy Path | Tool schema lists `source` and `user_quote`; server still has exactly 3 tools | `Passed` |
+| `UDM-03` | `FR-02` | Happy Path | Personal `create` with `source: "user"` commits once, recompiles L0 once, returns `saved` + `tell_user` | `Passed` |
+| `UDM-04` | `FR-02` | Happy Path | Commit subject ends `[user]` and body holds the verbatim quote; entry frontmatter has no quote | `Passed` |
+| `UDM-05` | `FR-02` | Happy Path | Direct `update` and `supersede` write files exactly as `approve` would | `Passed` |
+| `UDM-06` | `FR-02`, `FR-06` | Error Handling | Secret or machine path in summary, body or quote blocks the call; no commit, nothing staged | `Passed` |
+| `UDM-07` | `FR-02` | Error Handling | Near-duplicate of an active entry is blocked as for a staged create | `Passed` |
+| `UDM-08` | `FR-02` | Error Handling | Read-only personal root returns the read-only message; nothing written or staged | `Passed` |
+| `UDM-09` | `FR-02` | Edge Case | L0 budget overflow undoes the commit and stages the entry with `staged_reason: "l0_budget"` | `Passed` |
+| `UDM-10` | `FR-02` | Happy Path | `pushMode: auto` pushes after a direct save; `ask`/`never` keep it local and the unpushed reminder shows it | `Passed` |
+| `UDM-11` | `FR-03` | Happy Path | `l0: none` or missing becomes `line` for user-dictated personal/team entries; `body` is kept; `l0_note` says so | `Passed` |
+| `UDM-12` | `FR-03` | Happy Path | `source: "agent"` with `l0: none` still stages `none` (unchanged behaviour) | `Passed` |
+| `UDM-13` | `FR-04` | Happy Path | User-dictated team and project calls are staged with `source`, quote and `staged_reason: "scope"` | `Passed` |
+| `UDM-14` | `FR-04` | Happy Path | `review` and the web UI Review list show a "user asked" label and the quote | `Passed` |
+| `UDM-15` | `FR-05` | Happy Path | `config set-direct-save off` makes user-dictated calls stage with reason `disabled`; `status` shows the setting | `Passed` |
+| `UDM-16` | `FR-06` | Edge Case | The 6th user-dictated personal call in one server process is staged with reason `session_cap` | `Passed` |
+| `UDM-17` | `FR-06` | Happy Path | Each direct save appends to `state/direct-saves.jsonl`; `status` and `doctor` show the 7-day count | `Passed` |
+| `UDM-18` | `FR-06` | Happy Path | Web UI Browse marks directly added entries with an "added directly" badge and shows the quote in detail | `Passed` |
+| `UDM-19` | `FR-06` | Happy Path | `faber-memory undo <entry-id>` reverts the direct-save commit in one commit and recompiles L0 | `Passed` |
+| `UDM-20` | `FR-06` | Error Handling | `undo` refuses for an entry with no direct save, a later commit on its file, or a read-only host | `Passed` |
+| `UDM-21` | `FR-07` | Happy Path | A direct save leaves no L0 text in the MCP response and states the new L0 applies from the next session | `Passed` |
+| `UDM-22` | `FR-08` | Happy Path | Metrics record `origin` and outcome `direct_saved`; `stats` shows direct saves apart from staged | `Passed` |
+| `UDM-23` | `FR-09` | Happy Path | `init` writes the new guidance line; the rest of the managed block is byte-identical | `Passed` |
+| `UDM-24` | `FR-01` | Happy Path | A call without `source` stages in `pre-memory` exactly as before | `Passed` |
 
 ---
 

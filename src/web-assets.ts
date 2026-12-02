@@ -381,6 +381,7 @@ html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); f
   font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
 }
 .pill-muted { background: var(--surface-subtle); color: var(--text-muted); }
+.pill-direct { background: var(--ok-soft); color: var(--ok); }
 .pill-ok { background: var(--ok-soft); color: var(--ok); }
 .pill-warn { background: var(--warn-soft); color: var(--warn); }
 .pill-danger { background: var(--danger-soft); color: var(--danger); }
@@ -482,6 +483,7 @@ kbd {
 .alert { padding: 9px 12px; border-radius: 8px; font-size: 13px; margin: 8px 0; }
 .alert-warn { background: var(--warn-soft); color: var(--warn); }
 .alert-danger { background: var(--danger-soft); color: var(--danger); }
+.alert-ok { background: var(--ok-soft); color: var(--ok); }
 
 .browse-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 .input, .select, .textarea {
@@ -803,6 +805,9 @@ export function getWebClientJs(): string {
       const reasonHtml = p.forceNew && p.reason
         ? '<div class="alert alert-warn"><strong>Reason for new entry:</strong> ' + escapeHtml(p.reason) + '</div>'
         : '';
+      const userHtml = p.source === 'user'
+        ? '<div class="alert alert-ok"><strong>User asked:</strong> &ldquo;' + escapeHtml(p.userQuote || '') + '&rdquo;</div>'
+        : '';
       const errHtml = p.error
         ? '<div class="alert alert-danger"><strong>Previous error:</strong> ' + escapeHtml(p.error) + '</div>'
         : '';
@@ -845,6 +850,7 @@ export function getWebClientJs(): string {
             '</div>' +
           '</div>' +
           '<div class="proposal-summary">' + escapeHtml(p.summary) + '</div>' +
+          userHtml +
           reasonHtml +
           errHtml +
           bodyHtml +
@@ -972,6 +978,20 @@ export function getWebClientJs(): string {
     }
   }
 
+  async function undoDirectSave(e) {
+    if (state.readOnly) return;
+    try {
+      const res = await apiPost('/api/memories/personal/' + encodeURIComponent(e.id) + '/undo', {});
+      state.selectedMemoryKey = null;
+      state.selectedMemoryEntry = null;
+      $('memory-detail').innerHTML = '<div class="empty-state">Select a memory entry to inspect, edit, or delete it.</div>';
+      showBanner('ok', res.message || 'Undone.');
+      await Promise.all([loadMemories(), loadHealth()]);
+    } catch (err) {
+      showBanner('danger', err.message);
+    }
+  }
+
   async function confirmDeleteMemory() {
     if (!state.deleteTarget || state.readOnly) return;
     const { scope, id } = state.deleteTarget;
@@ -1093,6 +1113,7 @@ export function getWebClientJs(): string {
           '<div class="memory-item-head">' +
             '<span class="mono-id">' + escapeHtml(m.id) + '</span>' +
             scopePill(m.scope) +
+            (m.addedDirectly ? '<span class="pill pill-direct" title="Saved on your word, without review">added directly</span>' : '') +
           '</div>' +
           '<div class="memory-item-summary">' + escapeHtml(m.summary) + '</div>' +
         '</button>'
@@ -1118,9 +1139,14 @@ export function getWebClientJs(): string {
       const linksHtml = (e.links || []).length > 0
         ? '<div style="margin-top:12px;"><strong>Links:</strong> ' + e.links.map((l) => '<span class="pill pill-muted">' + escapeHtml(l) + '</span>').join(' ') + '</div>'
         : '';
+      const ds = data.directSave;
+      const directHtml = ds
+        ? '<div class="alert alert-ok"><strong>Added directly</strong> on your word (' + escapeHtml(ds.ts.slice(0, 10)) + '): &ldquo;' + escapeHtml(ds.quote) + '&rdquo;</div>'
+        : '';
       const actionsHtml = state.readOnly
         ? '<span class="pill pill-muted">Read-only</span>'
         : '<div class="proposal-actions">' +
+            (ds ? '<button id="btn-mem-undo" class="btn btn-secondary" title="Revert the commit that saved it">Undo</button>' : '') +
             '<button id="btn-mem-edit" class="btn btn-secondary">Edit</button>' +
             '<button id="btn-mem-delete" class="btn btn-reject">Delete</button>' +
           '</div>';
@@ -1137,6 +1163,7 @@ export function getWebClientJs(): string {
           actionsHtml +
         '</div>' +
         '<div class="proposal-summary">' + escapeHtml(e.summary) + '</div>' +
+        directHtml +
         shadowHtml +
         '<div class="meta-grid">' +
           '<div class="meta-kv"><span class="meta-k">File</span><span class="meta-v">' + escapeHtml(e.filePath) + '</span></div>' +
@@ -1151,6 +1178,8 @@ export function getWebClientJs(): string {
       const delBtn = $('btn-mem-delete');
       if (editBtn) editBtn.addEventListener('click', () => openMemoryEditModal(e));
       if (delBtn) delBtn.addEventListener('click', () => openDeleteModal(e));
+      const undoBtn = $('btn-mem-undo');
+      if (undoBtn) undoBtn.addEventListener('click', () => undoDirectSave(e));
     } catch (err) {
       detail.innerHTML = '<div class="alert alert-danger">' + escapeHtml(err.message) + '</div>';
     }

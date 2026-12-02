@@ -84,6 +84,7 @@ export function loadConfig(homeDir = getHomeDir()): UserConfig {
         ? raw.similarityThreshold
         : DEFAULT_SIMILARITY_THRESHOLD,
     ...(typeof raw.similarityHintFloor === 'number' ? { similarityHintFloor: raw.similarityHintFloor } : {}),
+    ...(typeof raw.directUserSave === 'boolean' ? { directUserSave: raw.directUserSave } : {}),
     roots: raw.roots || {},
   };
 }

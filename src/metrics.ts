@@ -10,6 +10,7 @@ export type ProposeSource = 'mcp' | 'import';
 
 export type ProposeOutcome =
   | 'staged'
+  | 'direct_saved'
   | 'duplicate_blocked'
   | 'hygiene_blocked'
   | 'validation_error';
@@ -20,7 +21,8 @@ export type ReviewOutcome =
   | 'approved_pr'
   | 'push_failed'
   | 'awaiting_commit'
-  | 'rejected';
+  | 'rejected'
+  | 'undone';
 
 export interface CompileMetricEvent {
   type: 'compile';
@@ -62,6 +64,8 @@ export interface ProposeMetricEvent {
   action: ProposalAction;
   outcome: ProposeOutcome;
   hygiene_category?: 'secret' | 'machine-path';
+  /** 06 FR-08: who asked for it; absent in older events means "agent". */
+  origin?: 'user' | 'agent';
 }
 
 export interface ReviewOutcomeMetricEvent {

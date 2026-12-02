@@ -35,7 +35,9 @@ import {
   L0Mode,
   Proposal,
   ProposalAction,
+  ProposalSource,
   RootConfig,
+  StagedReason,
   Scope,
   TeamSubmitMode,
   UserConfig,
@@ -104,23 +106,38 @@ export function findProposalById(id: string, homeDir = getHomeDir()): Proposal |
   return all.find((p) => p.id === id) || null;
 }
 
+export interface ProposalInput {
+  scope: Scope;
+  action: ProposalAction;
+  entryId?: string;
+  targetId?: string;
+  summary: string;
+  type: EntryType;
+  tags?: string[];
+  l0?: L0Mode;
+  body: string;
+  forceNew?: boolean;
+  reason?: string;
+  projectRootPath?: string;
+  source?: ProposalSource;
+  userQuote?: string;
+  stagedReason?: StagedReason;
+}
+
 export function createProposal(
   config: UserConfig,
-  input: {
-    scope: Scope;
-    action: ProposalAction;
-    entryId?: string;
-    targetId?: string;
-    summary: string;
-    type: EntryType;
-    tags?: string[];
-    l0?: L0Mode;
-    body: string;
-    forceNew?: boolean;
-    reason?: string;
-    projectRootPath?: string;
-  },
+  input: ProposalInput,
   homeDir = getHomeDir(),
+): Proposal {
+  const proposal = buildProposal(config, input);
+  saveProposal(proposal, homeDir);
+  return proposal;
+}
+
+/** Builds a proposal record without writing it (06 FR-02 uses it for a direct save). */
+export function buildProposal(
+  config: UserConfig,
+  input: ProposalInput,
 ): Proposal {
   let rootUuid: string;
   if (input.scope === 'personal') {
@@ -164,9 +181,14 @@ export function createProposal(
     status: 'pending',
     createdAt: new Date().toISOString(),
     projectRootPath: input.projectRootPath,
+    ...(input.source === 'user'
+      ? {
+          source: 'user' as const,
+          userQuote: input.userQuote,
+          ...(input.stagedReason ? { stagedReason: input.stagedReason } : {}),
+        }
+      : {}),
   };
-
-  saveProposal(proposal, homeDir);
   return proposal;
 }
 
@@ -188,7 +210,7 @@ export function rejectProposal(id: string, homeDir = getHomeDir()): Proposal {
   return proposal;
 }
 
-function applyProposalFilesToDir(
+export function applyProposalFilesToDir(
   repoDir: string,
   subDir: string,
   proposal: Proposal,

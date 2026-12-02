@@ -117,6 +117,7 @@ Solo developers and teams get one lightweight, engine-agnostic, Apache-2.0 CLI a
 - `status` and `sync` are CLI-only commands and are **not** exposed as MCP tools, preventing agents from pulling or mutating active state mid-session.
 
 ### FR-05: Read-Only Active Memory & `pre-memory` Approval Workflow
+- **Amendment (approved 2026-12-02):** a memory the user explicitly dictates (`memory_propose` with `source: "user"` and `user_quote`) is saved directly to personal memory without review, and always with `l0` at least `line`; see [06 User-dictated memory](../06-user-dictated-memory/prd.md). Everything below still holds for memories the agent proposes on its own, and for dictated team and project memories.
 - Active memory roots are strictly read-only for all agents; `memory_propose` writes **only** to the `pre-memory` folder inside the **local state directory** (keyed by root UUID, never inside a serving Git clone).
 - **Collision-free proposal IDs:** Each proposal receives an ID combining a short user tag and random hex suffix (for example `p-dev-7f3a`) to avoid branch-name collisions across teammates.
 - **Review & Approval CLI:**

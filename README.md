@@ -132,6 +132,18 @@ Run `pnpm install` and `pnpm test`. Never commit a package-lock.json.
 
 ---
 
+## Updating
+
+```bash
+npm install -g @fabersep/memory@latest
+faber-memory --version
+faber-memory doctor
+```
+
+Your memory repository (`~/.faber/memory`) and configuration stay untouched. If a release updates assistant wiring, re-running `faber-memory init` is safe and idempotent. Open a new chat so your AI tools pick up the updated MCP server.
+
+---
+
 ## Common questions
 
 **Doesn't my AI tool already have memory?**

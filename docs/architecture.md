@@ -2,7 +2,7 @@
 id: project.faber-memory.architecture
 type: architecture
 status: verified
-last_updated: 2026-11-26
+last_updated: 2026-12-02
 ---
 
 # FaberSEP Memory (`@fabersep/memory`) — Architecture

@@ -985,7 +985,11 @@ export function getWebClientJs(): string {
       state.selectedMemoryKey = null;
       state.selectedMemoryEntry = null;
       $('memory-detail').innerHTML = '<div class="empty-state">Select a memory entry to inspect, edit, or delete it.</div>';
-      showBanner('ok', res.message || 'Undone.');
+      if (res.pushResult && !res.pushResult.ok) {
+        showBanner('warn', (res.message || 'Undone.') + ' ' + res.pushResult.message);
+      } else {
+        showBanner('ok', res.message || 'Undone.');
+      }
       await Promise.all([loadMemories(), loadHealth()]);
     } catch (err) {
       showBanner('danger', err.message);

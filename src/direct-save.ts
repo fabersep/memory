@@ -161,6 +161,45 @@ export function directSavePersonal(
   return { ok: true, commit, estimatedTokens: comp.estimatedTokens, budget: comp.budget };
 }
 
+/**
+ * After a push that rebased the direct-save commit onto origin (03 FR-04), point the log at
+ * the rebased commit and recompile L0 (remote entries may have come in underneath).
+ * Returns the new full SHA, or null when the commit did not move.
+ */
+export function followRebasedDirectSave(
+  config: UserConfig,
+  commit: string,
+  homeDir = getHomeDir(),
+): string | null {
+  const root = config.roots.personal;
+  if (!root) return null;
+  const head = headSha(root.path);
+  if (!head || head === commit) return null;
+  const message = gitSync(['-C', root.path, 'log', '-1', '--format=%B', commit]);
+  if (!message.ok) return null;
+  const candidates = gitSync(['-C', root.path, 'log', '-n', '50', '--format=%H', 'HEAD']);
+  if (!candidates.ok) return null;
+  let moved: string | null = null;
+  for (const sha of candidates.stdout.split('\n').map((l) => l.trim()).filter(Boolean)) {
+    if (sha === commit) return null; // still in history: it was not rewritten
+    const body = gitSync(['-C', root.path, 'log', '-1', '--format=%B', sha]);
+    if (body.ok && body.stdout === message.stdout) {
+      moved = sha;
+      break;
+    }
+  }
+  if (!moved) return null;
+  const logPath = getDirectSaveLogPath(homeDir);
+  try {
+    const raw = fs.readFileSync(logPath, 'utf8');
+    fs.writeFileSync(logPath, raw.split(`"commit":"${commit}"`).join(`"commit":"${moved}"`), 'utf8');
+  } catch {
+    // The log is advisory; undo then explains that it cannot find the commit.
+  }
+  compileGlobalL0(config, { homeDir, trigger: 'approve' });
+  return moved;
+}
+
 export interface UndoResult {
   ok: boolean;
   messages: string[];
@@ -198,18 +237,32 @@ export function undoDirectSave(config: UserConfig, entryId: string, homeDir = ge
   }
 
   ensureGitIdentity(root.path);
+  const priorHead = headSha(root.path);
   const revert = gitSync(['-C', root.path, 'revert', '--no-edit', rec.commit]);
   if (!revert.ok) {
     gitSync(['-C', root.path, 'revert', '--abort']);
     return { ok: false, messages: [], errors: [`git revert failed: ${revert.stderr.trim()}`] };
   }
   const revertCommit = headSha(root.path);
+  const comp = compileGlobalL0(config, { homeDir, trigger: 'approve' });
+  if (!comp.ok) {
+    // Keep HEAD and the compiled L0 in step: drop the revert commit again.
+    const reverted = gitSync(['-C', root.path, 'show', '--name-only', '--format=', revertCommit]);
+    rollbackLastCommit(
+      root.path,
+      reverted.stdout.split('\n').map((l) => l.trim()).filter(Boolean),
+      priorHead,
+    );
+    return {
+      ok: false,
+      messages: [],
+      errors: [`Undo stopped: the startup index would not compile without this save. Nothing was changed.`, ...comp.errors],
+    };
+  }
   appendRecord({ type: 'undo', ts: new Date().toISOString(), entryId, commit: rec.commit, revertCommit }, homeDir);
   appendMetric({ type: 'review_outcome', ts: new Date().toISOString(), scope: 'personal', outcome: 'undone' }, homeDir);
 
   const messages = [`Undid the direct save of ${entryId} (revert commit ${revertCommit.slice(0, 7)}).`];
-  const comp = compileGlobalL0(config, { homeDir, trigger: 'approve' });
-  if (!comp.ok) return { ok: false, messages, errors: comp.errors, revertCommit };
   messages.push(`Recompiled L0 (${comp.estimatedTokens}/${comp.budget} tokens); it applies to new sessions.`);
   return { ok: true, messages, errors: [], revertCommit };
 }

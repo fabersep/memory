@@ -9,6 +9,7 @@ import {
   compileGlobalL0,
   DIRECT_SAVE_SESSION_CAP,
   FaberMemoryMcpServer,
+  followRebasedDirectSave,
   getCompiledL0Path,
   getDirectSaveLogPath,
   listAllProposals,
@@ -246,6 +247,8 @@ test('UDM-10: pushMode auto pushes a direct save; ask keeps it local and the nex
   const a = await callAsync(server, dictate());
   assert.equal(a.body.status, 'saved');
   assert.equal(a.body.push, 'pushed');
+  // Review F-3: a successful push leaves no unpushed reminder in the same response.
+  assert.ok(!(a.body.warnings as string[]).some((w) => /not pushed/.test(w)), JSON.stringify(a.body.warnings));
   assert.match(git(['--git-dir', bare, 'log', '-1', '--format=%s', 'main']), /\[user\]$/);
 
   assert.equal(runCli(['config', 'set-push-mode', 'ask'], { homeDir }).status, 0);
@@ -561,3 +564,84 @@ function request(port: number, cookie: string, method: string, p: string, body?:
     body,
   );
 }
+
+// ---- fixes from the cross-model review ---------------------------------------------------
+
+function cloneAndPush(tmp: string, bare: string, file: string, summary: string): void {
+  const other = path.join(tmp, `other-${file}`);
+  git(['clone', '-q', bare, other]);
+  commitMarkdownFile(other, `${file}.md`, `---\nsummary: ${summary}\ntype: rule\n---\n\n${summary}.\n`);
+  git(['-C', other, 'push', '-q', 'origin', 'HEAD:main']);
+}
+
+test('UDM-06 (review F-1): a rejected dictated call over stdio never pulls; a valid one pulls first', async () => {
+  const { tmp, homeDir, personal } = setup();
+  const bare = bareRemote(tmp);
+  assert.equal(runCli(['remote', 'add', bare], { homeDir }).status, 0);
+  cloneAndPush(tmp, bare, 'remote-rule', 'Rule pushed from another machine');
+  const head = git(['-C', personal, 'rev-parse', 'HEAD']);
+
+  const server = new FaberMemoryMcpServer({ homeDir, cwd: personal });
+  const bad = await callAsync(server, dictate({ body: 'Logs live in /Users/alice/logs.' }));
+  assert.equal(bad.isError, true);
+  const invalid = await callAsync(server, dictate({ user_quote: '' }));
+  assert.equal(invalid.isError, true);
+  assert.equal(git(['-C', personal, 'rev-parse', 'HEAD']), head);
+  assert.equal(proposeEvents(homeDir).length, 2); // the check-only pass records nothing
+
+  const ok = await callAsync(server, dictate());
+  assert.equal(ok.body.status, 'saved');
+  assert.ok(fs.existsSync(path.join(personal, 'remote-rule.md')), 'pulled before the commit');
+  assert.match(git(['-C', personal, 'log', '-1', '--format=%s']), /\[user\]$/);
+});
+
+test('UDM-19 (review F-2): after a rebase moves the save, the log follows it and undo still works', () => {
+  const { tmp, homeDir, personal } = setup();
+  const bare = bareRemote(tmp);
+  assert.equal(runCli(['remote', 'add', bare], { homeDir }).status, 0);
+  const server = new FaberMemoryMcpServer({ homeDir, cwd: personal });
+  const saved = call(server, dictate());
+  const id = String(saved.body.entry_id);
+  const oldSha = git(['-C', personal, 'rev-parse', 'HEAD']);
+
+  cloneAndPush(tmp, bare, 'remote-rule', 'Rule pushed from another machine');
+  git(['-C', personal, 'pull', '-q', '--rebase']);
+  const newSha = git(['-C', personal, 'rev-parse', 'HEAD']);
+  assert.notEqual(newSha, oldSha);
+
+  const config = loadConfig(homeDir);
+  assert.equal(followRebasedDirectSave(config, oldSha, homeDir), newSha);
+  assert.ok(fs.readFileSync(getDirectSaveLogPath(homeDir), 'utf8').includes(newSha));
+  assert.ok(fs.readFileSync(getCompiledL0Path(homeDir), 'utf8').includes('Rule pushed from another machine'));
+  assert.equal(followRebasedDirectSave(config, newSha, homeDir), null);
+
+  const undo = runCli(['undo', id, '--yes'], { homeDir });
+  assert.equal(undo.status, 0, undo.stderr + undo.stdout);
+  assert.ok(!fs.existsSync(path.join(personal, `${id}.md`)));
+});
+
+test('UDM-20 (review F-4): undo that would overflow L0 changes nothing', () => {
+  const { homeDir, personal } = setup();
+  const long = 'A long rule body that is listed in full in the startup index. '.repeat(6).trim();
+  commitMarkdownFile(personal, 'big.md', `---\nsummary: Big rule\ntype: rule\nl0: body\n---\n\n${long}\n`);
+  const server = new FaberMemoryMcpServer({ homeDir, cwd: personal });
+  assert.equal(
+    call(server, dictate({ action: 'update', target_id: 'big', summary: 'Big rule, short now', body: 'Short.', l0: 'line' })).body.status,
+    'saved',
+  );
+  const config = loadConfig(homeDir);
+  const comp = compileGlobalL0(config, { homeDir });
+  assert.ok(comp.ok);
+  config.tokenBudget = comp.estimatedTokens + 2;
+  saveConfig(config, homeDir);
+  const head = git(['-C', personal, 'rev-parse', 'HEAD']);
+  const l0 = fs.readFileSync(getCompiledL0Path(homeDir), 'utf8');
+
+  const res = runCli(['undo', 'big'], { homeDir });
+  assert.equal(res.status, 1);
+  assert.match(res.stderr + res.stdout, /Nothing was changed/);
+  assert.equal(git(['-C', personal, 'rev-parse', 'HEAD']), head);
+  assert.equal(git(['-C', personal, 'status', '--porcelain']), '');
+  assert.equal(fs.readFileSync(getCompiledL0Path(homeDir), 'utf8'), l0);
+  assert.ok(!fs.readFileSync(getDirectSaveLogPath(homeDir), 'utf8').includes('"undo"'));
+});

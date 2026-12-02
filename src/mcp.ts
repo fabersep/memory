@@ -24,6 +24,7 @@ import {
 import {
   DIRECT_SAVE_SESSION_CAP,
   directSavePersonal,
+  followRebasedDirectSave,
   isDirectUserSaveOn,
   MAX_USER_QUOTE_CHARS,
 } from './direct-save.js';
@@ -48,6 +49,12 @@ interface ProposeHandled {
   response: ToolResponse;
   payload?: Record<string, unknown>;
   directSaved?: boolean;
+  /** Full SHA of the direct-save commit. */
+  commit?: string;
+  /** Check-only pass: every validation passed. */
+  checksPassed?: boolean;
+  /** Check-only pass: the call would be saved directly. */
+  directEligible?: boolean;
 }
 
 const STAGED_REASON_TEXT: Record<StagedReason, string> = {
@@ -203,10 +210,10 @@ export class FaberMemoryMcpServer {
     return { config, loaded: this.lastLoaded };
   }
 
-  private drainWarnings(loaded: LoadedAllScopes): string[] {
+  private drainWarnings(loaded: LoadedAllScopes, withReminder = true): string[] {
     const warnings = [...this.startupWarnings, ...loaded.uncommittedWarnings, ...loaded.shadowWarnings];
     this.startupWarnings = [];
-    if (!this.unpushedReminderShown) {
+    if (withReminder && !this.unpushedReminderShown) {
       // Feature 03 FR-03: once per server process, never in L0 or the tool list.
       this.unpushedReminderShown = true;
       const reminder = getUnpushedReminder(loadConfig(this.homeDir), this.homeDir);
@@ -334,7 +341,11 @@ export class FaberMemoryMcpServer {
    * user-dictated personal memory, save it directly. Pull and push are done by
    * `handleToolCallAsync`; this synchronous path keeps a direct save local.
    */
-  private handlePropose(args: Record<string, unknown>, extraWarnings: string[] = []): ProposeHandled {
+  private handlePropose(
+    args: Record<string, unknown>,
+    extraWarnings: string[] = [],
+    checkOnly = false,
+  ): ProposeHandled {
     const { config, loaded } = this.refreshIndexIfNeeded();
     const action = String(args.action || '') as ProposalAction;
     const scope = String(args.scope || '') as Scope;
@@ -362,6 +373,8 @@ export class FaberMemoryMcpServer {
       outcome: ProposeOutcome,
       hygieneCategory?: 'secret' | 'machine-path',
     ) => {
+      // A check-only pass (before the pull) records nothing; the real pass does.
+      if (checkOnly) return;
       appendMetric(
         {
           type: 'propose',
@@ -472,6 +485,9 @@ export class FaberMemoryMcpServer {
     if (source === 'user') {
       stagedReason = this.directSaveBlocker(config, scope);
     }
+    if (checkOnly) {
+      return { response: jsonResponse({}), checksPassed: true, directEligible: source === 'user' && !stagedReason };
+    }
 
     const input = {
       scope,
@@ -498,7 +514,9 @@ export class FaberMemoryMcpServer {
           this.directSaveCount++;
           recordPropose('direct_saved');
           this.lastHeadSignature = '';
-          const warnings = [...extraWarnings, ...this.drainWarnings(loaded)];
+          // The unpushed reminder is decided after the push step (03 FR-03, 06 FR-02).
+          const warnings = [...extraWarnings, ...this.drainWarnings(loaded, false)];
+          this.unpushedReminderShown = false;
           const payload: Record<string, unknown> = {
             status: 'saved',
             entry_id: proposal.entryId,
@@ -513,7 +531,7 @@ export class FaberMemoryMcpServer {
               `To undo: faber-memory undo ${proposal.entryId}`,
             warnings,
           };
-          return { response: jsonResponse(payload), payload, directSaved: true };
+          return { response: jsonResponse(payload), payload, directSaved: true, commit: saved.commit };
         }
         stagedReason = saved.stagedReason;
         stagedErrors = saved.errors;
@@ -584,24 +602,31 @@ export class FaberMemoryMcpServer {
     const config = loadConfig(this.homeDir);
     const root = config.roots.personal;
     const extraWarnings: string[] = [];
-    const mayDirectSave =
-      root && !isReadOnlyRoot(root) && !this.directSaveBlocker(config, String(args.scope || '') as Scope);
-    if (mayDirectSave && root) {
+    // 06 FR-02: validate, scan and check duplicates first; pull only for a call that will be saved.
+    const check = this.handlePropose(args, [], true);
+    if (check.checksPassed && check.directEligible && root) {
+      // Never pull while the startup sync may still be writing the same repository.
+      if (this.startupPullPromise) await this.startupPullPromise;
       const pullWarning = await pullRebaseBeforeCommit(root);
       if (pullWarning) extraWarnings.push(pullWarning);
       this.lastHeadSignature = '';
     }
     const handled = this.handlePropose(args, extraWarnings);
-    if (!handled.directSaved || !handled.payload || !root) return handled.response;
+    if (!handled.directSaved || !handled.payload || !root || !handled.commit) return handled.response;
 
     let push: 'pushed' | 'local' | 'push_failed' = 'local';
     if (getPushMode(root) === 'auto' && getAheadInfo(root.path).hasRemote) {
       const res = await pushPersonalRoot(root, this.homeDir);
       push = res.ok ? 'pushed' : 'push_failed';
       if (!res.ok) (handled.payload.warnings as string[]).push(res.message);
+      // A push may rebase the save onto origin: keep the log, the result and L0 in step.
+      const moved = followRebasedDirectSave(config, handled.commit, this.homeDir);
+      if (moved) {
+        handled.payload.commit = moved.slice(0, 7);
+        this.lastHeadSignature = '';
+      }
     }
     handled.payload.push = push;
-    if (push !== 'pushed') this.unpushedReminderShown = false;
     return jsonResponse(handled.payload);
   }
 

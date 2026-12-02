@@ -2,6 +2,17 @@
 
 All notable changes to `@fabersep/memory`. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.4.0 (2026-12-02)
+
+### Added
+- **Local web UI (feature 04):** `faber-memory web` and `faber-memory review --web` open a zero-dependency UI in your browser, bound to `127.0.0.1` only. Review, edit, approve, reject or skip proposals and commit them in one batch; browse, search, edit or delete active memories across scopes; see a compact status, doctor and stats summary.
+- Flags: `--port <n>`, `--no-open`, `--idle-timeout <min>` and `--read-only` (read-only hosts are always read-only).
+- Security: a per-launch token exchanged for an `HttpOnly` `SameSite=Strict` cookie, CSRF and DNS-rebinding checks, a strict CSP, and shutdown on idle timeout or from the UI.
+- Brand logo and favicon in the web UI.
+
+### Changed
+- The README installs the package globally and uses `faber-memory`, with a how-it-works animation and a web UI screenshot.
+
 ## 0.3.0 (2026-11-29)
 
 ### Added

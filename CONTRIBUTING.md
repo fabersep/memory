@@ -23,7 +23,16 @@ npm test
 - **Zero runtime dependencies and no native addons.** Only `devDependencies` are allowed.
 - **Keep L0 deterministic.** Nothing time-, machine- or count-dependent may reach the compiled `MEMORY.md`.
 - **Tests:** `npm test` builds with `tsc` and runs `node --test`. Add a test for every fix or scenario.
-- **Docs:** the README is for non-technical users and tells the story; technical detail goes in `docs/guide.md`. Add a line to `CHANGELOG.md` under the unreleased version.
+- **Docs:** the README is for non-technical users and tells the story; technical detail goes in `docs/guide.md`. Do not edit `CHANGELOG.md` or the version by hand; see Releases.
+
+## Releases
+
+Releases are automatic (`.github/workflows/release.yml`):
+
+- Write PR titles and commits as [Conventional Commits](https://www.conventionalcommits.org/): `feat:` for a new capability, `fix:` for a bug fix, `docs:`, `test:` or `chore:` for the rest. A breaking change adds `!` (`feat!:`).
+- After a `feat:` or `fix:` lands on `main`, release-please opens or updates a `chore(main): release x.y.z` PR that bumps the version and writes the `CHANGELOG.md` entry.
+- Merging that PR publishes the version to npm (Trusted Publishing, with provenance) and creates the `vX.Y.Z` tag and GitHub release.
+- If a version in `package.json` is ever not on npm, the next push to `main` publishes it.
 
 ## License
 

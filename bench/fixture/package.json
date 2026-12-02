@@ -1,0 +1,7 @@
+{
+  "name": "kite-notes",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A tiny notes service used as the benchmark fixture."
+}

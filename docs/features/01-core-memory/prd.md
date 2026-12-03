@@ -113,6 +113,7 @@ Solo developers and teams get one lightweight, engine-agnostic, Apache-2.0 CLI a
      - Runs a configurable near-duplicate similarity check against both active and pending entries.
      - If a near-match is found on `create` without `force_new: true`, rejects the proposal and returns the matching entry `id`s and one-line summaries so the agent can choose `update` or `supersede`.
      - Supports `force_new: true` with a mandatory non-empty `reason` (stored on the proposal for human review) to escape similarity false positives.
+     - **Amendment (in review, 2026-12-03):** the `l0` field carries a short description (`line` = in the startup index every session, for rules and preferences; `none` = search only), and an agent `rule` or `preference` proposed with `l0: none` in personal or team scope is staged as `line`; see [06 User-dictated memory](../06-user-dictated-memory/prd.md) `FR-03`.
      - **Amendment (approved 2026-11-29):** a staged `create` result always says what the similarity check found: `similar` lists up to 3 active or pending entries scoring at or above `similarityHintFloor` (default `0.25`) but below `similarityThreshold`, each with `id`, `scope`, `summary` and `similarity`, plus the line "a related entry exists; prefer update if it is the same fact"; an empty list means none was found. Nothing is blocked by this list.
 - `status` and `sync` are CLI-only commands and are **not** exposed as MCP tools, preventing agents from pulling or mutating active state mid-session.
 

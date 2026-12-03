@@ -3,7 +3,7 @@ id: feature.user-dictated-memory.acceptance_criteria
 type: acceptance_criteria
 feature: user-dictated-memory
 status: approved
-last_updated: 2026-12-02
+last_updated: 2026-12-03
 ---
 
 # FaberSEP Memory: User-Dictated Memory — Acceptance Criteria (BDD)
@@ -27,7 +27,7 @@ last_updated: 2026-12-02
 | `UDM-09` | `FR-02` | Edge Case | L0 budget overflow undoes the commit and stages the entry with `staged_reason: "l0_budget"` | `Passed` |
 | `UDM-10` | `FR-02` | Happy Path | `pushMode: auto` pushes after a direct save; `ask`/`never` keep it local and the unpushed reminder shows it | `Passed` |
 | `UDM-11` | `FR-03` | Happy Path | `l0: none` or missing becomes `line` for user-dictated personal/team entries; `body` is kept; `l0_note` says so | `Passed` |
-| `UDM-12` | `FR-03` | Happy Path | `source: "agent"` with `l0: none` still stages `none` (unchanged behaviour) | `Passed` |
+| `UDM-12` | `FR-03` | Happy Path | `source: "agent"` `lesson` with `l0: none` still stages `none` | `Passed` |
 | `UDM-13` | `FR-04` | Happy Path | User-dictated team and project calls are staged with `source`, quote and `staged_reason: "scope"` | `Passed` |
 | `UDM-14` | `FR-04` | Happy Path | `review` and the web UI Review list show a "user asked" label and the quote | `Passed` |
 | `UDM-15` | `FR-05` | Happy Path | `config set-direct-save off` makes user-dictated calls stage with reason `disabled`; `status` shows the setting | `Passed` |
@@ -40,6 +40,8 @@ last_updated: 2026-12-02
 | `UDM-22` | `FR-08` | Happy Path | Metrics record `origin` and outcome `direct_saved`; `stats` shows direct saves apart from staged | `Passed` |
 | `UDM-23` | `FR-09` | Happy Path | `init` writes the new guidance line; the rest of the managed block is byte-identical | `Passed` |
 | `UDM-24` | `FR-01` | Happy Path | A call without `source` stages in `pre-memory` exactly as before | `Passed` |
+| `UDM-25` | `FR-03` | Happy Path | Agent `rule`/`preference` with `l0: none` in personal or team scope is staged as `line` with `l0_note`; other types, `body` and `project` scope are unchanged | `Passed` |
+| `UDM-26` | `FR-03` | Happy Path | The `memory_propose` schema describes `l0` `line` and `none` | `Passed` |
 
 ---
 
@@ -112,8 +114,18 @@ last_updated: 2026-12-02
 - **THEN** `body` is kept.
 
 #### `UDM-12`
-- **WHEN** a call without `source` has `l0: none`
+- **WHEN** a call without `source` has `type: lesson` (or `decision`, `reference`) and `l0: none`
 - **THEN** the staged proposal keeps `l0: none`.
+
+#### `UDM-25`
+- **WHEN** a call without `source` in `personal` or `team` scope has `type: rule` or `type: preference` and `l0: none`
+- **THEN** it returns `status: "staged"` with an `l0_note`, and the staged proposal has `l0: line`;
+- **AND WHEN** the same call has `l0: body`, or `type: decision`, or `scope: project`
+- **THEN** the proposal keeps the given `l0` (`project` keeps `none`) and the result has no `l0_note`.
+
+#### `UDM-26`
+- **WHEN** the agent lists the MCP tools
+- **THEN** `memory_propose`'s `l0` field has a description saying `line` is listed in the startup index every session, for rules and preferences, and `none` is found only by search.
 
 ### Group D: Staged user-dictated proposals and the switch (`FR-04`, `FR-05`)
 

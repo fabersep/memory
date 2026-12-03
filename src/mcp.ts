@@ -114,7 +114,11 @@ export const MCP_TOOLS = [
         target_id: { type: 'string' },
         entry_id: { type: 'string' },
         tags: { type: 'array', items: { type: 'string' } },
-        l0: { type: 'string', enum: ['none', 'line', 'body'] },
+        l0: {
+          type: 'string',
+          enum: ['none', 'line', 'body'],
+          description: '"line": listed in the startup index every session (rules and preferences that must always hold). "none": found only by search (details looked up when needed).',
+        },
         force_new: { type: 'boolean' },
         reason: { type: 'string' },
         source: { type: 'string', enum: ['agent', 'user'], default: 'agent' },
@@ -478,6 +482,15 @@ export class FaberMemoryMcpServer {
     let l0Note: string | undefined;
     if (source === 'user' && scope !== 'project' && l0 !== 'body' && l0 !== 'line') {
       l0Note = `l0 set to "line" (was ${l0 ? `"${l0}"` : 'not set'}): a memory the user asks for is listed in the startup index.`;
+      l0 = 'line';
+    } else if (
+      source === 'agent' &&
+      scope !== 'project' &&
+      l0 === 'none' &&
+      (type === 'rule' || type === 'preference')
+    ) {
+      // 06 FR-03 amendment: a rule or preference must reach the startup index to be applied.
+      l0Note = `l0 set to "line" (was "none"): a ${type} is listed in the startup index so it holds in every session; the reviewer can lower it.`;
       l0 = 'line';
     }
 

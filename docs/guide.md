@@ -129,6 +129,8 @@ The review shows a progress line (`[ 1 / 17 ]  Approved: 0 | Rejected: 0 | Skipp
 | `b` | Back to the previous proposal |
 | `q` | Quit and save (`Ctrl+C` also saves) |
 
+A rule or preference the agent proposes on its own (for example one you stated in passing, without "remember") is staged with `l0: line` even if the agent chose `none`, so after approval it is in the startup index of every session; set it back to `none` in the web UI Review page if it only needs to be searchable. Personal and team scope only; project entries keep `none`.
+
 Shortcuts: `review --approve-all`, `approve <id1> <id2>`, `reject <id>`, `reject --all`. The new L0 applies to new sessions; reviewing at the end of a session keeps the running session's prompt cache intact.
 
 ### Memories you dictate

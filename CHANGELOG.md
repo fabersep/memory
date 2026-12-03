@@ -2,6 +2,13 @@
 
 All notable changes to `@fabersep/memory`. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.5.2](https://github.com/fabersep/memory/compare/v0.5.1...v0.5.2) (2026-12-03)
+
+
+### Bug Fixes
+
+* connect Codex in init and print a plain summary instead of Before/After ([#25](https://github.com/fabersep/memory/issues/25)) ([72245ad](https://github.com/fabersep/memory/commit/72245addb45fcd2ab5729f961f6eab7b9275998b))
+
 ## [0.5.1](https://github.com/fabersep/memory/compare/v0.5.0...v0.5.1) (2026-12-03)
 
 

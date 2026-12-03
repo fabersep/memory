@@ -30,6 +30,8 @@ last_updated: 2026-12-03
 | `IFH-12` | `FR-02` | Error Handling | A snapshot write failure never stops the server | `Planned` |
 | `IFH-13` | `FR-03`, edge | Error Handling | A corrupt `index.json` is rebuilt from the version files | `Planned` |
 | `IFH-14` | Non-goal | Happy Path | Versions are never staged, committed or pushed to a memory repository | `Planned` |
+| `IFH-15` | `FR-02` | Happy Path | A session of an engine other than Claude Code also stores versions of every engine's file | `Planned` |
+| `IFH-16` | `FR-07`, `FR-08` | Happy Path | README has the protection section and comparison row; help and README state the coverage limit | `Planned` |
 
 ---
 
@@ -104,3 +106,13 @@ last_updated: 2026-12-03
 - **GIVEN:** a personal memory repository with a remote and stored versions
 - **WHEN:** an approve with push runs
 - **THEN:** no file under `state/history/` is staged, committed or pushed
+
+#### Scenario IFH-15: Any engine's session takes the snapshot
+- **GIVEN:** changed `.claude/CLAUDE.md` and `.gemini/GEMINI.md` and an MCP server started by an Antigravity session
+- **WHEN:** the server starts
+- **THEN:** both files get a new version with trigger `server-start`
+
+#### Scenario IFH-16: README and coverage limit
+- **GIVEN:** the released package
+- **WHEN:** the README and `faber-memory history --help` are read
+- **THEN:** the README has the instruction-file protection section and a comparison-table row, and both texts state that only the later of two changes between session starts is kept

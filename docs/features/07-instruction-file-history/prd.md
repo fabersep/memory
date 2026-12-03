@@ -21,6 +21,7 @@ last_updated: 2026-12-03
 | **Version snapshots of wired instruction files (last 10 per file)** | next minor | `P0 (Must Have)` | Solo developer | `Planned` |
 | **Damage warning at session start and in `doctor`** | next minor | `P0 (Must Have)` | AI coding agents, solo developer | `Planned` |
 | **`faber-memory history` and `faber-memory restore`** | next minor | `P0 (Must Have)` | Solo developer | `Planned` |
+| **README section on instruction-file protection** | next minor | `P1 (Should Have)` | Readers comparing memory tools | `Planned` |
 
 ---
 
@@ -56,7 +57,7 @@ last_updated: 2026-12-03
 - A file that does not exist is not tracked until it appears; a file that disappears is recorded as a deletion event in the history (no content).
 
 ### FR-02: When a version is taken
-- A snapshot is taken (a) when the MCP server starts, before the startup pull; (b) by `init`, `uninstall` and `restore`, before each writes the file; and (c) by `doctor` and `history`.
+- A snapshot is taken (a) when the MCP server starts, before the startup pull — that is, at the start of every session of any engine that loads the faber-memory MCP server (Claude Code, Antigravity or another MCP client), and it covers the files of every supported engine, not only the one starting; (b) by `init`, `uninstall` and `restore`, before each writes the file; and (c) by `doctor` and `history`.
 - A snapshot is stored only when the file's content differs from the newest kept version (by SHA-256); otherwise nothing is written.
 - Taking snapshots never delays the MCP server's start beyond its existing startup budget; a failure to read or write a snapshot is logged and never stops the server or the command.
 
@@ -81,6 +82,13 @@ last_updated: 2026-12-03
 - It prints the diff from the current file to the chosen version and asks for confirmation; `--yes` skips the question. Without a terminal and without `--yes` it stops and changes nothing.
 - Before writing, the current file is stored as a version (trigger `restore`), so the restore can be undone with another `restore`.
 - After writing, it prints the restored path and a reminder that the change applies from the next session.
+
+### FR-07: README section
+- The README gains a short section on instruction-file protection: what is kept (last versions of each engine's global instruction file), when (every session start of any engine that loads the server, and before `init`, `uninstall` and `restore`), what warns (missing managed block, sharp shrink, deletion), how to list and restore (`history`, `restore`), and what it does not do (it does not block writes, it never restores without the user's command).
+- The README's comparison table gets a row for it, so a reader sees that a built-in agent memory file overwritten by any tool can be recovered.
+
+### FR-08: Coverage limits stated
+- `history --help` and the README state the coverage limit: a version is taken only at session start and before the commands above, so two changes made between two session starts keep only the later one.
 
 ---
 

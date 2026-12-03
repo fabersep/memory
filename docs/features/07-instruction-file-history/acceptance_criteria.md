@@ -22,7 +22,7 @@ last_updated: 2026-12-03
 | `IFH-04` | `FR-02` | Happy Path | `init` stores the file's content before it writes the managed block | `Planned` |
 | `IFH-05` | `FR-02` | Happy Path | `init --undo` stores the file's content before it removes the block | `Planned` |
 | `IFH-44` | `FR-04` | Edge Case | After `init --undo` the unwired file is not damaged | `Planned` |
-| `IFH-45` | `FR-04` | Edge Case | A file that never had the block uses its oldest version as baseline | `Planned` |
+| `IFH-45` | `FR-04` | Edge Case | A file without the block advances baseline on healthy growth and flags drop below half of the newer baseline | `Planned` |
 | `IFH-46` | `FR-05` | Happy Path | Listing never stores a version | `Planned` |
 | `IFH-47` | `FR-06` | Error Handling | `restore --version` on a deletion record exits non-zero | `Planned` |
 | `IFH-48` | `FR-05` | Security | `history <engine> --clear --yes` deletes every version of that file | `Planned` |
@@ -64,6 +64,25 @@ last_updated: 2026-12-03
 | `IFH-41` | `FR-07` | Happy Path | README has the story and the comparison-table row | `Planned` |
 | `IFH-42` | `FR-07`, `FR-08` | Happy Path | The guide has the technical section with the coverage limit | `Planned` |
 | `IFH-43` | `FR-08` | Happy Path | `history --help` states the coverage limit | `Planned` |
+| `IFH-49` | `FR-03`, `FR-04` | Edge Case | A damaged snapshot keeping the block never replaces the baseline, even with `history.keep: 1` | `Planned` |
+| `IFH-50` | `FR-06` | Error Handling | `restore` exits non-zero and leaves the live file untouched when the history directory is unwritable | `Planned` |
+| `IFH-51` | `FR-06` | Error Handling | `restore` exits non-zero and leaves the live file untouched when the live file exceeds 1 MB | `Planned` |
+| `IFH-52` | `FR-04`, `FR-06` | Edge Case | Accepted deletion clears damage on later starts and `doctor`, and default `restore` requires `--version` | `Planned` |
+| `IFH-53` | `FR-06` | Edge Case | `restore` aborts without writing if the live file changes or history is cleared during confirmation | `Planned` |
+| `IFH-54` | `FR-04` | Edge Case | Manual repair satisfying baseline rules clears warnings in `initialize` and `doctor` | `Planned` |
+| `IFH-55` | `FR-04` | Error Handling | First tool error carries the warning for all damaged files once and does not repeat on the next call | `Planned` |
+| `IFH-56` | `FR-03` | Edge Case | Rebuilt history preserves deletion vs empty file, writes nothing on read-only `history`, and allows default `restore` | `Planned` |
+| `IFH-57` | `FR-06` | Edge Case | `restore --yes` follows a symlink and preserves the link | `Planned` |
+| `IFH-58` | `FR-05` | Error Handling | `history <engine> --clear` declined or non-interactive without `--yes` leaves all versions intact | `Planned` |
+| `IFH-59` | `NG-03`, `NG-04`, `NG-07` | Edge Case | Project `CLAUDE.md` is untracked, server start never auto-restores, and `.bak` is untouched | `Planned` |
+| `IFH-60` | `FR-03`, `FR-04` | Edge Case | Rebuilt unreadable list distinguishes an accepted deletion from an unaccepted deletion | `Planned` |
+| `IFH-61` | `FR-06` | Edge Case | Interactive `restore` aborts if a symlink is retargeted to another file with identical bytes during confirmation | `Planned` |
+| `IFH-62` | `NG-01` | Edge Case | Snapshotting leaves live-file permissions unchanged and does not block ordinary edits | `Planned` |
+| `IFH-63` | `NG-02` | Edge Case | Two edits between capture triggers leave only the original and final versions via `--show` | `Planned` |
+| `IFH-64` | `FR-05` | Error Handling | `history <engine> --accept` fails non-zero on unwritable history or >1 MB file and keeps previous baseline and damage | `Planned` |
+| `IFH-65` | `FR-03`, `FR-06` | Edge Case | `restore --version` with small `history.keep` keeps the restored baseline and the pre-restore snapshot | `Planned` |
+| `IFH-66` | `FR-04` | Edge Case | `init --engine cursor` (or a preview/no-op `init`) leaves an unrelated engine's damage warning and baseline intact | `Planned` |
+| `IFH-67` | `FR-03` | Edge Case | `reset` coordinates with an in-flight snapshot so no pre-reset version survives, while a later session captures normally | `Planned` |
 
 ---
 
@@ -82,7 +101,7 @@ last_updated: 2026-12-03
 #### Scenario IFH-01: First versions at server start
 - **GIVEN:** a home with `.claude/CLAUDE.md` and `.gemini/GEMINI.md` and no history
 - **WHEN:** the MCP server starts
-- **THEN:** `faber-memory history` lists one version for each file, with trigger `server-start`
+- **THEN:** `faber-memory history` shows 1 version for each engine, and `faber-memory history claude-code` and `faber-memory history antigravity` each list version 1 with trigger `server-start`
 
 #### Scenario IFH-02: Any engine's session takes the versions
 - **GIVEN:** changed `.claude/CLAUDE.md` and `.gemini/GEMINI.md`
@@ -222,9 +241,9 @@ last_updated: 2026-12-03
 - **THEN:** the `initialize` response has no server instructions
 
 #### Scenario IFH-45: Baseline for a file that never had the block
-- **GIVEN:** two versions of `.gemini/GEMINI.md` without the managed block, 1,000 then 1,100 bytes, and no accepted version
-- **WHEN:** the file becomes 300 bytes and the server starts
-- **THEN:** the newest version is marked damaged with reason `size drop`
+- **GIVEN:** two versions of `.gemini/GEMINI.md` without the managed block, 1,000 then 1,100 bytes, and no explicit `--accept`
+- **WHEN:** the file becomes 525 bytes and the server starts
+- **THEN:** the newest version is marked damaged with reason `size drop` (comparing against the 1,100-byte baseline, not 1,000)
 
 #### Scenario IFH-09: Baseline survives pruning
 - **GIVEN:** `history.keep: 3` and a baseline that is the 3rd newest version
@@ -322,3 +341,98 @@ last_updated: 2026-12-03
 - **GIVEN:** a personal memory repository with a remote and stored versions
 - **WHEN:** an approve with push runs
 - **THEN:** no file under `state/history/` is staged, committed or pushed
+
+#### Scenario IFH-49: Damaged snapshot keeping the block never becomes its own baseline
+- **GIVEN:** `history.keep: 1` and a 2,000-byte `.claude/CLAUDE.md` with the managed block stored at server start
+- **WHEN:** the file shrinks to 600 bytes while keeping the managed block and the server starts twice
+- **THEN:** both starts report `size drop` damage and `faber-memory restore claude-code --yes` restores the 2,000-byte baseline
+
+#### Scenario IFH-50: Restore fails safe when history cannot be written
+- **GIVEN:** a damaged `.claude/CLAUDE.md` whose current content is not yet in history and an unwritable history directory
+- **WHEN:** `faber-memory restore claude-code --yes` runs
+- **THEN:** it exits non-zero and leaves `.claude/CLAUDE.md` unchanged
+
+#### Scenario IFH-51: Restore fails safe when live file exceeds 1 MB
+- **GIVEN:** a baseline version of `.claude/CLAUDE.md` and a live `.claude/CLAUDE.md` larger than 1 MB
+- **WHEN:** `faber-memory restore claude-code --yes` runs
+- **THEN:** it exits non-zero and leaves the live `.claude/CLAUDE.md` unchanged
+
+#### Scenario IFH-52: Accepted deletion clears damage and requires explicit version to restore
+- **GIVEN:** a deleted `.claude/CLAUDE.md` with an earlier content version, after `faber-memory history claude-code --accept` runs
+- **WHEN:** the server starts, `faber-memory doctor` runs, and `faber-memory restore claude-code --yes` runs without `--version`
+- **THEN:** `initialize` has no server instructions, `doctor` does not report damage, and default `restore` exits non-zero instructing the user to pass `--version <n>`
+
+#### Scenario IFH-53: Restore aborts on stale confirmation
+- **GIVEN:** a `faber-memory restore claude-code --version 2` prompt waiting for confirmation
+- **WHEN:** the live `.claude/CLAUDE.md` is modified (or `history claude-code --clear --yes` runs) before the user confirms
+- **THEN:** `restore` exits non-zero without writing and tells the user to re-run
+
+#### Scenario IFH-54: Manual repair clears damage
+- **GIVEN:** a damaged `.claude/CLAUDE.md` whose managed block was removed
+- **WHEN:** the user manually pastes back the baseline content in an editor and the server starts and `faber-memory doctor` runs
+- **THEN:** `initialize` has no server instructions and `doctor` does not report damage
+
+#### Scenario IFH-55: First tool error carries warnings for all damaged files once
+- **GIVEN:** both `.claude/CLAUDE.md` and `.gemini/GEMINI.md` are damaged at server start
+- **WHEN:** the agent calls `memory_get` with invalid arguments as its first tool call, followed by a valid `memory_search`
+- **THEN:** the `memory_get` error response includes the warning naming both files and both restore commands, and the `memory_search` response does not repeat it
+
+#### Scenario IFH-56: Rebuilt history preserves deletion vs empty file and stays read-only
+- **GIVEN:** an unreadable version list alongside version files for a baseline, an existing 0-byte file, and a deletion record
+- **WHEN:** `faber-memory history claude-code` runs and then `faber-memory restore claude-code --yes` runs
+- **THEN:** `history` lists all three in order distinguishing `0 B` from `deleted` without modifying the unreadable list on disk, and default `restore` restores the baseline
+
+#### Scenario IFH-57: Symlinked instruction file restore
+- **GIVEN:** `~/.claude/CLAUDE.md` is a symlink to target file A with a stored baseline
+- **WHEN:** `faber-memory restore claude-code --yes` runs
+- **THEN:** `~/.claude/CLAUDE.md` remains a symlink to A and A holds the baseline content
+
+#### Scenario IFH-58: Clear without confirmation changes nothing
+- **GIVEN:** three versions of `.claude/CLAUDE.md` and one of `.gemini/GEMINI.md`
+- **WHEN:** `faber-memory history claude-code --clear` runs without a terminal and without `--yes` (or is declined interactively)
+- **THEN:** it exits non-zero and both `claude-code` and `antigravity` keep all their versions
+
+#### Scenario IFH-59: Non-goal boundaries
+- **GIVEN:** a project-level `CLAUDE.md`, a damaged `~/.claude/CLAUDE.md`, and an existing `~/.claude/CLAUDE.md.bak`
+- **WHEN:** the MCP server starts and later `faber-memory restore claude-code --yes` runs
+- **THEN:** the project `CLAUDE.md` is not listed in `history`, server start does not modify `~/.claude/CLAUDE.md`, and `~/.claude/CLAUDE.md.bak` is unchanged
+
+#### Scenario IFH-60: Rebuilt list preserves accepted vs unaccepted deletion
+- **GIVEN:** two engines with identical stored version files (an earlier content version and a deletion record), where one engine ran `history <engine> --accept` on the deletion and the other did not, and both version lists are then made unreadable
+- **WHEN:** the server starts and `faber-memory restore <engine> --yes` runs on each engine
+- **THEN:** the accepted-deletion engine reports no damage and its default `restore` exits non-zero, while the unaccepted-deletion engine reports damage and its default `restore` restores the earlier content
+
+#### Scenario IFH-61: Interactive restore aborts on symlink retargeting
+- **GIVEN:** `~/.claude/CLAUDE.md` is a symlink to file A, file B has the exact same bytes as A, and interactive `faber-memory restore claude-code` is waiting for confirmation
+- **WHEN:** `~/.claude/CLAUDE.md` is retargeted to file B before the user confirms
+- **THEN:** `restore` exits non-zero without writing and both file A and file B remain unchanged
+
+#### Scenario IFH-62: Live file stays writable (NG-01)
+- **GIVEN:** `~/.claude/CLAUDE.md` with its initial file permissions
+- **WHEN:** the MCP server starts and snapshots the file, and then an ordinary write modifies `~/.claude/CLAUDE.md`
+- **THEN:** the file permissions are unchanged and the write succeeds
+
+#### Scenario IFH-63: No background watching (NG-02)
+- **GIVEN:** default retention and a tracked `~/.claude/CLAUDE.md` with one stored version holding original text A
+- **WHEN:** the file is edited to intermediate text X, then edited again to final text Y, and then the MCP server starts
+- **THEN:** `faber-memory history claude-code` lists exactly 2 versions, `--show 1` prints Y, and `--show 2` prints A (intermediate text X is never retained)
+
+#### Scenario IFH-64: Failed `--accept` preserves previous baseline and damage
+- **GIVEN:** a damaged `.claude/CLAUDE.md` whose live file exceeds 1 MB (or whose history directory is unwritable)
+- **WHEN:** `faber-memory history claude-code --accept` runs and then the MCP server starts
+- **THEN:** `--accept` exits non-zero reporting the failure, the previous baseline is unchanged, and the next server start still reports damage
+
+#### Scenario IFH-65: Restore with small `history.keep` preserves both target and pre-restore snapshot
+- **GIVEN:** `history.keep: 2`, an older baseline A (version 3), newer versions B (version 2) and C (version 1), and unsaved live content D
+- **WHEN:** `faber-memory restore claude-code --version 2 --yes` runs
+- **THEN:** `.claude/CLAUDE.md` equals B, B is the active baseline in history, and D is retained in history and recoverable
+
+#### Scenario IFH-66: Unrelated or no-op `init` does not clear damage
+- **GIVEN:** a damaged `~/.claude/CLAUDE.md` with a stored baseline
+- **WHEN:** `faber-memory init --engine cursor` runs (or a preview / no-op `init` runs without modifying `~/.claude/CLAUDE.md`) and then the MCP server starts
+- **THEN:** `~/.claude/CLAUDE.md` remains damaged with its previous baseline intact and `initialize` still carries its restore warning
+
+#### Scenario IFH-67: `reset` coordinates with in-flight snapshots
+- **GIVEN:** a tracked `~/.claude/CLAUDE.md` whose MCP server startup snapshot has read the pre-reset bytes and is paused before storing them
+- **WHEN:** confirmed `faber-memory reset` runs and the overlapping startup finishes, and later a new independent MCP server session starts
+- **THEN:** after `reset` and the overlapping startup complete, no pre-reset version survives in history; after the later independent session starts, the current file is captured normally

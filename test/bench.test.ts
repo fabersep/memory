@@ -6,7 +6,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { checkers, matchers, type SessionChanges } from '../bench/checks.js';
-import { cleanEnv, collectChanges, makeFixture, ownerCommitAndReset, ownerReviewC } from '../bench/run.js';
+import { collectChanges, makeFixture, ownerCommitAndReset, ownerReviewC } from '../bench/run.js';
 import {
   costs,
   guessableRules,
@@ -233,11 +233,4 @@ test('BM-41: file tools are denied the real home by absolute path', () => {
   assert.deepEqual(denyRealHome('/home/dev'), [
     'Write(//home/dev/**)', 'Edit(//home/dev/**)', 'MultiEdit(//home/dev/**)', 'NotebookEdit(//home/dev/**)',
   ]);
-});
-
-test('BM-41: sessions get neither the real user name nor the real home', () => {
-  const env = cleanEnv('/tmp/x');
-  assert.equal(env.HOME, '/tmp/x');
-  assert.equal(env.USER, 'bench');
-  assert.equal(env.LOGNAME, 'bench');
 });

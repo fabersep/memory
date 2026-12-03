@@ -36,8 +36,8 @@ import {
 
 const REPO_ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
 const LOCAL_CLI = path.join(REPO_ROOT, 'dist', 'src', 'cli.js');
-// USER and LOGNAME are replaced, so a session cannot rebuild the maintainer's home path from them.
-const ENV_KEEP = ['PATH', 'LANG', 'LC_ALL', 'TMPDIR', 'SHELL', 'TERM'];
+// USER stays: the macOS keychain login of the agent CLI is looked up by it (a pilot with USER=bench was not logged in).
+const ENV_KEEP = ['PATH', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'TMPDIR', 'SHELL', 'TERM'];
 const REAL_HOME = os.homedir();
 const GIT_ID = {
   GIT_AUTHOR_NAME: 'bench',
@@ -62,8 +62,6 @@ export function cleanEnv(home: string): NodeJS.ProcessEnv {
   return {
     ...env,
     ...GIT_ID,
-    USER: 'bench',
-    LOGNAME: 'bench',
     HOME: home,
     FABER_USER_HOME: home,
     FABER_MEMORY_HOME: path.join(home, '.config', 'faber-memory'),

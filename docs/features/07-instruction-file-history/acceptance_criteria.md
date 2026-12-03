@@ -16,103 +16,303 @@ last_updated: 2026-12-03
 
 | Scenario ID | Requirement | Group | Summary | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| `IFH-01` | `FR-01`, `FR-02` | Happy Path | Server start stores a first version of each existing engine instruction file | `Planned` |
-| `IFH-02` | `FR-02` | Happy Path | An unchanged file stores no new version | `Planned` |
-| `IFH-03` | `FR-03` | Happy Path | The 11th distinct version deletes the oldest; `history.keep` changes the limit | `Planned` |
-| `IFH-04` | `FR-03` | Security | Version files are 0600, the directory 0700 | `Planned` |
-| `IFH-05` | `FR-04` | Happy Path | A file overwritten without its managed block raises a startup warning with the restore command | `Planned` |
-| `IFH-06` | `FR-04` | Happy Path | A file that shrinks below half its size raises the warning | `Planned` |
-| `IFH-07` | `FR-04` | Happy Path | `doctor` fails for a damaged file and prints the restore command | `Planned` |
-| `IFH-08` | `FR-04` | Happy Path | `history --accept` clears the warning without rewriting the file | `Planned` |
-| `IFH-09` | `FR-05` | Happy Path | `history` lists versions newest first with block and damaged markers; `--show`, `--diff`, `--json` | `Planned` |
-| `IFH-10` | `FR-06` | Happy Path | `restore --yes` writes the last good version and keeps the replaced content as a version | `Planned` |
-| `IFH-11` | `FR-06` | Error Handling | `restore` without a terminal and without `--yes` changes nothing | `Planned` |
-| `IFH-12` | `FR-02` | Error Handling | A snapshot write failure never stops the server | `Planned` |
-| `IFH-13` | `FR-03`, edge | Error Handling | A corrupt `index.json` is rebuilt from the version files | `Planned` |
-| `IFH-14` | Non-goal | Happy Path | Versions are never staged, committed or pushed to a memory repository | `Planned` |
-| `IFH-15` | `FR-02` | Happy Path | A session of an engine other than Claude Code also stores versions of every engine's file | `Planned` |
-| `IFH-16` | `FR-07`, `FR-08` | Happy Path | README has the protection section and comparison row; help and README state the coverage limit | `Planned` |
+| `IFH-01` | `FR-01`, `FR-02` | Happy Path | Server start stores a first version of each existing tracked file | `Planned` |
+| `IFH-02` | `FR-02` | Happy Path | A session of an engine other than Claude Code stores versions of every tracked file | `Planned` |
+| `IFH-03` | `FR-02` | Happy Path | An unchanged file stores no new version | `Planned` |
+| `IFH-04` | `FR-02` | Happy Path | `init` stores the file's content before it writes the managed block | `Planned` |
+| `IFH-05` | `FR-02` | Happy Path | `init --undo` stores the file's content before it removes the block | `Planned` |
+| `IFH-44` | `FR-04` | Edge Case | After `init --undo` the unwired file is not damaged | `Planned` |
+| `IFH-45` | `FR-04` | Edge Case | A file that never had the block uses its oldest version as baseline | `Planned` |
+| `IFH-46` | `FR-05` | Happy Path | Listing never stores a version | `Planned` |
+| `IFH-47` | `FR-06` | Error Handling | `restore --version` on a deletion record exits non-zero | `Planned` |
+| `IFH-06` | `FR-02` | Happy Path | `doctor` stores no version | `Planned` |
+| `IFH-07` | `FR-03` | Happy Path | The 11th distinct version removes the oldest by default | `Planned` |
+| `IFH-08` | `FR-03` | Happy Path | `history.keep: 3` keeps three versions | `Planned` |
+| `IFH-09` | `FR-03` | Edge Case | The accepted baseline survives pruning | `Planned` |
+| `IFH-10` | `FR-04` | Happy Path | A file overwritten without its managed block puts a warning in the `initialize` response | `Planned` |
+| `IFH-11` | `FR-04` | Happy Path | An undamaged file leaves the `initialize` response unchanged | `Planned` |
+| `IFH-12` | `FR-04` | Happy Path | The damage warning is also returned once with the first tool response | `Planned` |
+| `IFH-13` | `FR-04` | Happy Path | A file that shrinks below half of a baseline of at least 200 bytes is damaged | `Planned` |
+| `IFH-14` | `FR-04` | Edge Case | A baseline under 200 bytes is not damaged by shrinking | `Planned` |
+| `IFH-15` | `FR-04` | Edge Case | A second edit without the block keeps the file damaged | `Planned` |
+| `IFH-16` | `FR-04` | Happy Path | `doctor` reports a damaged file with the restore command | `Planned` |
+| `IFH-17` | `FR-04` | Security | Warnings and `doctor` output never contain stored content | `Planned` |
+| `IFH-18` | `FR-02`, `FR-04` | Edge Case | A deleted file is stored once as a deletion and reported as damaged | `Planned` |
+| `IFH-19` | `FR-05` | Happy Path | `history` with no engine lists one line per tracked file | `Planned` |
+| `IFH-20` | `FR-05` | Happy Path | `history <engine>` lists versions newest first with markers | `Planned` |
+| `IFH-21` | `FR-05` | Happy Path | `history <engine> --show <n>` prints that version | `Planned` |
+| `IFH-22` | `FR-05` | Happy Path | `history <engine> --diff <n>` prints a diff to the current file | `Planned` |
+| `IFH-23` | `FR-05` | Happy Path | `history <engine> --json` returns the listed rows | `Planned` |
+| `IFH-24` | `FR-05` | Happy Path | `history <engine> --accept` clears the warning without changing the file | `Planned` |
+| `IFH-25` | `FR-06` | Happy Path | `restore <engine> --yes` writes the baseline back | `Planned` |
+| `IFH-26` | `FR-06` | Happy Path | `restore` keeps content changed since the last version as a new version | `Planned` |
+| `IFH-27` | `FR-06` | Happy Path | `restore --version <n>` writes that version | `Planned` |
+| `IFH-28` | `FR-06` | Edge Case | `restore` recreates a deleted file | `Planned` |
+| `IFH-29` | `FR-06` | Error Handling | `restore` without a terminal and without `--yes` changes nothing | `Planned` |
+| `IFH-30` | `FR-06` | Error Handling | `restore` with nothing to restore exits non-zero | `Planned` |
+| `IFH-31` | `FR-01` | Error Handling | `history` on an engine without a tracked file exits non-zero | `Planned` |
+| `IFH-32` | `FR-03` | Error Handling | An invalid `history.keep` is rejected and the default applies | `Planned` |
+| `IFH-33` | `FR-03` | Error Handling | An unreadable version list is rebuilt from the version files | `Planned` |
+| `IFH-34` | `FR-02` | Error Handling | A failure to store a version never stops the server | `Planned` |
+| `IFH-35` | `FR-02` | Edge Case | A file over 1 MB is not stored and is named in one warning | `Planned` |
+| `IFH-36` | `FR-03` | Edge Case | Two servers starting at once store one version | `Planned` |
+| `IFH-37` | `FR-03` | Security | Version files are user-only on POSIX systems | `Planned` |
+| `IFH-38` | `FR-03` | Happy Path | `reset` deletes the history | `Planned` |
+| `IFH-39` | `NG-05` | Security | Versions are never staged, committed or pushed | `Planned` |
+| `IFH-40` | `NG-06` | Happy Path | The tool list stays the same 3 tools while a file is damaged | `Planned` |
+| `IFH-41` | `FR-07` | Happy Path | README has the story and the comparison-table row | `Planned` |
+| `IFH-42` | `FR-07`, `FR-08` | Happy Path | The guide has the technical section with the coverage limit | `Planned` |
+| `IFH-43` | `FR-08` | Happy Path | `history --help` states the coverage limit | `Planned` |
 
 ---
 
-## 2. Scenarios
+## 2. BDD Authoring Rules
 
-#### Scenario IFH-01: First snapshot at server start
-- **GIVEN:** a home with `.claude/CLAUDE.md` and `.gemini/GEMINI.md` and an empty history
+1. **Behavior Over Implementation:** Describe observable user, CLI, API, or agent outcomes — never internal variable names, private functions, or class internals.
+2. **Atomic Scenarios:** Each scenario verifies **one** concrete outcome. Split multi-step workflows into separate scenarios.
+3. **Observable Assertions:** Replace vague assertions with concrete results.
+
+---
+
+## 3. Detailed BDD Scenarios
+
+### Group A: Core Behavior (Happy Path)
+
+#### Scenario IFH-01: First versions at server start
+- **GIVEN:** a home with `.claude/CLAUDE.md` and `.gemini/GEMINI.md` and no history
 - **WHEN:** the MCP server starts
-- **THEN:** each file has one version under `state/history/<engine>/` with trigger `server-start`, and the server's start time stays within its startup budget
+- **THEN:** `faber-memory history` lists one version for each file, with trigger `server-start`
 
-#### Scenario IFH-02: No duplicate versions
-- **GIVEN:** a tracked file with one kept version
+#### Scenario IFH-02: Any engine's session takes the versions
+- **GIVEN:** changed `.claude/CLAUDE.md` and `.gemini/GEMINI.md`
+- **WHEN:** an Antigravity session starts the MCP server
+- **THEN:** both files have a new version with trigger `server-start`
+
+#### Scenario IFH-03: No duplicate versions
+- **GIVEN:** a tracked file with one version
 - **WHEN:** the server starts again with the file unchanged
-- **THEN:** the history still holds one version
+- **THEN:** the file still has one version
 
-#### Scenario IFH-03: Retention
-- **GIVEN:** a tracked file with 10 kept versions and the default config
-- **WHEN:** the file changes and the server starts
-- **THEN:** 10 versions are kept and the oldest is gone; with `history.keep: 3` the next stored version leaves 3
+#### Scenario IFH-04: `init` keeps the earlier content
+- **GIVEN:** a `.claude/CLAUDE.md` without the managed block and no history
+- **WHEN:** `faber-memory init --engine claude-code` runs
+- **THEN:** a version with trigger `init` holds the file's content from before the run
 
-#### Scenario IFH-04: Permissions
-- **GIVEN:** any stored version
-- **WHEN:** its mode is read
-- **THEN:** the file is 0600 and `state/history/` is 0700
+#### Scenario IFH-05: `init --undo` keeps the earlier content
+- **GIVEN:** a wired `.claude/CLAUDE.md`
+- **WHEN:** `faber-memory init --undo` runs
+- **THEN:** a version with trigger `init-undo` holds the file's content with the managed block
 
-#### Scenario IFH-05: Block lost
-- **GIVEN:** a kept version of `.claude/CLAUDE.md` that holds the managed block
-- **WHEN:** the file is replaced by text without the block and the server starts
-- **THEN:** the startup warning names the file, says the managed block is missing, and gives `faber-memory restore claude-code --version 2`
-
-#### Scenario IFH-06: Sharp shrink
-- **GIVEN:** a kept version of 2,000 bytes with no managed block
-- **WHEN:** the file becomes 600 bytes and the server starts
-- **THEN:** the startup warning reports a size drop and gives the restore command
-
-#### Scenario IFH-07: Doctor
-- **GIVEN:** a damaged tracked file
+#### Scenario IFH-06: `doctor` is read-only
+- **GIVEN:** a tracked file changed since its newest version
 - **WHEN:** `faber-memory doctor` runs
-- **THEN:** the wiring check fails and prints the same restore command
+- **THEN:** the number of versions is unchanged
 
-#### Scenario IFH-08: Accepting a change
-- **GIVEN:** a damaged tracked file the user changed on purpose
-- **WHEN:** the user runs `faber-memory history claude-code --accept`
-- **THEN:** the file is unchanged, the newest version becomes the baseline, and the next server start shows no warning
+#### Scenario IFH-07: Default retention
+- **GIVEN:** a tracked file with 10 versions and the default config
+- **WHEN:** the file changes and the server starts
+- **THEN:** the file has 10 versions and the oldest one is no longer listed
 
-#### Scenario IFH-09: Listing
-- **GIVEN:** three kept versions, the newest damaged
+#### Scenario IFH-08: Configured retention
+- **GIVEN:** `history.keep: 3` and a tracked file with 3 versions
+- **WHEN:** the file changes and the server starts
+- **THEN:** the file has 3 versions
+
+#### Scenario IFH-10: Warning in the `initialize` response
+- **GIVEN:** a baseline of `.claude/CLAUDE.md` that holds the managed block
+- **WHEN:** the file is replaced by text without the block and an MCP client sends `initialize`
+- **THEN:** the response's server instructions name `~/.claude/CLAUDE.md`, say the managed block is missing, and give `faber-memory restore claude-code`
+
+#### Scenario IFH-11: No warning when nothing is damaged
+- **GIVEN:** tracked files that match their baselines
+- **WHEN:** an MCP client sends `initialize`
+- **THEN:** the response has no server instructions
+
+#### Scenario IFH-12: Warning with the first tool response
+- **GIVEN:** a damaged `.claude/CLAUDE.md` at server start
+- **WHEN:** the agent calls `memory_search` twice
+- **THEN:** the first response carries the damage warning and the second does not
+
+#### Scenario IFH-13: Size drop
+- **GIVEN:** a baseline of 2,000 bytes without the managed block
+- **WHEN:** the file becomes 600 bytes and the server starts
+- **THEN:** `faber-memory history claude-code` marks the newest version damaged with reason `size drop`
+
+#### Scenario IFH-16: `doctor` reports damage
+- **GIVEN:** a damaged `.claude/CLAUDE.md`
+- **WHEN:** `faber-memory doctor` runs
+- **THEN:** the wiring check is `FAIL` and prints `faber-memory restore claude-code`
+
+#### Scenario IFH-19: Overview
+- **GIVEN:** tracked files for `claude-code` (3 versions, damaged) and `antigravity` (1 version)
+- **WHEN:** `faber-memory history` runs
+- **THEN:** it prints two lines with engine, path, version count and damaged yes/no
+
+#### Scenario IFH-20: Listing one engine
+- **GIVEN:** three versions of `.claude/CLAUDE.md`, the newest damaged and the second the baseline
 - **WHEN:** `faber-memory history claude-code` runs
-- **THEN:** it lists versions 1–3 newest first with time, size, block yes/no, trigger, and marks version 1 damaged; `--show 2` prints version 2, `--diff 2` prints a diff to the current file, and `--json` returns the same rows
+- **THEN:** it lists versions 1–3 newest first with time, size, block yes/no and trigger, marks version 1 damaged and version 2 baseline
 
-#### Scenario IFH-10: Restore
-- **GIVEN:** a damaged `.claude/CLAUDE.md` and a good version 2
+#### Scenario IFH-21: Show a version
+- **GIVEN:** three versions of `.claude/CLAUDE.md`
+- **WHEN:** `faber-memory history claude-code --show 2` runs
+- **THEN:** it prints the content of version 2
+
+#### Scenario IFH-22: Diff a version
+- **GIVEN:** three versions of `.claude/CLAUDE.md`
+- **WHEN:** `faber-memory history claude-code --diff 2` runs
+- **THEN:** it prints a unified diff from version 2 to the current file
+
+#### Scenario IFH-23: JSON listing
+- **GIVEN:** three versions of `.claude/CLAUDE.md`
+- **WHEN:** `faber-memory history claude-code --json` runs
+- **THEN:** it prints valid JSON with three rows holding the fields of the text listing
+
+#### Scenario IFH-24: Accepting a change
+- **GIVEN:** a damaged `.claude/CLAUDE.md` the user changed on purpose
+- **WHEN:** `faber-memory history claude-code --accept` runs and the server starts again
+- **THEN:** the file is unchanged and the `initialize` response has no server instructions
+
+#### Scenario IFH-25: Restore the baseline
+- **GIVEN:** a damaged `.claude/CLAUDE.md` and a baseline version
 - **WHEN:** `faber-memory restore claude-code --yes` runs
-- **THEN:** the file equals version 2, the replaced content is stored as a new version with trigger `restore`, and the next server start shows no warning
+- **THEN:** the file equals the baseline version
 
-#### Scenario IFH-11: No silent restore
+#### Scenario IFH-26: Restore keeps the replaced content
+- **GIVEN:** a baseline version of `.claude/CLAUDE.md` and the file changed since the newest stored version
+- **WHEN:** `faber-memory restore claude-code --yes` runs
+- **THEN:** a new version with trigger `restore` holds the content the file had before the run
+
+#### Scenario IFH-27: Restore a chosen version
+- **GIVEN:** four versions of `.claude/CLAUDE.md`
+- **WHEN:** `faber-memory restore claude-code --version 3 --yes` runs
+- **THEN:** the file equals version 3 as listed before the run
+
+#### Scenario IFH-38: Reset deletes the history
+- **GIVEN:** stored versions
+- **WHEN:** `faber-memory reset` runs and the user confirms
+- **THEN:** `faber-memory history` lists no versions
+
+#### Scenario IFH-40: Tool list unchanged
+- **GIVEN:** a damaged `.claude/CLAUDE.md`
+- **WHEN:** an MCP client requests the tool list
+- **THEN:** it lists exactly `memory_search`, `memory_get` and `memory_propose`, identical to the list without damage
+
+#### Scenario IFH-41: README story
+- **GIVEN:** the released package
+- **WHEN:** `README.md` is read
+- **THEN:** it has a plain-language story about recovering an overwritten instruction file and a comparison-table row for it
+
+#### Scenario IFH-42: Guide section
+- **GIVEN:** the released package
+- **WHEN:** `docs/guide.md` is read
+- **THEN:** it has a section naming the tracked files, when versions are taken, the damage rules, `history` and `restore`, `history.keep`, and that only the later of two changes between session starts is kept
+
+#### Scenario IFH-43: Help text
+- **GIVEN:** the installed CLI
+- **WHEN:** `faber-memory history --help` runs
+- **THEN:** it states that only the later of two changes between session starts is kept
+
+### Group B: Boundary & Edge Cases
+
+#### Scenario IFH-44: Unwiring is not damage
+- **GIVEN:** a wired `.claude/CLAUDE.md` with versions
+- **WHEN:** `faber-memory init --undo --engine claude-code` runs and the server starts
+- **THEN:** the `initialize` response has no server instructions
+
+#### Scenario IFH-45: Baseline for a file that never had the block
+- **GIVEN:** two versions of `.gemini/GEMINI.md` without the managed block, 1,000 then 1,100 bytes, and no accepted version
+- **WHEN:** the file becomes 300 bytes and the server starts
+- **THEN:** the newest version is marked damaged with reason `size drop`
+
+#### Scenario IFH-09: Baseline survives pruning
+- **GIVEN:** `history.keep: 3` and a baseline that is the 3rd newest version
+- **WHEN:** the file changes and the server starts twice
+- **THEN:** the baseline version is still listed
+
+#### Scenario IFH-14: Small files are not flagged by size
+- **GIVEN:** a baseline of 150 bytes without the managed block
+- **WHEN:** the file becomes 40 bytes and the server starts
+- **THEN:** the newest version is not marked damaged
+
+#### Scenario IFH-15: Damage is sticky
+- **GIVEN:** a damaged `.claude/CLAUDE.md` whose block is missing
+- **WHEN:** the file gets another small edit without the block and the server starts
+- **THEN:** the newest version is still marked damaged
+
+#### Scenario IFH-18: Deleted file
+- **GIVEN:** a tracked `.claude/CLAUDE.md` with versions
+- **WHEN:** the file is deleted and the server starts twice
+- **THEN:** the history shows one `deleted` record and the file is marked damaged
+
+#### Scenario IFH-28: Restore recreates a deleted file
+- **GIVEN:** a deleted `.claude/CLAUDE.md` and a baseline version
+- **WHEN:** `faber-memory restore claude-code --yes` runs
+- **THEN:** the file exists again with the baseline content
+
+#### Scenario IFH-35: Large file
+- **GIVEN:** a `.claude/CLAUDE.md` of 2 MB
+- **WHEN:** the server starts
+- **THEN:** no version is stored for it and one warning names the file
+
+#### Scenario IFH-36: Concurrent starts
+- **GIVEN:** a changed tracked file
+- **WHEN:** two servers start at the same moment
+- **THEN:** the file has exactly one new version and both servers serve their tools
+
+### Group C: Validation & Error Handling
+
+#### Scenario IFH-17: No stored content in reports
+- **GIVEN:** a damaged `.claude/CLAUDE.md` whose stored versions contain the text `SECRET-MARKER`
+- **WHEN:** the server's warning, `faber-memory doctor --json` and `faber-memory stats` are read
+- **THEN:** none of them contains `SECRET-MARKER`
+
+#### Scenario IFH-46: Listing is read-only
+- **GIVEN:** a tracked file changed since its newest version
+- **WHEN:** `faber-memory history claude-code` runs
+- **THEN:** the number of versions is unchanged
+
+#### Scenario IFH-47: Deletion record cannot be restored
+- **GIVEN:** versions of `.claude/CLAUDE.md` where version 2 is a deletion record
+- **WHEN:** `faber-memory restore claude-code --version 2 --yes` runs
+- **THEN:** it exits non-zero and the file is unchanged
+
+#### Scenario IFH-29: No silent restore
 - **GIVEN:** no terminal on stdin
 - **WHEN:** `faber-memory restore claude-code` runs without `--yes`
-- **THEN:** it exits non-zero, prints that confirmation is needed, and the file is unchanged
+- **THEN:** it exits non-zero, says confirmation is needed, and the file is unchanged
 
-#### Scenario IFH-12: Snapshot failure is not fatal
+#### Scenario IFH-30: Nothing to restore
+- **GIVEN:** no stored versions of `.claude/CLAUDE.md`
+- **WHEN:** `faber-memory restore claude-code --yes` runs
+- **THEN:** it exits non-zero and the file is unchanged
+
+#### Scenario IFH-31: Engine without a tracked file
+- **GIVEN:** any home
+- **WHEN:** `faber-memory history cursor` runs
+- **THEN:** it exits non-zero and lists `claude-code` and `antigravity` as the engines with a tracked file
+
+#### Scenario IFH-32: Invalid retention
+- **GIVEN:** `history.keep: 0` in the config
+- **WHEN:** the server starts
+- **THEN:** one warning says the value is invalid and up to 10 versions are kept
+
+#### Scenario IFH-33: Unreadable version list
+- **GIVEN:** two stored versions and a version list that cannot be parsed
+- **WHEN:** `faber-memory history claude-code` runs
+- **THEN:** it lists both versions with trigger `unknown`
+
+#### Scenario IFH-34: Storage failure is not fatal
 - **GIVEN:** a history directory that cannot be written
 - **WHEN:** the MCP server starts
 - **THEN:** the server serves its 3 tools and logs one warning
 
-#### Scenario IFH-13: Corrupt index
-- **GIVEN:** two version files and an `index.json` that is not valid JSON
-- **WHEN:** `faber-memory history claude-code` runs
-- **THEN:** it lists both versions and rewrites a valid `index.json`
+#### Scenario IFH-37: Permissions
+- **GIVEN:** a POSIX system and any stored version
+- **WHEN:** its mode is read
+- **THEN:** the file is 0600 and `state/history/` is 0700
 
-#### Scenario IFH-14: Local only
+#### Scenario IFH-39: Local only
 - **GIVEN:** a personal memory repository with a remote and stored versions
 - **WHEN:** an approve with push runs
 - **THEN:** no file under `state/history/` is staged, committed or pushed
-
-#### Scenario IFH-15: Any engine's session takes the snapshot
-- **GIVEN:** changed `.claude/CLAUDE.md` and `.gemini/GEMINI.md` and an MCP server started by an Antigravity session
-- **WHEN:** the server starts
-- **THEN:** both files get a new version with trigger `server-start`
-
-#### Scenario IFH-16: README and coverage limit
-- **GIVEN:** the released package
-- **WHEN:** the README and `faber-memory history --help` are read
-- **THEN:** the README has the instruction-file protection section and a comparison-table row, and both texts state that only the later of two changes between session starts is kept

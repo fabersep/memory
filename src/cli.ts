@@ -11,6 +11,12 @@ import {
   loadConfig,
   saveConfig,
 } from './config.js';
+import {
+  countRecentDirectSaves,
+  DIRECT_SAVE_RECENT_DAYS,
+  isDirectUserSaveOn,
+  undoDirectSave,
+} from './direct-save.js';
 import { formatDoctorReport, runDoctor } from './doctor.js';
 import {
   getDefaultBranch,
@@ -357,6 +363,23 @@ async function main(): Promise<number> {
       console.log(c.green(`Updated personal push mode to ${mode}`));
       return 0;
     }
+    if (sub === 'set-direct-save') {
+      const value = positional[1];
+      if (value !== 'on' && value !== 'off') {
+        console.error('Usage: faber-memory config set-direct-save <on|off>');
+        return 1;
+      }
+      config.directUserSave = value === 'on';
+      saveConfig(config, homeDir);
+      console.log(
+        c.green(
+          value === 'on'
+            ? 'Direct save is on: memories you ask the agent to remember are saved to personal memory at once.'
+            : 'Direct save is off: memories you ask the agent to remember wait for review like any proposal.',
+        ),
+      );
+      return 0;
+    }
     if (sub === 'unset') {
       const scope = positional[1] as 'personal' | 'team';
       if (!scope || !['personal', 'team'].includes(scope)) {
@@ -467,6 +490,24 @@ async function main(): Promise<number> {
       const ask: Ask | undefined = isInteractive() && !flags.yes ? (q) => promptLine(q) : undefined;
       await afterPersonalCommit(config, homeDir, ask);
     }
+    return 0;
+  }
+
+  if (cmd === 'undo') {
+    const config = loadConfig(homeDir);
+    const entryId = positional[0];
+    if (!entryId) {
+      console.error('Usage: faber-memory undo <entry-id>   (undo a memory saved directly on your word)');
+      return 1;
+    }
+    const res = undoDirectSave(config, entryId, homeDir);
+    for (const m of res.messages) console.log(m);
+    if (!res.ok) {
+      for (const e of res.errors) printErrorWithHelp(e);
+      return 1;
+    }
+    const ask: Ask | undefined = isInteractive() && !flags.yes ? (q) => promptLine(q) : undefined;
+    await afterPersonalCommit(config, homeDir, ask);
     return 0;
   }
 
@@ -698,6 +739,9 @@ async function main(): Promise<number> {
           if (p.forceNew && p.reason) {
             console.log(`${c.yellow('force_new reason:')} ${p.reason}`);
           }
+          if (p.source === 'user') {
+            console.log(`${c.green('User asked:')} "${p.userQuote || ''}"`);
+          }
           console.log(c.dim(hr('─', 68)));
 
           const bodyLines = p.body.split('\n');
@@ -842,6 +886,9 @@ async function main(): Promise<number> {
       );
       const reminder = getUnpushedReminder(config, homeDir);
       if (reminder) console.log(c.yellow(`  ${reminder}`));
+      console.log(
+        `  Direct save: ${isDirectUserSaveOn(config) ? 'on' : 'off'} (${countRecentDirectSaves(homeDir)} in the last ${DIRECT_SAVE_RECENT_DAYS} days)`,
+      );
     }
     console.log(
       `  Project root: ${projectRes.projectRoot || 'none'} (source: ${projectRes.source})`,
@@ -860,6 +907,7 @@ async function main(): Promise<number> {
       const isStale = nowMs - Date.parse(p.createdAt) > staleMs;
       const flagsList: string[] = [p.status];
       if (isStale) flagsList.push(`STALE (${ageDays}d > ${config.staleDays}d)`);
+      if (p.source === 'user') flagsList.push('user asked');
       console.log(`  - ${p.id} [${p.scope}/${p.action}] (${flagsList.join(', ')}): ${p.summary}`);
       if (p.status === 'awaiting_commit' && p.targetFilePath) {
         console.log(`    file: ${p.targetFilePath} — run "git add ${p.targetFilePath} && git commit" to activate`);
@@ -1108,7 +1156,7 @@ Commands:
   setup --read-only <git-url> [path]     (a host that only reads, e.g. a server)
   remote add <git-url> [--allow-public] | remote remove
   push
-  config [set-path <personal|team> <new-path> | set-submit-mode <auto|pr> | set-push-mode <ask|auto|never> | unset <personal|team>]
+  config [set-path <personal|team> <new-path> | set-submit-mode <auto|pr> | set-push-mode <ask|auto|never> | set-direct-save <on|off> | unset <personal|team>]
   init [folder] [--remote <git-url>] [--preview | --undo] [--engine claude-code,antigravity,claude-desktop,cursor,codex] [--project-hint]
   compile [--check] [--repo <dir>]
   sync [--timeout <ms>]
@@ -1119,6 +1167,7 @@ Commands:
   web [--port <n>] [--no-open] [--idle-timeout <min>] [--read-only]
   approve <proposal-id> [...] [--mode auto|pr] [--yes]
   reject <proposal-id> | reject --all [--yes]
+  undo <entry-id> [--yes]                (undo a memory saved directly on your word)
   reset [--include-personal-repo] [--yes]
   import --from <markdown-dir|claude-memory|agents-md|cursor-rules> <path> [--scope personal|team|project] [--split-headings] [--normalize-paths] [--approve]
   serve

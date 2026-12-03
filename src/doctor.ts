@@ -8,6 +8,7 @@ import { BLOCK_END, BLOCK_START, getEngineSpecs, getUserHome } from './init.js';
 import { CompileMetricEvent, readMetrics } from './metrics.js';
 import { getAheadInfo, getUnpushedReminder, readPersonalRemoteState } from './personal-remote.js';
 import { listAllProposals } from './proposals.js';
+import { countRecentDirectSaves, DIRECT_SAVE_RECENT_DAYS, isDirectUserSaveOn } from './direct-save.js';
 import { L0_CHURN_WARN_THRESHOLD } from './stats.js';
 import { loadScopeFromHead, PROJECT_MEMORY_REL_DIR, resolveProjectRoot } from './store.js';
 import { MemoryEntry, UserConfig } from './types.js';
@@ -464,6 +465,12 @@ export function runDoctor(options: {
     queueStatus = 'WARN';
     queueDetails.push(`${awaitingCommitCount} project proposal(s) awaiting git commit.`);
   }
+
+  // 06 FR-06: direct saves are information, never a failure.
+  const recentDirect = countRecentDirectSaves(homeDir);
+  queueDetails.push(
+    `Direct save is ${config && !isDirectUserSaveOn(config) ? 'off' : 'on'}; ${recentDirect} memor${recentDirect === 1 ? 'y' : 'ies'} added directly on the user's word in the last ${DIRECT_SAVE_RECENT_DAYS} days.`,
+  );
 
   if (queueStatus === 'WARN') {
     queueHint = 'Run "faber-memory status" and "faber-memory review" to resolve queued proposals.';

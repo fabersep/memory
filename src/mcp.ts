@@ -5,9 +5,29 @@ import { getCompiledL0Path, getHomeDir, loadConfig } from './config.js';
 import { compileGlobalL0 } from './compiler.js';
 import { getHeadSha } from './git.js';
 import { formatHygieneErrors, scanHygiene } from './hygiene.js';
-import { getUnpushedReminder, isReadOnlyRoot, READ_ONLY_MESSAGE } from './personal-remote.js';
+import {
+  getAheadInfo,
+  getPushMode,
+  getUnpushedReminder,
+  isReadOnlyRoot,
+  pullRebaseBeforeCommit,
+  pushPersonalRoot,
+  READ_ONLY_MESSAGE,
+} from './personal-remote.js';
 import { appendMetric, MAX_GET_FOUND_IDS, ProposeOutcome } from './metrics.js';
-import { createProposal, reconcileAwaitingCommitProposals } from './proposals.js';
+import {
+  buildProposal,
+  CACHE_GUIDANCE_NOTE,
+  createProposal,
+  reconcileAwaitingCommitProposals,
+} from './proposals.js';
+import {
+  DIRECT_SAVE_SESSION_CAP,
+  directSavePersonal,
+  followRebasedDirectSave,
+  isDirectUserSaveOn,
+  MAX_USER_QUOTE_CHARS,
+} from './direct-save.js';
 import { loadAllScopes, LoadedAllScopes, resolveProjectRoot } from './store.js';
 import { syncAllRoots } from './sync.js';
 import { getPackageVersion } from './version.js';
@@ -16,10 +36,34 @@ import {
   EntryType,
   L0Mode,
   ProposalAction,
+  ProposalSource,
   Scope,
+  StagedReason,
   UserConfig,
   VALID_TYPES,
 } from './types.js';
+
+type ToolResponse = { content: { type: 'text'; text: string }[]; isError?: boolean };
+
+interface ProposeHandled {
+  response: ToolResponse;
+  payload?: Record<string, unknown>;
+  directSaved?: boolean;
+  /** Full SHA of the direct-save commit. */
+  commit?: string;
+  /** Check-only pass: every validation passed. */
+  checksPassed?: boolean;
+  /** Check-only pass: the call would be saved directly. */
+  directEligible?: boolean;
+}
+
+const STAGED_REASON_TEXT: Record<StagedReason, string> = {
+  scope: 'only personal memories are saved directly; this one waits for review',
+  disabled: 'direct save is off (faber-memory config set-direct-save on); this one waits for review',
+  session_cap: 'the direct-save limit for this session is reached; this one waits for review',
+  l0_budget: 'the startup index is full; trim it, then approve this one',
+  compile_error: 'the startup index did not compile with this entry; it waits for review',
+};
 
 interface JsonRpcRequest {
   jsonrpc: '2.0';
@@ -57,7 +101,8 @@ export const MCP_TOOLS = [
   {
     name: 'memory_propose',
     description:
-      'Propose a durable rule, decision, lesson or preference you learned (or a fix to an existing entry). Goes to pre-memory for human approval; never edits active memory.',
+      'Propose a durable rule, decision, lesson or preference you learned (or a fix to an existing entry). Goes to pre-memory for human approval; never edits active memory. ' +
+      'Only when the user explicitly asks you to remember or add something, pass source "user" and their exact words in user_quote: a personal memory is then saved at once and listed in the startup index from the next session; tell the user what was saved. Things you decide to save yourself use the default source.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -72,6 +117,8 @@ export const MCP_TOOLS = [
         l0: { type: 'string', enum: ['none', 'line', 'body'] },
         force_new: { type: 'boolean' },
         reason: { type: 'string' },
+        source: { type: 'string', enum: ['agent', 'user'], default: 'agent' },
+        user_quote: { type: 'string', description: 'The user\'s exact words asking for this memory (required when source is "user").' },
       },
       required: ['action', 'scope', 'summary', 'type', 'body'],
     },
@@ -89,6 +136,9 @@ export class FaberMemoryMcpServer {
   private startupWarnings: string[] = [];
   private unpushedReminderShown = false;
   private startupPullPromise: Promise<void> | null = null;
+  private directSaveCount = 0;
+  /** Keeps stdio responses in request order while a direct save awaits pull/push. */
+  private queue: Promise<void> = Promise.resolve();
 
   constructor(options: {
     homeDir?: string;
@@ -160,10 +210,10 @@ export class FaberMemoryMcpServer {
     return { config, loaded: this.lastLoaded };
   }
 
-  private drainWarnings(loaded: LoadedAllScopes): string[] {
+  private drainWarnings(loaded: LoadedAllScopes, withReminder = true): string[] {
     const warnings = [...this.startupWarnings, ...loaded.uncommittedWarnings, ...loaded.shadowWarnings];
     this.startupWarnings = [];
-    if (!this.unpushedReminderShown) {
+    if (withReminder && !this.unpushedReminderShown) {
       // Feature 03 FR-03: once per server process, never in L0 or the tool list.
       this.unpushedReminderShown = true;
       const reminder = getUnpushedReminder(loadConfig(this.homeDir), this.homeDir);
@@ -280,112 +330,134 @@ export class FaberMemoryMcpServer {
     }
 
     if (name === 'memory_propose') {
-      const { config, loaded } = this.refreshIndexIfNeeded();
-      const action = String(args.action || '') as ProposalAction;
-      const scope = String(args.scope || '') as Scope;
-      const summary = typeof args.summary === 'string' ? args.summary.trim() : '';
-      const type = String(args.type || '') as EntryType;
-      const body = typeof args.body === 'string' ? args.body.trim() : '';
-      const targetId = typeof args.target_id === 'string' ? args.target_id.trim() : undefined;
-      const entryId = typeof args.entry_id === 'string' ? args.entry_id.trim() : undefined;
-      const tags = Array.isArray(args.tags) ? args.tags.map(String) : [];
-      const l0 = typeof args.l0 === 'string' ? (args.l0 as L0Mode) : undefined;
-      const forceNew = Boolean(args.force_new);
-      const reason = typeof args.reason === 'string' ? args.reason.trim() : undefined;
+      return this.handlePropose(args).response;
+    }
 
-      const metricScope: Scope = ['team', 'personal', 'project'].includes(scope)
-        ? scope
-        : 'personal';
-      const metricAction: ProposalAction = ['create', 'update', 'supersede'].includes(action)
-        ? action
-        : 'create';
-      const recordPropose = (
-        outcome: ProposeOutcome,
-        hygieneCategory?: 'secret' | 'machine-path',
-      ) => {
-        appendMetric(
-          {
-            type: 'propose',
-            ts: new Date().toISOString(),
-            source: 'mcp',
-            scope: metricScope,
-            action: metricAction,
-            outcome,
-            ...(hygieneCategory ? { hygiene_category: hygieneCategory } : {}),
-          },
-          this.homeDir,
-        );
-      };
+    return errorResponse(`Unknown tool: ${name}`);
+  }
 
-      if (!['create', 'update', 'supersede'].includes(action)) {
-        recordPropose('validation_error');
-        return errorResponse('Invalid action; expected create, update, or supersede.');
-      }
-      if (!['team', 'personal', 'project'].includes(scope)) {
-        recordPropose('validation_error');
-        return errorResponse('Invalid scope; expected team, personal, or project.');
-      }
-      if (!summary) {
-        recordPropose('validation_error');
-        return errorResponse('summary is required.');
-      }
-      if (!VALID_TYPES.includes(type)) {
-        recordPropose('validation_error');
-        return errorResponse(`Invalid type; expected one of: ${VALID_TYPES.join(', ')}`);
-      }
-      if (!body) {
-        recordPropose('validation_error');
-        return errorResponse('body is required.');
-      }
+  /**
+   * 06 FR-01..FR-08 (and 01 FR-05): validate, then stage in pre-memory, or, for a
+   * user-dictated personal memory, save it directly. Pull and push are done by
+   * `handleToolCallAsync`; this synchronous path keeps a direct save local.
+   */
+  private handlePropose(
+    args: Record<string, unknown>,
+    extraWarnings: string[] = [],
+    checkOnly = false,
+  ): ProposeHandled {
+    const { config, loaded } = this.refreshIndexIfNeeded();
+    const action = String(args.action || '') as ProposalAction;
+    const scope = String(args.scope || '') as Scope;
+    const summary = typeof args.summary === 'string' ? args.summary.trim() : '';
+    const type = String(args.type || '') as EntryType;
+    const body = typeof args.body === 'string' ? args.body.trim() : '';
+    const targetId = typeof args.target_id === 'string' ? args.target_id.trim() : undefined;
+    const entryId = typeof args.entry_id === 'string' ? args.entry_id.trim() : undefined;
+    const tags = Array.isArray(args.tags) ? args.tags.map(String) : [];
+    let l0 = typeof args.l0 === 'string' ? (args.l0 as L0Mode) : undefined;
+    const forceNew = Boolean(args.force_new);
+    const reason = typeof args.reason === 'string' ? args.reason.trim() : undefined;
+    const rawSource = args.source === undefined || args.source === null ? 'agent' : String(args.source);
+    const source: ProposalSource = rawSource === 'user' ? 'user' : 'agent';
+    const userQuote =
+      source === 'user' && typeof args.user_quote === 'string' ? args.user_quote.trim() : '';
 
-      if (scope === 'personal' && isReadOnlyRoot(config.roots.personal)) {
-        recordPropose('validation_error');
-        return errorResponse(READ_ONLY_MESSAGE);
-      }
+    const metricScope: Scope = ['team', 'personal', 'project'].includes(scope)
+      ? scope
+      : 'personal';
+    const metricAction: ProposalAction = ['create', 'update', 'supersede'].includes(action)
+      ? action
+      : 'create';
+    const recordPropose = (
+      outcome: ProposeOutcome,
+      hygieneCategory?: 'secret' | 'machine-path',
+    ) => {
+      // A check-only pass (before the pull) records nothing; the real pass does.
+      if (checkOnly) return;
+      appendMetric(
+        {
+          type: 'propose',
+          ts: new Date().toISOString(),
+          source: 'mcp',
+          scope: metricScope,
+          action: metricAction,
+          outcome,
+          ...(hygieneCategory ? { hygiene_category: hygieneCategory } : {}),
+          origin: source,
+        },
+        this.homeDir,
+      );
+    };
+    const fail = (message: string, extra?: Record<string, unknown>): ProposeHandled => {
+      recordPropose('validation_error');
+      return { response: errorResponse(message, extra) };
+    };
 
-      // Validate target_id for update / supersede (AC-08c1, AC-08c2)
-      if (action === 'update' || action === 'supersede') {
-        if (!targetId) {
-          recordPropose('validation_error');
-          return errorResponse(`target_id is required when action is "${action}".`);
-        }
-        const exists = loaded.activeEntries.some((e) => e.id === targetId && e.scope === scope) ||
-          loaded.activeEntries.some((e) => e.id === targetId);
-        if (!exists) {
-          recordPropose('validation_error');
-          return errorResponse(`Target entry "${targetId}" not found in active memory.`);
-        }
-      }
+    if (rawSource !== 'agent' && rawSource !== 'user') {
+      return fail('Invalid source; expected "agent" or "user".');
+    }
+    if (source === 'user' && !userQuote) {
+      return fail('user_quote is required when source is "user": pass the user\'s exact words.');
+    }
+    if (userQuote.length > MAX_USER_QUOTE_CHARS) {
+      return fail(`user_quote is too long (max ${MAX_USER_QUOTE_CHARS} characters).`);
+    }
+    if (!['create', 'update', 'supersede'].includes(action)) {
+      return fail('Invalid action; expected create, update, or supersede.');
+    }
+    if (!['team', 'personal', 'project'].includes(scope)) {
+      return fail('Invalid scope; expected team, personal, or project.');
+    }
+    if (!summary) return fail('summary is required.');
+    if (!VALID_TYPES.includes(type)) {
+      return fail(`Invalid type; expected one of: ${VALID_TYPES.join(', ')}`);
+    }
+    if (!body) return fail('body is required.');
 
-      // Hygiene scan (AC-20a)
-      const hygieneFindings = scanHygiene(`${summary}\n${body}`);
-      if (hygieneFindings.length > 0) {
-        const hasSecret = hygieneFindings.some((f) => f.category === 'secret');
-        recordPropose('hygiene_blocked', hasSecret ? 'secret' : 'machine-path');
-        return errorResponse(
+    if (scope === 'personal' && isReadOnlyRoot(config.roots.personal)) {
+      return fail(READ_ONLY_MESSAGE);
+    }
+
+    // Validate target_id for update / supersede (AC-08c1, AC-08c2)
+    if (action === 'update' || action === 'supersede') {
+      if (!targetId) return fail(`target_id is required when action is "${action}".`);
+      const exists = loaded.activeEntries.some((e) => e.id === targetId && e.scope === scope) ||
+        loaded.activeEntries.some((e) => e.id === targetId);
+      if (!exists) return fail(`Target entry "${targetId}" not found in active memory.`);
+    }
+
+    // Hygiene scan (AC-20a; 06 FR-02 adds the quote)
+    const hygieneFindings = scanHygiene(`${summary}\n${body}${userQuote ? `\n${userQuote}` : ''}`);
+    if (hygieneFindings.length > 0) {
+      const hasSecret = hygieneFindings.some((f) => f.category === 'secret');
+      recordPropose('hygiene_blocked', hasSecret ? 'secret' : 'machine-path');
+      return {
+        response: errorResponse(
           `Hygiene scan rejected proposal:\n${formatHygieneErrors(hygieneFindings)}`,
           { findings: hygieneFindings },
-        );
-      }
+        ),
+      };
+    }
 
-      // Near-duplicate check on create (AC-10, AC-11)
-      if (action === 'create') {
-        if (forceNew && !reason) {
-          recordPropose('validation_error');
-          return errorResponse('A non-empty "reason" is required when force_new is true.');
-        }
-        if (!forceNew) {
-          const pending = reconcileAwaitingCommitProposals(this.homeDir);
-          const matches = findNearDuplicates(
-            summary,
-            body,
-            loaded.activeEntries,
-            pending,
-            config.similarityThreshold,
-          );
-          if (matches.length > 0) {
-            recordPropose('duplicate_blocked');
-            return errorResponse(
+    // Near-duplicate check on create (AC-10, AC-11)
+    if (action === 'create') {
+      if (forceNew && !reason) {
+        return fail('A non-empty "reason" is required when force_new is true.');
+      }
+      if (!forceNew) {
+        const pending = reconcileAwaitingCommitProposals(this.homeDir);
+        const matches = findNearDuplicates(
+          summary,
+          body,
+          loaded.activeEntries,
+          pending,
+          config.similarityThreshold,
+        );
+        if (matches.length > 0) {
+          recordPropose('duplicate_blocked');
+          return {
+            response: errorResponse(
               'Near-duplicate entry found. Use action "update" or "supersede", or pass force_new: true with a reason.',
               {
                 matches: matches.map((m) => ({
@@ -396,79 +468,177 @@ export class FaberMemoryMcpServer {
                   similarity: m.similarity,
                 })),
               },
-            );
-          }
+            ),
+          };
         }
-      }
-
-      try {
-        const proposal = createProposal(
-          config,
-          {
-            scope,
-            action,
-            entryId,
-            targetId,
-            summary,
-            type,
-            tags,
-            l0,
-            body,
-            forceNew,
-            reason,
-            projectRootPath:
-              scope === 'project' ? loaded.projectResolution.projectRoot : undefined,
-          },
-          this.homeDir,
-        );
-        recordPropose('staged');
-        // 01 FR-04 amendment: say what the similarity check found, without blocking.
-        const similar =
-          action === 'create'
-            ? findRelatedEntries(
-                summary,
-                body,
-                loaded.activeEntries,
-                reconcileAwaitingCommitProposals(this.homeDir).filter((p) => p.id !== proposal.id),
-                config.similarityHintFloor ?? DEFAULT_SIMILARITY_HINT_FLOOR,
-                config.similarityThreshold,
-              ).map((m) => ({ id: m.id, scope: m.scope, summary: m.summary, pending: m.pending, similarity: m.similarity }))
-            : [];
-        this.lastHeadSignature = '';
-        const warnings = this.drainWarnings(loaded);
-        return {
-          content: [
-            {
-              type: 'text',
-              text: JSON.stringify(
-                {
-                  status: 'staged',
-                  proposal_id: proposal.id,
-                  entry_id: proposal.entryId,
-                  scope: proposal.scope,
-                  ...(action === 'create'
-                    ? {
-                        similar,
-                        ...(similar.length > 0
-                          ? { similar_note: 'a related entry exists; prefer update if it is the same fact' }
-                          : {}),
-                      }
-                    : {}),
-                  warnings,
-                },
-                null,
-                2,
-              ),
-            },
-          ],
-        };
-      } catch (err: unknown) {
-        recordPropose('validation_error');
-        return errorResponse(err instanceof Error ? err.message : String(err));
       }
     }
 
-    return errorResponse(`Unknown tool: ${name}`);
+    // 06 FR-03: a rule the user dictates always reaches the startup index.
+    let l0Note: string | undefined;
+    if (source === 'user' && scope !== 'project' && l0 !== 'body' && l0 !== 'line') {
+      l0Note = `l0 set to "line" (was ${l0 ? `"${l0}"` : 'not set'}): a memory the user asks for is listed in the startup index.`;
+      l0 = 'line';
+    }
+
+    let stagedReason: StagedReason | undefined;
+    if (source === 'user') {
+      stagedReason = this.directSaveBlocker(config, scope);
+    }
+    if (checkOnly) {
+      return { response: jsonResponse({}), checksPassed: true, directEligible: source === 'user' && !stagedReason };
+    }
+
+    const input = {
+      scope,
+      action,
+      entryId,
+      targetId,
+      summary,
+      type,
+      tags,
+      l0,
+      body,
+      forceNew,
+      reason,
+      projectRootPath: scope === 'project' ? loaded.projectResolution.projectRoot : undefined,
+      ...(source === 'user' ? { source, userQuote } : {}),
+    };
+
+    try {
+      let stagedErrors: string[] = [];
+      if (source === 'user' && !stagedReason) {
+        const proposal = buildProposal(config, input);
+        const saved = directSavePersonal(config, proposal, this.homeDir);
+        if (saved.ok) {
+          this.directSaveCount++;
+          recordPropose('direct_saved');
+          this.lastHeadSignature = '';
+          // The unpushed reminder is decided after the push step (03 FR-03, 06 FR-02).
+          const warnings = [...extraWarnings, ...this.drainWarnings(loaded, false)];
+          this.unpushedReminderShown = false;
+          const payload: Record<string, unknown> = {
+            status: 'saved',
+            entry_id: proposal.entryId,
+            scope: 'personal',
+            commit: saved.commit.slice(0, 7),
+            l0: proposal.l0,
+            ...(l0Note ? { l0_note: l0Note } : {}),
+            push: 'local',
+            note: CACHE_GUIDANCE_NOTE,
+            tell_user:
+              `Saved to your personal memory: "${proposal.summary}". It is in the startup index from your next session. ` +
+              `To undo: faber-memory undo ${proposal.entryId}`,
+            warnings,
+          };
+          return { response: jsonResponse(payload), payload, directSaved: true, commit: saved.commit };
+        }
+        stagedReason = saved.stagedReason;
+        stagedErrors = saved.errors;
+      }
+
+      const proposal = createProposal(
+        config,
+        { ...input, ...(stagedReason ? { stagedReason } : {}) },
+        this.homeDir,
+      );
+      recordPropose('staged');
+      // 01 FR-04 amendment: say what the similarity check found, without blocking.
+      const similar =
+        action === 'create'
+          ? findRelatedEntries(
+              summary,
+              body,
+              loaded.activeEntries,
+              reconcileAwaitingCommitProposals(this.homeDir).filter((p) => p.id !== proposal.id),
+              config.similarityHintFloor ?? DEFAULT_SIMILARITY_HINT_FLOOR,
+              config.similarityThreshold,
+            ).map((m) => ({ id: m.id, scope: m.scope, summary: m.summary, pending: m.pending, similarity: m.similarity }))
+          : [];
+      this.lastHeadSignature = '';
+      const warnings = [...extraWarnings, ...stagedErrors, ...this.drainWarnings(loaded)];
+      const payload: Record<string, unknown> = {
+        status: 'staged',
+        proposal_id: proposal.id,
+        entry_id: proposal.entryId,
+        scope: proposal.scope,
+        ...(stagedReason ? { staged_reason: stagedReason, staged_note: STAGED_REASON_TEXT[stagedReason] } : {}),
+        ...(l0Note ? { l0_note: l0Note } : {}),
+        ...(action === 'create'
+          ? {
+              similar,
+              ...(similar.length > 0
+                ? { similar_note: 'a related entry exists; prefer update if it is the same fact' }
+                : {}),
+            }
+          : {}),
+        warnings,
+      };
+      return { response: jsonResponse(payload), payload };
+    } catch (err: unknown) {
+      return fail(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  /** 06 FR-02/FR-05/FR-06: why a user-dictated call must be staged, or undefined when it can be saved directly. */
+  private directSaveBlocker(config: UserConfig, scope: Scope): StagedReason | undefined {
+    if (scope !== 'personal' || !config.roots.personal) return 'scope';
+    if (!isDirectUserSaveOn(config)) return 'disabled';
+    if (this.directSaveCount >= DIRECT_SAVE_SESSION_CAP) return 'session_cap';
+    return undefined;
+  }
+
+  /**
+   * Like `handleToolCall`, but a user-dictated personal save pulls before it commits
+   * (03 FR-04) and pushes per `pushMode` after (03 FR-02, 06 FR-02).
+   */
+  public async handleToolCallAsync(
+    name: string,
+    args: Record<string, unknown> = {},
+  ): Promise<ToolResponse> {
+    if (name !== 'memory_propose' || args.source !== 'user') {
+      return this.handleToolCall(name, args);
+    }
+    const config = loadConfig(this.homeDir);
+    const root = config.roots.personal;
+    const extraWarnings: string[] = [];
+    // 06 FR-02: validate, scan and check duplicates first; pull only for a call that will be saved.
+    const check = this.handlePropose(args, [], true);
+    if (check.checksPassed && check.directEligible && root) {
+      // Never pull while the startup sync may still be writing the same repository.
+      if (this.startupPullPromise) await this.startupPullPromise;
+      const pullWarning = await pullRebaseBeforeCommit(root);
+      if (pullWarning) extraWarnings.push(pullWarning);
+      this.lastHeadSignature = '';
+    }
+    const handled = this.handlePropose(args, extraWarnings);
+    if (!handled.directSaved || !handled.payload || !root || !handled.commit) return handled.response;
+
+    let push: 'pushed' | 'local' | 'push_failed' = 'local';
+    if (getPushMode(root) === 'auto' && getAheadInfo(root.path).hasRemote) {
+      const res = await pushPersonalRoot(root, this.homeDir);
+      push = res.ok ? 'pushed' : 'push_failed';
+      if (!res.ok) (handled.payload.warnings as string[]).push(res.message);
+      // A push may rebase the save onto origin: keep the log, the result and L0 in step.
+      const moved = followRebasedDirectSave(config, handled.commit, this.homeDir);
+      if (moved) {
+        handled.payload.commit = moved.slice(0, 7);
+        this.lastHeadSignature = '';
+      }
+    }
+    handled.payload.push = push;
+    return jsonResponse(handled.payload);
+  }
+
+  /** JSON-RPC entry for stdio: like `handleJsonRpc`, with `tools/call` via `handleToolCallAsync`. */
+  public async handleJsonRpcAsync(req: JsonRpcRequest): Promise<Record<string, unknown> | null> {
+    if (req.method !== 'tools/call') return this.handleJsonRpc(req);
+    const params = req.params || {};
+    const res = await this.handleToolCallAsync(
+      String(params.name || ''),
+      (params.arguments as Record<string, unknown>) || {},
+    );
+    return { jsonrpc: '2.0', id: req.id ?? null, result: res };
   }
 
   public handleJsonRpc(req: JsonRpcRequest): Record<string, unknown> | null {
@@ -533,10 +703,14 @@ export class FaberMemoryMcpServer {
       if (!trimmed) return;
       try {
         const req = JSON.parse(trimmed) as JsonRpcRequest;
-        const resp = this.handleJsonRpc(req);
-        if (resp) {
-          process.stdout.write(JSON.stringify(resp) + '\n');
-        }
+        this.queue = this.queue.then(async () => {
+          const resp = await this.handleJsonRpcAsync(req).catch((err: unknown) => ({
+            jsonrpc: '2.0',
+            id: req.id ?? null,
+            error: { code: -32603, message: err instanceof Error ? err.message : String(err) },
+          }));
+          if (resp) process.stdout.write(JSON.stringify(resp) + '\n');
+        });
       } catch (err: unknown) {
         const errResp = {
           jsonrpc: '2.0',
@@ -560,4 +734,8 @@ function errorResponse(
     isError: true,
     content: [{ type: 'text' as const, text: JSON.stringify({ error: message, ...extra }, null, 2) }],
   };
+}
+
+function jsonResponse(payload: Record<string, unknown>): ToolResponse {
+  return { content: [{ type: 'text' as const, text: JSON.stringify(payload, null, 2) }] };
 }

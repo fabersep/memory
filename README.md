@@ -24,7 +24,7 @@ FaberSEP Memory started from a common setup: several AI tools on a workstation, 
 | :--- | :--- | :--- |
 | **Who can read it** | The one tool that wrote it | Claude Code, Antigravity, Cursor, Claude Desktop, Codex (manual setup) |
 | **Where it lives** | One machine | A Git repo you can clone to any machine, a server included (read-only there) |
-| **Who writes it** | The agent, silently | The agent *proposes*; you approve in a review step |
+| **Who writes it** | The agent, silently | What you tell it to remember is saved at once; what the agent decides on its own waits for your approval |
 | **History and undo** | Usually none | Every change is a Git commit |
 | **Team use** | Not shareable | Optional private team repo |
 | **Context cost** | Grows with the file | A fixed-size index (max ~1,500 tokens); details fetched on demand |
@@ -43,7 +43,7 @@ There is **no background service and no account**. `faber-memory` is a CLI plus 
    ```markdown
    <!-- faber-memory:start -->
    @/Users/you/.config/faber-memory/state/MEMORY.md
-   Use the faber-memory MCP tools: memory_search and memory_get for the details behind these lines; when you learn a durable rule, decision, lesson or preference, call memory_propose (the user approves it later; never edit memory files directly).
+   Use the faber-memory MCP tools: memory_search and memory_get for the details behind these lines; when you learn a durable rule, decision, lesson or preference, call memory_propose (the user approves it later; never edit memory files directly). When the user explicitly asks you to remember something, call memory_propose with source "user" and their exact words in user_quote; it is saved at once.
    <!-- faber-memory:end -->
    ```
 
@@ -70,13 +70,15 @@ faber-memory init      # add --preview to see the changes first
 faber-memory doctor    # every line should say PASS
 ```
 
-Open a **new** chat and tell your agent something it would otherwise get wrong, for example *"In this project we run the tests with `make test`. Remember that."* It proposes a memory. Approve it:
+Open a **new** chat and tell your agent something it would otherwise get wrong, for example *"In this project we run the tests with `make test`. Remember that."* Because you asked, it is saved at once, and the agent tells you how to undo it (`faber-memory undo <id>`).
+
+When the agent learns something on its own (say, from a failed build), it only *proposes* a memory. Approve those in the review page:
 
 ```bash
 faber-memory web       # local review UI on 127.0.0.1 (or: faber-memory review)
 ```
 
-Now any connected tool, in a new chat, knows it.
+Either way, any connected tool knows it from its next new chat.
 
 <p align="center">
   <img src="docs/assets/web-ui-review.png" alt="FaberSEP Memory local Web UI showing pending memory proposals with Approve, Edit, Reject, Skip and Commit Batch controls alongside Browse and Health tabs." width="820">

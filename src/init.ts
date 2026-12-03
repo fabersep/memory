@@ -9,7 +9,7 @@ import { UserConfig } from './types.js';
 export const BLOCK_START = '<!-- faber-memory:start -->';
 export const BLOCK_END = '<!-- faber-memory:end -->';
 export const TOOL_GUIDANCE_LINE =
-  'Use the faber-memory MCP tools: memory_search and memory_get for the details behind these lines; when you learn a durable rule, decision, lesson or preference, call memory_propose (the user approves it later; never edit memory files directly).';
+  'Use the faber-memory MCP tools: memory_search and memory_get for the details behind these lines; when you learn a durable rule, decision, lesson or preference, call memory_propose (the user approves it later; never edit memory files directly). When the user explicitly asks you to remember something, call memory_propose with source "user" and their exact words in user_quote; it is saved at once.';
 export const PROJECT_HINT_LINE = 'Project memory: run npx @fabersep/memory init';
 
 export type EngineName = 'claude-code' | 'claude-desktop' | 'antigravity' | 'cursor' | 'codex';

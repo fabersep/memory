@@ -15,6 +15,12 @@ export type ProposalAction = 'create' | 'update' | 'supersede';
 
 export type ProposalStatus = 'pending' | 'awaiting_commit' | 'push_failed';
 
+/** 06 FR-01: who asked for a memory. */
+export type ProposalSource = 'agent' | 'user';
+
+/** 06 FR-04: why a user-dictated proposal was staged instead of saved directly. */
+export type StagedReason = 'scope' | 'disabled' | 'session_cap' | 'l0_budget' | 'compile_error';
+
 export type ProjectRootSource = 'mcp-roots' | 'cwd' | 'none';
 
 export const COMPILER_VERSION = getPackageVersion();
@@ -55,6 +61,8 @@ export interface UserConfig {
   tokenBudget: number;
   staleDays: number;
   similarityThreshold: number;
+  /** 06 FR-05: save user-dictated personal memories directly (default true). */
+  directUserSave?: boolean;
   /** Lower bound for the related-entry notice on a staged create (01 FR-04 amendment). */
   similarityHintFloor?: number;
   roots: {
@@ -116,6 +124,12 @@ export interface Proposal {
   error?: string;
   projectRootPath?: string;
   targetFilePath?: string;
+  /** 06 FR-04: set to "user" when the user dictated this memory. */
+  source?: ProposalSource;
+  /** 06 FR-04: the user's verbatim words. */
+  userQuote?: string;
+  /** 06 FR-04: why it was staged instead of saved directly. */
+  stagedReason?: StagedReason;
 }
 
 export interface ProjectRootResolution {

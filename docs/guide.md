@@ -41,6 +41,7 @@ flowchart LR
    - **L1 (`memory_search`):** the agent searches with a built-in pure-JS BM25 index and gets compact summaries back. BM25 matches words, not meanings: "package manager" will not find an entry that only says "pnpm". See [why BM25](why-faber-memory.md#5-why-pure-js-bm25-instead-of-embeddings--semantic-search).
    - **L2 (`memory_get`):** the agent fetches the full Markdown body only for the entry it needs.
 3. **Agents propose; humans approve (`pre-memory`).** Active memory is read-only for agents. `memory_propose` stages a proposal in `pre-memory`; you approve it with `review` or `approve`, and approvals land in one Git commit followed by an L0 recompile.
+4. **What you dictate is saved at once.** When you explicitly tell the agent to remember something, it calls `memory_propose` with `source: "user"` and your exact words. A personal memory is then committed directly (one commit, your words in the commit message), always listed in L0, and applies from the next session. See [Memories you dictate](#memories-you-dictate).
 4. **Three scopes:**
    - **`personal`:** your own rules and preferences in a local Git repo (default `~/.faber/memory`).
    - **`team`:** shared rules in a private team Git repo.
@@ -81,7 +82,7 @@ npx @fabersep/memory init --engine claude-desktop   # Claude Desktop is not auto
 | **Cursor** | none (gap) | `~/.cursor/mcp.json` | MCP tools only |
 | **Codex** | none (gap) | none | Configure the MCP server by hand |
 
-The instruction block includes one fixed line that tells the agent to use `memory_search` / `memory_get` for details and to call `memory_propose` when it learns a durable rule, decision, lesson or preference. The line never changes between sessions, so it does not hurt prompt caching.
+The instruction block includes one fixed line that tells the agent to use `memory_search` / `memory_get` for details, to call `memory_propose` when it learns a durable rule, decision, lesson or preference, and to pass `source: "user"` with your exact words when you explicitly ask it to remember something. The line never changes between sessions, so it does not hurt prompt caching. Run `init` again after an upgrade to refresh it.
 
 `init` never changes your engine's own settings. If you use Claude Code and don't want two memory systems at once, see [disabling Claude auto-memory](troubleshooting.md#claude-auto-memory).
 
@@ -129,6 +130,19 @@ The review shows a progress line (`[ 1 / 17 ]  Approved: 0 | Rejected: 0 | Skipp
 | `q` | Quit and save (`Ctrl+C` also saves) |
 
 Shortcuts: `review --approve-all`, `approve <id1> <id2>`, `reject <id>`, `reject --all`. The new L0 applies to new sessions; reviewing at the end of a session keeps the running session's prompt cache intact.
+
+### Memories you dictate
+
+When you tell the agent "remember this" (in any language), it passes `source: "user"` and your exact words (`user_quote`) to `memory_propose`. For **personal** memory this skips review:
+
+- the hygiene scan still runs, over your words too, and blocks secrets and machine paths; the near-duplicate check still runs;
+- the entry is committed in one commit (`memory(create): <id> [user]`, with `User asked: "<your words>"` in the body) and L0 is recompiled; `l0: none` becomes `line`, so the rule is always in the startup index;
+- with push mode `auto` it is pushed; with `ask` or `never` it stays local and the unpushed reminder shows it;
+- the running session's prompt is not changed; the new L0 applies from the next session.
+
+Limits: team and project memories, a 6th dictated memory in one session, or a full L0 still go to `pre-memory` (marked "user asked" in `review` and the web UI). A read-only host refuses.
+
+See and undo: `status` and `doctor` count direct saves of the last 7 days, the web UI marks them **added directly**, and `faber-memory undo <entry-id>` (or the web UI's Undo button) reverts the save in one new commit. Turn the feature off with `faber-memory config set-direct-save off`; dictated memories then wait for review like any proposal.
 
 ## Personal remote and a second machine
 
@@ -200,7 +214,7 @@ Valid `type` values: `rule`, `decision`, `lesson`, `preference`, `reference`. Co
 
 - context size: L0 tokens, MCP tool schema tokens, corpus size;
 - retrieval: searches, gets, hit rates, and "cold" entries nobody has read lately;
-- the proposal funnel: proposed, approved, rejected, blocked by hygiene or duplicates;
+- the proposal funnel: proposed, approved, rejected, blocked by hygiene or duplicates, and memories you dictated (saved directly, staged, undone);
 - with `--cache`: the measured prompt-cache hit rate from your engine's local logs (Claude Code, Antigravity);
 - with `--share`: an anonymized benchmark card (no IDs, paths, names or models) you can post if you want.
 
@@ -253,6 +267,7 @@ npm link
 | `remote add <url> [--allow-public]` / `remote remove` | Link the personal repo to a remote, or drop the link (files and history stay). |
 | `push` | Push the personal repo's unpushed commits. |
 | `config set-push-mode <ask\|auto\|never>` | What happens after an approve commits to a remote-backed personal repo. |
+| `config set-direct-save <on\|off>` | Save memories you dictate directly (default `on`) or send them to review. |
 | `config` | Print `~/.config/faber-memory/config.json`. |
 | `config set-path <personal\|team> <new-path>` | Move a configured root, keeping its UUID. |
 | `config set-submit-mode <auto\|pr>` | Change how team approvals are pushed. |
@@ -266,6 +281,7 @@ npm link
 | `review [--approve-all] [--yes]` | Review `pre-memory` proposals interactively; `--yes` skips the push question. |
 | `approve <id...> [--mode auto\|pr] [--yes]` | Approve proposals by ID in one batch commit. |
 | `reject <id>` / `reject --all [--yes]` | Reject one or all pending proposals. |
+| `undo <entry-id> [--yes]` | Revert a memory saved directly on your word (one new commit, L0 recompiled). |
 | `reset [--include-personal-repo] [--yes]` | Undo wiring and delete local state. |
 | `import --from <type> <path> [--scope ...] [--split-headings] [--normalize-paths] [--approve]` | Import existing notes into `pre-memory`. |
 | `serve` | Run the 3-tool stdio MCP server (your engine's MCP config calls this). |
@@ -279,7 +295,7 @@ The server exposes exactly three tools (a few hundred tokens of schema in total)
 | :--- | :--- |
 | `memory_search` | BM25 search over active `team`, `personal` and `project` entries; returns compact L1 summaries. An empty query lists entries. Reindexes when Git `HEAD` changes. |
 | `memory_get` | Full L2 Markdown body, frontmatter and links for one or more IDs. |
-| `memory_propose` | Stage a `create`, `update` or `supersede` proposal in `pre-memory` for human approval. Never writes active memory. |
+| `memory_propose` | Stage a `create`, `update` or `supersede` proposal in `pre-memory` for human approval. With `source: "user"` and `user_quote` (only when the user asked), a personal memory is saved directly instead; see [Memories you dictate](#memories-you-dictate). |
 
 ## Specs
 
@@ -289,3 +305,4 @@ This repository follows the [FaberSEP Spec](https://github.com/fabersep/spec) st
 - [01 Core memory](features/01-core-memory/prd.md) and its [acceptance criteria](features/01-core-memory/acceptance_criteria.md)
 - [02 Metrics and stats](features/02-metrics-and-stats/prd.md) and its [acceptance criteria](features/02-metrics-and-stats/acceptance_criteria.md)
 - [03 Personal remote](features/03-personal-remote/prd.md) and its [acceptance criteria](features/03-personal-remote/acceptance_criteria.md)
+- [06 User-dictated memory](features/06-user-dictated-memory/prd.md) and its [acceptance criteria](features/06-user-dictated-memory/acceptance_criteria.md)

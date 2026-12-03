@@ -117,6 +117,12 @@ export interface StatsReport {
       awaitingCommit: number;
       rejected: number;
     };
+    /** 06 FR-08: memories the user dictated. */
+    userDictated: {
+      directSaved: number;
+      staged: number;
+      undone: number;
+    };
   };
   cache?: CacheAnalysisResult;
 }
@@ -161,6 +167,8 @@ export interface ShareableBenchmarkJson {
     pushFailed: number;
     awaitingCommit: number;
     rejected: number;
+    directSaved: number;
+    userDictatedStaged: number;
   };
   cache?: Partial<
     Record<
@@ -259,6 +267,7 @@ export function computeStats(options: {
           awaitingCommit: 0,
           rejected: 0,
         },
+        userDictated: { directSaved: 0, staged: 0, undone: 0 },
       },
     };
   }
@@ -417,13 +426,16 @@ export function computeStats(options: {
       awaitingCommit: 0,
       rejected: 0,
     },
+    userDictated: { directSaved: 0, staged: 0, undone: 0 },
   };
 
   for (const ev of windowEvents) {
     if (ev.type === 'propose') {
       const p = ev as ProposeMetricEvent;
       const bucket = p.source === 'import' ? funnel.bySource.import : funnel.bySource.mcp;
-      if (p.outcome === 'staged') bucket.staged++;
+      if (p.origin === 'user' && p.outcome === 'staged') funnel.userDictated.staged++;
+      if (p.outcome === 'direct_saved') funnel.userDictated.directSaved++;
+      else if (p.outcome === 'staged') bucket.staged++;
       else if (p.outcome === 'duplicate_blocked') bucket.duplicateBlocked++;
       else if (p.outcome === 'validation_error') bucket.validationError++;
       else if (p.outcome === 'hygiene_blocked') {
@@ -438,6 +450,7 @@ export function computeStats(options: {
       else if (r.outcome === 'push_failed') funnel.reviewOutcomes.pushFailed++;
       else if (r.outcome === 'awaiting_commit') funnel.reviewOutcomes.awaitingCommit++;
       else if (r.outcome === 'rejected') funnel.reviewOutcomes.rejected++;
+      else if (r.outcome === 'undone') funnel.userDictated.undone++;
     }
   }
 
@@ -518,6 +531,7 @@ export function buildShareableBenchmark(report: StatsReport): ShareableBenchmark
   const mcpSrc = report.funnel.bySource.mcp;
   const impSrc = report.funnel.bySource.import;
   const proposedMcp =
+    report.funnel.userDictated.directSaved +
     mcpSrc.staged +
     mcpSrc.duplicateBlocked +
     mcpSrc.hygieneBlockedSecret +
@@ -571,6 +585,8 @@ export function buildShareableBenchmark(report: StatsReport): ShareableBenchmark
       pushFailed: report.funnel.reviewOutcomes.pushFailed,
       awaitingCommit: report.funnel.reviewOutcomes.awaitingCommit,
       rejected: report.funnel.reviewOutcomes.rejected,
+      directSaved: report.funnel.userDictated.directSaved,
+      userDictatedStaged: report.funnel.userDictated.staged,
     },
   };
 
@@ -634,6 +650,7 @@ export function formatShareableMarkdown(card: ShareableBenchmarkJson): string {
   lines.push(
     `| Pre-memory funnel (staged / dupes / hygiene) | ${card.funnel.staged} / ${card.funnel.duplicateBlocked} / ${card.funnel.hygieneBlockedSecret + card.funnel.hygieneBlockedMachinePath} |`,
   );
+  lines.push(`| Direct saves (user asked) | ${card.funnel.directSaved} |`);
 
   if (card.cache) {
     for (const engineKey of ['claude-code', 'antigravity'] as const) {
@@ -777,6 +794,10 @@ export function formatStatsReport(report: StatsReport): string {
   const ro = report.funnel.reviewOutcomes;
   lines.push(
     `  Review outcomes: approved_committed=${ro.approvedCommitted}, approved_pushed=${ro.approvedPushed}, approved_pr=${ro.approvedPr}, push_failed=${ro.pushFailed}, awaiting_commit=${ro.awaitingCommit}, rejected=${ro.rejected}`,
+  );
+  const ud = report.funnel.userDictated;
+  lines.push(
+    `  User asked: direct_saved=${ud.directSaved}, staged=${ud.staged} (counted in MCP staged above), undone=${ud.undone}`,
   );
 
   // Cache report

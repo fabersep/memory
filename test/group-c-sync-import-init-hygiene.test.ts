@@ -193,7 +193,7 @@ test('AC-19a: init --preview shows the diff without modifying any file', () => {
 
   const res = runCli(['init', '--preview', '--engine', 'claude-code'], { homeDir, userHome });
   assert.equal(res.status, 0, res.stderr);
-  assert.ok(res.stdout.includes('Preview only'));
+  assert.ok(res.stdout.includes('Preview: nothing was written'), res.stdout);
   assert.equal(fs.readFileSync(claudeMd, 'utf8'), '# Existing rules\n');
   assert.ok(!fs.existsSync(path.join(userHome, '.claude.json')));
 });
@@ -287,7 +287,7 @@ test('AC-19d: GAP engine receives MCP-only wiring and optional project hint stay
     userHome,
   });
   assert.equal(res.status, 0, res.stderr);
-  assert.ok(res.stdout.includes('GAP'));
+  assert.ok(res.stdout.includes('memory tools only'), res.stdout);
   assert.ok(res.stdout.includes(PROJECT_HINT_LINE));
   assert.ok(fs.existsSync(path.join(userHome, '.cursor', 'mcp.json')));
 });

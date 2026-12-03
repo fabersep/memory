@@ -22,7 +22,7 @@ FaberSEP Memory started from a common setup: several AI tools on a workstation, 
 
 | | Built-in agent memory | FaberSEP Memory |
 | :--- | :--- | :--- |
-| **Who can read it** | The one tool that wrote it | Claude Code, Antigravity, Cursor, Claude Desktop, Codex (manual setup) |
+| **Who can read it** | The one tool that wrote it | Claude Code, Antigravity, Codex, Cursor, Claude Desktop |
 | **Where it lives** | One machine | A Git repo you can clone to any machine, a server included (read-only there) |
 | **Who writes it** | The agent, silently | What you tell it to remember is saved at once; what the agent decides on its own waits for your approval |
 | **History and undo** | Usually none | Every change is a Git commit |
@@ -56,9 +56,9 @@ There is **no background service and no account**. `faber-memory` is a CLI plus 
 | Antigravity | `~/.gemini/GEMINI.md` | `~/.gemini/config/mcp_config.json` |
 | Cursor | none | `~/.cursor/mcp.json` |
 | Claude Desktop | none | `claude_desktop_config.json` (`--engine claude-desktop`) |
-| Codex | none | add the MCP server by hand |
+| Codex (CLI and app) | `~/.codex/AGENTS.md` | `~/.codex/config.toml` |
 
-Every touched file gets a `.bak` backup. `init --preview` shows the exact diff first, and `init --undo` removes the block and the MCP entry and leaves your notes alone. Details: [Connecting engines](docs/guide.md#connecting-engines-init).
+Every touched file gets a `.bak` backup. `init` prints one line per tool; `init --details` shows each file change, `init --preview` shows what would change first, and `init --undo` removes the block and the MCP entry and leaves your notes alone. Details: [Connecting engines](docs/guide.md#connecting-engines-init).
 
 ## Get started
 

@@ -138,11 +138,16 @@ test('v0.1.1: reject --all, config unset, reset, and Before/After init formattin
   const env = { FABER_MEMORY_HOME: homeDir, FABER_USER_HOME: tmp };
   assert.equal(runCli(['setup', personalDir], env).status, 0);
 
-  // init dry-run prints Before/After
+  // init preview prints a plain summary; Before/After only with --details
   const dry = runCli(['init', '--preview'], env);
   assert.equal(dry.status, 0);
-  assert.match(dry.stdout, /Before:/);
-  assert.match(dry.stdout, /After:/);
+  assert.match(dry.stdout, /Claude Code\s+would be connected/);
+  assert.doesNotMatch(dry.stdout, /Before:/);
+  assert.match(dry.stdout, /faber-memory init --preview --details/);
+  const dryDetails = runCli(['init', '--preview', '--details'], env);
+  assert.equal(dryDetails.status, 0);
+  assert.match(dryDetails.stdout, /Before:/);
+  assert.match(dryDetails.stdout, /After:/);
 
   const formatted = formatPlanBeforeAfter(
     {

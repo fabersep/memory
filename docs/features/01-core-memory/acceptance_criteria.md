@@ -3,7 +3,7 @@ id: feature.faber-memory.acceptance_criteria
 type: acceptance_criteria
 feature: faber-memory
 status: verified
-last_updated: 2026-11-26
+last_updated: 2026-12-03
 ---
 
 # FaberSEP Memory (`@fabersep/memory`) — Acceptance Criteria (BDD)
@@ -63,13 +63,15 @@ last_updated: 2026-11-26
 | `AC-17` | `FR-07` | Happy Path | Deterministic `import` converts `markdown-dir` into `pre-memory` without altering source files | `Passed` |
 | `AC-18a` | `FR-07` | Edge Case | Importing `claude-memory` reports duplicates and prints auto-memory disable guidance | `Passed` |
 | `AC-18b` | `FR-07` | Happy Path | Importing `agents-md` or `cursor-rules` creates whole-file proposal by default and splits with `--split-headings` | `Passed` |
-| `AC-19a` | `FR-08` | Happy Path | `init` applies by default; `init --preview` (alias `--dry-run`) prints the diff without modifying any file | `Passed` |
+| `AC-19a` | `FR-08` | Happy Path | `init` applies by default; `init --preview` (alias `--dry-run`) prints what it would do without modifying any file | `Passed` |
 | `AC-19b1` | `FR-08` | Happy Path | `init --apply` compiles `MEMORY.md` before writing user-level pointer and creates `.bak` backup | `Passed` |
 | `AC-19b2` | `FR-08` | Happy Path | Running `init --apply` twice is idempotent and keeps exactly one managed block | `Passed` |
 | `AC-19b3` | `FR-08` | Happy Path | `init --apply` writes only to user-level files and never modifies committed project files | `Passed` |
 | `AC-19c` | `FR-08` | Edge Case | `init --undo` removes managed blocks and MCP entries while preserving user edits outside blocks and `.bak` | `Passed` |
 | `AC-19d` | `FR-08` | Edge Case | Unverified engine marked `GAP` receives MCP-only wiring; optional project hint contains no path | `Passed` |
 | `AC-19e` | `FR-08` | Happy Path | `init` creates the personal memory folder when none is configured; `init <folder>` picks the folder | `Passed` |
+| `AC-19f` | `FR-08` | Happy Path | `init` detects Codex and wires `~/.codex/AGENTS.md` and a `config.toml` MCP table; undo removes only that table | `Passed` |
+| `AC-19g` | `FR-08` | Happy Path | `init` prints one plain line per assistant, never rewrites an MCP entry that is already right, and shows Before/After only with `--details` | `Passed` |
 | `AC-20a` | `FR-09` | Error Handling | `memory_propose` rejects secrets and machine-specific paths with redacted diagnostics | `Passed` |
 | `AC-20b1` | `FR-09` | Error Handling | `approve` rejects staged proposals containing secrets or machine paths with redacted diagnostics | `Passed` |
 | `AC-20b2` | `FR-09` | Error Handling | `compile --check` fails CI on secrets or machine paths with redacted diagnostics | `Passed` |
@@ -367,6 +369,21 @@ last_updated: 2026-11-26
 - **AND WHEN:** The user runs `faber-memory init <folder>` instead.
 - **THEN:** The personal repo is created in `<folder>` (an existing folder is reused and its files are left untouched; uncommitted Markdown files there are reported with an `import` hint). `init --preview <folder>` only says what it would create.
 - **AND:** If a personal root already exists at another path, `init <folder>` exits 1 and points to `config set-path`; if only a team root is configured, plain `init` creates no personal folder.
+
+#### Scenario AC-19f: `init` connects Codex
+- **GIVEN:** A user home with `~/.codex/config.toml` holding other MCP servers and settings, and no `--engine` flag.
+- **WHEN:** The user runs `faber-memory init`.
+- **THEN:** Codex is detected and reported as connected; `~/.codex/AGENTS.md` gets the managed block with the read-at-start instruction; a `[mcp_servers.faber-memory]` table (`command = "npx"`, `args = ["-y", "@fabersep/memory", "serve"]`) is appended after the existing content, which stays verbatim, and the original is saved as `config.toml.bak`.
+- **AND:** A second `init` leaves both files byte-for-byte unchanged, and an existing `faber-memory` table in any key order or quoting is kept as-is.
+- **AND WHEN:** The user runs `faber-memory init --undo`.
+- **THEN:** Only the `faber-memory` table and its subtables are removed, and the managed block leaves `AGENTS.md`.
+
+#### Scenario AC-19g: `init` output is a plain summary; details on request
+- **GIVEN:** An assistant whose MCP config already holds the `faber-memory` entry with a different key order or formatting.
+- **WHEN:** The user runs `faber-memory init`.
+- **THEN:** The output has one line per assistant (`connected`, `updated` or `already connected, nothing changed`), no Before/After blocks, and ends with the `faber-memory init --details` and `faber-memory init --undo` hints; the existing MCP config file is not rewritten.
+- **AND WHEN:** The user runs `faber-memory init --details` (also with `--preview` or `--undo`).
+- **THEN:** The same summary is followed by each touched file's path and its Before/After lines, and an unchanged file says its faber-memory part is already in place.
 
 #### Scenario AC-20a: Hygiene scan blocks secrets and machine paths on `memory_propose`
 - **GIVEN:** A proposal body containing a bearer token or `/Users/alice/private-repo`.

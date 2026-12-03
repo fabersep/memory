@@ -65,9 +65,9 @@ Set `FABER_MEMORY_HOME` to move everything under `~/.config/faber-memory` somewh
 
 If no personal or team memory is configured yet, `init` first creates the personal repo at `~/.faber/memory` (or at `<folder>` with `init <folder>`; an existing folder is reused and its files are left alone). It then compiles L0, backs up every touched file as `.bak`, writes a marked `<!-- faber-memory:start --> ... <!-- faber-memory:end -->` block, and registers the `faber-memory` MCP server (`npx -y @fabersep/memory serve`). `init --undo` removes the block and the server entry and keeps your memory repos and proposals.
 
-To see the exact Before/After diff without changing anything, run `init --preview` (alias `--dry-run`). `--apply` is still accepted and does the same as plain `init`.
+`init` prints one line per engine (connected, updated, already connected). Add `--details` to see each touched file with its Before/After lines. To see what would change without writing anything, run `init --preview` (alias `--dry-run`). A repeated `init` leaves files that are already set up untouched. `--apply` is still accepted and does the same as plain `init`.
 
-Without `--engine`, `init` targets the engines it finds (`~/.claude`, `~/.gemini`, `~/.cursor`), or Claude Code if it finds none.
+Without `--engine`, `init` targets the engines it finds (`~/.claude`, `~/.gemini`, `~/.cursor`, `~/.codex`), or Claude Code if it finds none.
 
 ```bash
 npx @fabersep/memory init --engine claude-code,antigravity
@@ -80,7 +80,7 @@ npx @fabersep/memory init --engine claude-desktop   # Claude Desktop is not auto
 | **Antigravity** | `~/.gemini/GEMINI.md` (read-at-start rule) | `~/.gemini/config/mcp_config.json` | Reads L0 at start, tool guidance line and MCP tools |
 | **Claude Desktop** | none | `claude_desktop_config.json` | MCP tools only (`--engine claude-desktop`) |
 | **Cursor** | none (gap) | `~/.cursor/mcp.json` | MCP tools only |
-| **Codex** | none (gap) | none | Configure the MCP server by hand |
+| **Codex** (CLI and desktop app) | `~/.codex/AGENTS.md` (read-at-start rule) | `~/.codex/config.toml` (`[mcp_servers.faber-memory]`) | Reads L0 at start, tool guidance line and MCP tools |
 
 The instruction block includes one fixed line that tells the agent to use `memory_search` / `memory_get` for details, to call `memory_propose` when it learns a durable rule, decision, lesson or preference, and to pass `source: "user"` with your exact words when you explicitly ask it to remember something. The line never changes between sessions, so it does not hurt prompt caching. Run `init` again after an upgrade to refresh it.
 
@@ -274,7 +274,7 @@ npm link
 | `config set-path <personal\|team> <new-path>` | Move a configured root, keeping its UUID. |
 | `config set-submit-mode <auto\|pr>` | Change how team approvals are pushed. |
 | `config unset <personal\|team>` | Forget a root without deleting files. |
-| `init [folder] [--preview \| --undo] [--engine ...] [--project-hint]` | Create the personal memory folder if needed, then connect engines (with `.bak` backups), preview the diff only (`--preview`, alias `--dry-run`), or undo. |
+| `init [folder] [--preview \| --undo] [--details] [--engine ...] [--project-hint]` | Create the personal memory folder if needed, then connect engines (with `.bak` backups), preview only (`--preview`, alias `--dry-run`), or undo; `--details` adds each file's Before/After. |
 | `compile [--check] [--repo <dir>]` | Compile L0 `MEMORY.md`, or validate schema, budget and hygiene (`--check`, for CI). |
 | `sync [--timeout <ms>]` | Fast-forward pull remote changes and recompile L0. |
 | `status` | Show the compiled L0, configured roots, warnings and pending or stale proposals. |

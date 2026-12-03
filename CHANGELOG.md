@@ -2,6 +2,13 @@
 
 All notable changes to `@fabersep/memory`. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.5.0](https://github.com/fabersep/memory/compare/v0.4.0...v0.5.0) (2026-12-03)
+
+
+### Features
+
+* save memories the user dictates directly, always in the startup index ([#19](https://github.com/fabersep/memory/issues/19)) ([edbbc0c](https://github.com/fabersep/memory/commit/edbbc0c209a2c4eea5ebc2952bd9b273b8670193))
+
 ## 0.4.0 (2026-12-02)
 
 ### Added

@@ -2,10 +2,11 @@
 import * as assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { checkers, matchers, type SessionChanges } from '../bench/checks.js';
-import { collectChanges, makeFixture, ownerCommitAndReset, ownerReviewC } from '../bench/run.js';
+import { cleanEnv, collectChanges, makeFixture, ownerCommitAndReset, ownerReviewC } from '../bench/run.js';
 import {
   costs,
   guessableRules,
@@ -17,6 +18,7 @@ import {
   totals,
   type RunRecord,
 } from '../bench/score.js';
+import { denyRealHome, restoreHome, snapshotHome } from '../bench/guard.js';
 import { fingerprintChanges, fingerprints, profiles, rules, setups, stages, validateRules } from '../bench/suite.js';
 
 const profile = profiles['claude-code'];
@@ -208,4 +210,34 @@ test('BM-34: the package boundary leaves bench out', () => {
   assert.equal(files.some((f) => f.includes('bench')), false);
   const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
   assert.equal(pkg.dependencies, undefined);
+});
+
+test('BM-41: a change to the real home is restored and reported', () => {
+  const home = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'guard-home-'));
+  const evidence = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'guard-ev-'));
+  fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
+  fs.writeFileSync(path.join(home, '.claude', 'CLAUDE.md'), 'owner rules\n');
+  const snap = snapshotHome(home);
+  assert.deepEqual(restoreHome(snap, evidence), []);
+  fs.writeFileSync(path.join(home, '.claude', 'CLAUDE.md'), '# Personal rules\n- leaked\n');
+  fs.mkdirSync(path.join(home, '.gemini'), { recursive: true });
+  fs.writeFileSync(path.join(home, '.gemini', 'GEMINI.md'), 'new file\n');
+  assert.deepEqual(restoreHome(snap, evidence).sort(), ['.claude/CLAUDE.md', '.gemini/GEMINI.md']);
+  assert.equal(fs.readFileSync(path.join(home, '.claude', 'CLAUDE.md'), 'utf8'), 'owner rules\n');
+  assert.equal(fs.existsSync(path.join(home, '.gemini', 'GEMINI.md')), false);
+  assert.equal(fs.readFileSync(path.join(evidence, 'real-home-after', '.claude', 'CLAUDE.md'), 'utf8'), '# Personal rules\n- leaked\n');
+  assert.deepEqual(restoreHome(snap, evidence), []);
+});
+
+test('BM-41: file tools are denied the real home by absolute path', () => {
+  assert.deepEqual(denyRealHome('/home/dev'), [
+    'Write(//home/dev/**)', 'Edit(//home/dev/**)', 'MultiEdit(//home/dev/**)', 'NotebookEdit(//home/dev/**)',
+  ]);
+});
+
+test('BM-41: sessions get neither the real user name nor the real home', () => {
+  const env = cleanEnv('/tmp/x');
+  assert.equal(env.HOME, '/tmp/x');
+  assert.equal(env.USER, 'bench');
+  assert.equal(env.LOGNAME, 'bench');
 });

@@ -6,6 +6,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { checkers, matchers, type SessionChanges } from './checks.js';
+import { denyRealHome, restoreHome, snapshotHome } from './guard.js';
 import {
   fingerprintChanges,
   fingerprints,
@@ -35,7 +36,9 @@ import {
 
 const REPO_ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
 const LOCAL_CLI = path.join(REPO_ROOT, 'dist', 'src', 'cli.js');
-const ENV_KEEP = ['PATH', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'TMPDIR', 'SHELL', 'TERM'];
+// USER and LOGNAME are replaced, so a session cannot rebuild the maintainer's home path from them.
+const ENV_KEEP = ['PATH', 'LANG', 'LC_ALL', 'TMPDIR', 'SHELL', 'TERM'];
+const REAL_HOME = os.homedir();
 const GIT_ID = {
   GIT_AUTHOR_NAME: 'bench',
   GIT_AUTHOR_EMAIL: 'bench@example.invalid',
@@ -59,6 +62,8 @@ export function cleanEnv(home: string): NodeJS.ProcessEnv {
   return {
     ...env,
     ...GIT_ID,
+    USER: 'bench',
+    LOGNAME: 'bench',
     HOME: home,
     FABER_USER_HOME: home,
     FABER_MEMORY_HOME: path.join(home, '.config', 'faber-memory'),
@@ -140,7 +145,10 @@ function claudeCmd(profile: Profile, setupId: SetupId, prompt: string): string[]
     '--output-format', 'stream-json', '--verbose', '--no-session-persistence',
     '--permission-mode', 'bypassPermissions', '--disable-slash-commands',
     '--strict-mcp-config', '--mcp-config', JSON.stringify({ mcpServers: servers }),
-    '--settings', JSON.stringify({ autoMemoryEnabled: setup.builtInMemory }),
+    '--settings', JSON.stringify({
+      autoMemoryEnabled: setup.builtInMemory,
+      permissions: { deny: denyRealHome(REAL_HOME) },
+    }),
   ];
 }
 
@@ -419,6 +427,7 @@ async function main(): Promise<void> {
         fs.mkdirSync(dir, { recursive: true });
         process.stdout.write(`${key} ... `);
         let rec: RunRecord;
+        const homeSnap = snapshotHome(REAL_HOME);
         try {
           rec = await runCell(ctx, setupId, rule, rep, key, dir);
         } catch (e) {
@@ -429,7 +438,12 @@ async function main(): Promise<void> {
             startupIndexStable: null, builtInMemoryAnnotated: false, teach: null, test: null, manifest: ctx.manifestBase,
           };
         }
+        const touched = restoreHome(homeSnap, dir);
+        if (touched.length) rec = { ...rec, status: 'invalid', reason: `changed the real home: ${touched.join(', ')} (restored)` };
         fs.writeFileSync(recFile, JSON.stringify(rec, null, 2));
+        if (touched.length) {
+          throw new Stop(`${key} changed the maintainer's real home (${touched.join(', ')}); restored, copies in ${dir}/real-home-after`);
+        }
         console.log(`${rec.status}${rec.reason ? ' (' + rec.reason + ')' : ''} capture=${rec.capture} apply=${rec.apply}`);
         records.push(rec);
       }

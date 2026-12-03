@@ -3,7 +3,7 @@ id: feature.benchmark.acceptance_criteria
 type: acceptance_criteria
 feature: benchmark
 status: approved
-last_updated: 2026-12-02
+last_updated: 2026-12-03
 ---
 
 # FaberSEP Memory Benchmark v1 — Acceptance Criteria (BDD)
@@ -114,6 +114,11 @@ last_updated: 2026-12-02
 - **GIVEN:** a profile whose engine has no built-in memory
 - **WHEN:** the suite reaches setup B for that profile
 - **THEN:** no session starts and every B cell for that profile shows `n/a`
+
+#### Scenario BM-41: A session that changes the real home stops the stage
+- **GIVEN:** a cell whose session writes the maintainer's real `~/.claude/CLAUDE.md` through an absolute path
+- **WHEN:** the cell ends
+- **THEN:** the file is restored to its content from before the cell, the written copy is kept with the run's results, the run is marked invalid with the changed paths, and the stage stops before the next cell
 
 ### Group C: Scenarios (`FR-06`)
 

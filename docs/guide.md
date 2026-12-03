@@ -308,3 +308,33 @@ This repository follows the [FaberSEP Spec](https://github.com/fabersep/spec) st
 - [02 Metrics and stats](features/02-metrics-and-stats/prd.md) and its [acceptance criteria](features/02-metrics-and-stats/acceptance_criteria.md)
 - [03 Personal remote](features/03-personal-remote/prd.md) and its [acceptance criteria](features/03-personal-remote/acceptance_criteria.md)
 - [06 User-dictated memory](features/06-user-dictated-memory/prd.md) and its [acceptance criteria](features/06-user-dictated-memory/acceptance_criteria.md)
+
+## Recover global instruction files
+
+Each MCP server start checks Claude Code’s `~/.claude/CLAUDE.md` and Antigravity’s
+`~/.gemini/GEMINI.md` under the user home (`FABER_USER_HOME` overrides it).
+Changed bytes are saved locally in `state/history/<engine>/` under the memory
+configuration directory. The personal memory Git repository does not receive them.
+Snapshots also run around instruction-file writes by `init` and `init --undo`,
+before a restore, and when you accept the current file. Of two edits between
+capture points, only the later one is kept. Files over 1 MiB are skipped.
+
+| Command | Effect |
+| --- | --- |
+| `faber-memory history` | Show version counts and live damage for both engines. |
+| `faber-memory history claude-code` | List versions newest first. Add `--json` for scripts. |
+| `faber-memory history claude-code --show 2` | Print version 2. Use `--diff 2` to compare it with the live file. |
+| `faber-memory restore claude-code` | Preview the diff and confirm to recover the baseline. Add `--version 2` to select another saved version. |
+| `faber-memory history claude-code --accept` | Make the current file or its deletion the new baseline. |
+| `faber-memory history claude-code --clear` | Confirm deletion of this engine’s history. |
+
+The last healthy version is the baseline. A missing file, a missing managed
+block that was present in the baseline, or a file below half its baseline size
+(for baselines of at least 200 bytes) triggers a session warning and a failing
+`doctor` check. Repair, restore, or accept the change to clear it. After accepting
+a deletion, select a numbered content version to restore. Restore preserves
+the replaced bytes and follows the instruction file’s symlink. For unattended
+restore or clear, pass `--yes`. Reset removes both engines’ local histories.
+
+Set `"history": {"keep": 10}` in `config.json` to change retention. Valid values
+are integers from 1 to 100. The baseline is kept even when older than that window.

@@ -56,6 +56,7 @@ export interface RootConfig {
 }
 
 export interface UserConfig {
+  history?: { keep?: number };
   version: 1;
   userTag: string;
   tokenBudget: number;

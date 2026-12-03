@@ -26,10 +26,13 @@ FaberSEP Memory started from a common setup: several AI tools on a workstation, 
 | **Where it lives** | One machine | A Git repo you can clone to any machine, a server included (read-only there) |
 | **Who writes it** | The agent, silently | What you tell it to remember is saved at once; what the agent decides on its own waits for your approval |
 | **History and undo** | Usually none | Every change is a Git commit |
+| **Recover an overwritten instruction file** | Depends on the tool | Restore a saved local version with one command |
 | **Team use** | Not shareable | Optional private team repo |
 | **Context cost** | Grows with the file | A fixed-size index (max ~1,500 tokens); details fetched on demand |
 
 If you use one tool on one machine and are happy with its memory, you don't need this.
+
+Suppose an agent overwrites your global Claude instructions. At the next session, FaberSEP Memory tells the agent to let you know. It kept the earlier file on your machine. Run `faber-memory restore claude-code`, review the changes, and confirm to bring it back.
 
 ## What `init` changes, and how your agent finds it
 

@@ -272,10 +272,50 @@ test('UDM-11 + UDM-12: user-dictated l0 none or missing becomes line; body kept;
   assert.equal(body.body.l0, 'body');
   assert.equal(body.body.l0_note, undefined);
 
-  const agent = call(server, dictate({ source: undefined, user_quote: undefined, l0: 'none', summary: 'Lesson about flaky CI caches', body: 'Clear the cache.' }));
+  const agent = call(server, dictate({ source: undefined, user_quote: undefined, type: 'lesson', l0: 'none', summary: 'Lesson about flaky CI caches', body: 'Clear the cache.' }));
   assert.equal(agent.body.status, 'staged');
   const p = listAllProposals(homeDir).find((x) => x.summary === 'Lesson about flaky CI caches')!;
   assert.equal(p.l0, 'none');
+});
+
+test('UDM-25: an agent rule or preference with l0 none is staged as line with a note; other types and project scope keep none', () => {
+  const { tmp, homeDir, personal } = setup();
+  const server = new FaberMemoryMcpServer({ homeDir, cwd: personal });
+  const agent = (over: Record<string, unknown>) => dictate({ source: undefined, user_quote: undefined, l0: 'none', ...over });
+
+  const rule = call(server, agent({ summary: 'Prefix every log line with the module name', body: 'Log lines start with [module].' }));
+  assert.equal(rule.body.status, 'staged');
+  assert.match(String(rule.body.l0_note), /was "none"/);
+  const pref = call(server, agent({ type: 'preference', summary: 'Answer in short bullet points', body: 'Keep answers short.' }));
+  assert.equal(pref.body.status, 'staged');
+  assert.match(String(pref.body.l0_note), /preference/);
+  const decision = call(server, agent({ type: 'decision', summary: 'We picked SQLite for local caches', body: 'SQLite, not LevelDB.' }));
+  assert.equal(decision.body.l0_note, undefined);
+  const body = call(server, agent({ l0: 'body', summary: 'Never commit generated files', body: 'Generated files stay out of git.' }));
+  assert.equal(body.body.l0_note, undefined);
+
+  const byS = (s: string) => listAllProposals(homeDir).find((x) => x.summary === s)!;
+  assert.equal(byS('Prefix every log line with the module name').l0, 'line');
+  assert.equal(byS('Answer in short bullet points').l0, 'line');
+  assert.equal(byS('We picked SQLite for local caches').l0, 'none');
+  assert.equal(byS('Never commit generated files').l0, 'body');
+
+  const project = path.join(tmp, 'proj');
+  fs.mkdirSync(project);
+  git(['init', '-q', '-b', 'main', project]);
+  fs.mkdirSync(path.join(project, '.faber', 'memory'), { recursive: true });
+  const pServer = new FaberMemoryMcpServer({ homeDir, cwd: project });
+  const pr = call(pServer, agent({ scope: 'project', summary: 'Run the linter before each commit', body: 'npm run lint first.' }));
+  assert.equal(pr.body.status, 'staged');
+  assert.equal(pr.body.l0_note, undefined);
+  assert.equal(byS('Run the linter before each commit').l0, 'none');
+});
+
+test('UDM-26: the memory_propose schema describes l0 line and none', () => {
+  const propose = MCP_TOOLS.find((t) => t.name === 'memory_propose')!;
+  const l0 = (propose.inputSchema.properties as Record<string, { description?: string }>).l0;
+  assert.match(String(l0.description), /"line".*startup index.*rules and preferences/s);
+  assert.match(String(l0.description), /"none".*search/s);
 });
 
 test('UDM-13: user-dictated project calls are staged with source, quote and reason scope', () => {

@@ -2,6 +2,13 @@
 
 All notable changes to `@fabersep/memory`. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.5.1](https://github.com/fabersep/memory/compare/v0.5.0...v0.5.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* stage agent rules and preferences in the startup index ([#23](https://github.com/fabersep/memory/issues/23)) ([6fc3d5a](https://github.com/fabersep/memory/commit/6fc3d5a4eaa58ce1b46cd0a2f7a384d7b46f4094))
+
 ## [0.5.0](https://github.com/fabersep/memory/compare/v0.4.0...v0.5.0) (2026-12-03)
 
 

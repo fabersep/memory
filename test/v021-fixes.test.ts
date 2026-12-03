@@ -104,7 +104,7 @@ test('v0.2.1: plain init applies by default; --dry-run is a preview alias; --app
 
   const res = runCli(['init', '--engine', 'claude-code'], { homeDir, userHome });
   assert.equal(res.status, 0, res.stderr);
-  assert.ok(res.stdout.includes('Connected: claude-code'), res.stdout);
+  assert.match(res.stdout, /Claude Code\s+connected/, res.stdout);
   assert.ok(fs.readFileSync(claudeMd, 'utf8').includes('faber-memory:start'));
   assert.equal(fs.readFileSync(`${claudeMd}.bak`, 'utf8'), '# Existing rules\n');
 

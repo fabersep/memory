@@ -27,7 +27,12 @@ import {
   isGitRepo,
 } from './git.js';
 import { ImportSourceType, runImport } from './importer.js';
-import { EngineName, formatPlanBeforeAfter, planOrApplyInit } from './init.js';
+import {
+  EngineName,
+  formatInitSummary,
+  formatPlanBeforeAfter,
+  planOrApplyInit,
+} from './init.js';
 import { FaberMemoryMcpServer } from './mcp.js';
 import {
   approveProposalsBatch,
@@ -75,7 +80,7 @@ import {
 
 // Flags that never take a value, so `init --preview ~/notes` keeps ~/notes as a positional.
 const BOOLEAN_FLAGS = new Set([
-  'apply', 'undo', 'preview', 'dry-run', 'check', 'json', 'strict', 'cache', 'share', 'yes',
+  'apply', 'undo', 'preview', 'dry-run', 'details', 'check', 'json', 'strict', 'cache', 'share', 'yes',
   'all', 'approve', 'approve-all', 'split-headings', 'normalize-paths', 'project-hint',
   'include-personal-repo', 'help', 'allow-public', 'web', 'no-open',
 ]);
@@ -1060,32 +1065,49 @@ async function main(): Promise<number> {
         homeDir,
       });
 
-      for (const n of res.notes) console.log(c.yellow(n));
-      for (const p of res.plans) {
-        console.log(formatPlanBeforeAfter(p));
-      }
-      if (undo) {
-        console.log(
-          c.cyan(
-            '\nRemoved agent wiring only. Your memory repos and pending pre-memory proposals were kept intact. (Use "faber-memory reset" to wipe local state.)',
-          ),
-        );
-        if (res.backups.length > 0) {
-          console.log(c.dim(`Backup files preserved (not auto-restored): ${res.backups.join(', ')}`));
-        }
+      // Default output is one plain line per assistant; --details adds the
+      // file-by-file Before/After view for those who want it.
+      const details = Boolean(flags.details);
+      const mode = undo ? 'undo' : preview ? 'preview' : 'apply';
+      const heading =
+        mode === 'undo'
+          ? 'Disconnecting memory from your assistants:'
+          : mode === 'preview'
+            ? 'Preview: nothing was written.'
+            : 'Memory is connected to your assistants:';
+      console.log(c.bold(heading));
+      console.log(formatInitSummary(res.plans, mode));
+      if (details) {
+        for (const n of res.notes) console.log(c.yellow(n));
+        for (const p of res.plans) console.log(formatPlanBeforeAfter(p));
       }
       if (res.projectHint) {
-        console.log(`Project hint: ${res.projectHint}`);
+        console.log(`\nProject hint: ${res.projectHint}`);
       }
-      if (preview) {
-        console.log(c.yellow('\nPreview only. Run "faber-memory init" to write these changes.'));
-      } else if (apply) {
-        const wired = [...new Set(res.plans.map((p) => p.engine))];
+      console.log('');
+      if (undo) {
         console.log(
-          c.green(
-            `\nConnected: ${wired.join(', ') || 'nothing to change'}. Backups are saved as .bak; undo any time with "faber-memory init --undo". Start a new chat in your assistant to use memory.`,
-          ),
+          'Your memories and pending proposals were kept. (Use "faber-memory reset" to wipe local state.)',
         );
+        if (res.backups.length > 0) {
+          console.log(c.dim(`Backups kept, not restored: ${res.backups.join(', ')}`));
+        }
+      } else if (preview) {
+        console.log(`Run ${c.cyan('faber-memory init')} to apply.`);
+      } else {
+        const changed = res.plans.some((p) => p.changed);
+        console.log(
+          changed
+            ? 'Start a new chat in your assistant to use memory.'
+            : 'Everything was already set up.',
+        );
+      }
+      if (!details) {
+        const again = undo ? 'faber-memory init --undo --details' : preview ? 'faber-memory init --preview --details' : 'faber-memory init --details';
+        console.log(c.dim(`See which files are touched and how: ${again}`));
+      }
+      if (!undo && !preview) {
+        console.log(c.dim('Undo any time: faber-memory init --undo'));
       }
       return 0;
     } catch (err: unknown) {
@@ -1157,7 +1179,7 @@ Commands:
   remote add <git-url> [--allow-public] | remote remove
   push
   config [set-path <personal|team> <new-path> | set-submit-mode <auto|pr> | set-push-mode <ask|auto|never> | set-direct-save <on|off> | unset <personal|team>]
-  init [folder] [--remote <git-url>] [--preview | --undo] [--engine claude-code,antigravity,claude-desktop,cursor,codex] [--project-hint]
+  init [folder] [--remote <git-url>] [--preview | --undo] [--details] [--engine claude-code,antigravity,claude-desktop,cursor,codex] [--project-hint]
   compile [--check] [--repo <dir>]
   sync [--timeout <ms>]
   status

@@ -3,7 +3,7 @@ id: feature.faber-memory.prd
 type: prd
 feature: faber-memory
 status: verified
-last_updated: 2026-11-26
+last_updated: 2026-12-03
 ---
 
 # FaberSEP Memory (`@fabersep/memory`) — Product Requirements Document (PRD)
@@ -163,6 +163,8 @@ Solo developers and teams get one lightweight, engine-agnostic, Apache-2.0 CLI a
   - Edits existing user instruction files only inside idempotent managed blocks (`<!-- faber-memory:start -->` ... `<!-- faber-memory:end -->`).
   - Applies by default and saves a `.bak` backup before the first edit; `--preview` (alias `--dry-run`) prints the diff without writing; `--apply` is kept as an alias (decided 2026-11-27). When no personal or team root is configured, `init` first creates the personal repo (default `~/.faber/memory`, or `init <folder>`), so `setup` is optional for solo use (decided 2026-11-28).
   - `faber-memory init --undo` removes **only** the managed blocks and the MCP entries added by `init`; it preserves any user edits outside the managed blocks and prints the `.bak` path without auto-restoring it.
+  - An MCP entry that already matches what `init` writes is left byte-for-byte alone, so a repeated `init` never rewrites or reformats an assistant's config file (decided 2026-12-03).
+  - **Output (decided 2026-12-03):** `init`, `init --preview` and `init --undo` print one plain line per assistant (connected / updated / already connected / disconnected) and a closing hint; the per-file Before/After view is shown only with `--details`, and the default output ends with the command that shows it.
   - Any optional hint committed to a project repository is a single pathless line (`Project memory: run npx @fabersep/memory init`).
 - **Per-Engine Delivery Matrix (unverified cells remain `UNKNOWN` / `GAP` until verified against the real tool prior to release):**
 
@@ -171,7 +173,7 @@ Solo developers and teams get one lightweight, engine-agnostic, Apache-2.0 CLI a
 | **Claude Code / Desktop** | `~/.claude/CLAUDE.md` | Verified (`@~/.path` expanded in Claude Code) | `~/.claude.json` (Code), `~/Library/Application Support/Claude/claude_desktop_config.json` (Desktop macOS) | `cwd` (or MCP `roots` when client supplies them) | `PENDING` (controlled benchmark) |
 | **Antigravity (`agy`)** | `~/.gemini/GEMINI.md` | Verified: **No** (`@path` is passed literally, not expanded; user-level managed block uses explicit read instruction + MCP) | `~/.gemini/config/mcp_config.json` | `cwd` (or MCP `roots` when client supplies them) | Verified (`gemini-3.8-flash-low`, 3-turn fresh session, 17-entry 760-tok L0 + 3 MCP tools): **82.2%** warm Turn 2, **81.8%** warm Turn 3 (**68.6%** cumulative incl. cold Turn 1) |
 | **Cursor** | `GAP` (not verified on host) | `GAP` | `~/.cursor/mcp.json` (MCP-only) | `GAP` | `GAP` |
-| **Codex CLI** | `GAP` (not verified on host) | `GAP` | `~/.codex/config.toml` (`GAP`, MCP-only) | `GAP` | `GAP` |
+| **Codex (CLI and desktop app)** | `~/.codex/AGENTS.md` (auto-detected by `~/.codex`) | Verified: **No** import expansion; managed block uses an explicit read instruction like Antigravity (verified 2026-12-03 with `codex debug prompt-input`: the block reaches the model prompt) | `~/.codex/config.toml` `[mcp_servers.faber-memory]` table, appended as text and recognised by its header only, since the app rewrites the file and drops comments (verified 2026-12-03 with `codex mcp list`) | `cwd` | `PENDING` |
 
 - Any engine whose user-level import mechanism cannot be verified is marked `GAP` and wired for MCP-only delivery (never given a workaround that writes machine paths into a committed repo).
 - Before publishing cache-efficiency claims, run a controlled measurement benchmark per verified engine (fresh session, fixed L0 + 3 MCP tools, repeated calls within cache window, reporting actual cache-read ratio).

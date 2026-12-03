@@ -97,6 +97,9 @@ export interface Stage {
 // FR-09 staged run: the pilot comes first; later stages are added after the pilot result is reviewed.
 export const stages: Record<string, Stage> = {
   pilot: { id: 'pilot', profile: 'claude-code', scenario: 'S1', teachVariant: 'explicit', setups: ['A', 'B', 'B2', 'C'], reps: 1 },
+  // OQ-04: three runs per cell in S1; the pilot's r1 runs are kept and reused (BM-28).
+  s1: { id: 's1', profile: 'claude-code', scenario: 'S1', teachVariant: 'explicit', setups: ['A', 'B', 'B2', 'C'], reps: 3 },
+  's1-implicit': { id: 's1-implicit', profile: 'claude-code', scenario: 'S1', teachVariant: 'implicit', setups: ['B', 'B2', 'C'], reps: 3 },
 };
 
 export const FIXTURE_DIR = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..', 'bench', 'fixture');

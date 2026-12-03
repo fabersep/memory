@@ -142,5 +142,5 @@ flowchart TD
 | **OQ-3** | Track only engine instruction files, not engine settings files (for example `~/.claude/settings.json`). | Scope | `Resolved (owner, 2026-12-03): yes.` |
 | **OQ-4** | Keep versions local only, never pushed (`NG-05`). | Privacy / cross-machine recovery | `Resolved (owner, 2026-12-03): yes.` |
 | **OQ-5** | Put the damage warning in the `initialize` server instructions only while a file is damaged (changes that session's prompt prefix), in addition to the first tool response. | Reach vs prompt-cache stability | `Resolved (owner, 2026-12-03): yes.` |
-| **OQ-6** | `doctor` level for a damaged file: `FAIL` (non-zero exit) or `WARN` like other wiring checks. | Visibility | `Resolved (owner, 2026-12-03): yes.` |
+| **OQ-6** | `doctor` level for a damaged file: `FAIL` (non-zero exit) or `WARN` like other wiring checks. | Visibility | `Resolved (owner, 2026-12-03): FAIL.` |
 | **OQ-7** | Add `history <engine> --clear` to delete all versions of one file. | Privacy | `Resolved (owner, 2026-12-03): yes.` |

@@ -177,11 +177,20 @@ test('BM-30: privacy check names lines with paths, user or host names', () => {
   assert.deepEqual(privacyProblems('clean table', 'someone', 'myhost'), []);
 });
 
-test('BM-40: only the pilot stage is defined first, and it is S1 explicit on claude-code', () => {
-  assert.deepEqual(Object.keys(stages), ['pilot']);
+test('BM-40: the pilot stage comes first, and it is S1 explicit on claude-code with one run', () => {
+  assert.equal(Object.keys(stages)[0], 'pilot');
+  assert.equal(stages.pilot.reps, 1);
   assert.equal(stages.pilot.scenario, 'S1');
   assert.equal(stages.pilot.teachVariant, 'explicit');
   assert.equal(stages.pilot.profile, 'claude-code');
+});
+
+test('OQ-04: S1 stages run three times per cell; the implicit variant skips A (no teach)', () => {
+  assert.equal(stages.s1.reps, 3);
+  assert.deepEqual(stages.s1.setups, ['A', 'B', 'B2', 'C']);
+  assert.equal(stages['s1-implicit'].teachVariant, 'implicit');
+  assert.equal(stages['s1-implicit'].reps, 3);
+  assert.deepEqual(stages['s1-implicit'].setups, ['B', 'B2', 'C']);
 });
 
 test('memory matchers recognise their own rule and not the others', () => {

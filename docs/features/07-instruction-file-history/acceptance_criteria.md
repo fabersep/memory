@@ -25,6 +25,7 @@ last_updated: 2026-12-03
 | `IFH-45` | `FR-04` | Edge Case | A file that never had the block uses its oldest version as baseline | `Planned` |
 | `IFH-46` | `FR-05` | Happy Path | Listing never stores a version | `Planned` |
 | `IFH-47` | `FR-06` | Error Handling | `restore --version` on a deletion record exits non-zero | `Planned` |
+| `IFH-48` | `FR-05` | Security | `history <engine> --clear --yes` deletes every version of that file | `Planned` |
 | `IFH-06` | `FR-02` | Happy Path | `doctor` stores no version | `Planned` |
 | `IFH-07` | `FR-03` | Happy Path | The 11th distinct version removes the oldest by default | `Planned` |
 | `IFH-08` | `FR-03` | Happy Path | `history.keep: 3` keeps three versions | `Planned` |
@@ -276,6 +277,11 @@ last_updated: 2026-12-03
 - **GIVEN:** versions of `.claude/CLAUDE.md` where version 2 is a deletion record
 - **WHEN:** `faber-memory restore claude-code --version 2 --yes` runs
 - **THEN:** it exits non-zero and the file is unchanged
+
+#### Scenario IFH-48: Purge one file's history
+- **GIVEN:** three versions of `.claude/CLAUDE.md` and one of `.gemini/GEMINI.md`
+- **WHEN:** `faber-memory history claude-code --clear --yes` runs
+- **THEN:** `faber-memory history` shows 0 versions for `claude-code` and 1 for `antigravity`
 
 #### Scenario IFH-29: No silent restore
 - **GIVEN:** no terminal on stdin

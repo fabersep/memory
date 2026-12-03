@@ -78,13 +78,14 @@ last_updated: 2026-12-03
 - The newest version is compared with the **baseline**: the version last set by `history <engine> --accept`, `restore`, `init` or `init --undo` (each makes the content it leaves on disk the baseline, so intended wiring and unwiring never count as damage); without one, the newest version that holds the managed block; without that, the oldest stored version that is not a deletion record. A file is **damaged** when the baseline holds the managed block and the current file does not; or the current file is less than half the baseline's size in bytes and the baseline is at least 200 bytes; or the file was deleted.
 - The file stays damaged until it is restored or accepted; further edits that still lack the block do not clear the warning.
 - When a file is damaged at server start, the `initialize` response carries server instructions that name the file, what happened (block missing / size drop / deleted) and the `faber-memory restore <engine>` command, and ask the agent to tell the user in one line. Without damage the `initialize` response is unchanged. The same text is also returned once with the first tool response of the session.
-- `doctor`'s wiring check reports a damaged file with the same restore command, at the level `OQ-6` settles (default: `FAIL`).
+- `doctor`'s wiring check reports a damaged file with the same restore command, as `FAIL` (`OQ-6`).
 - Warnings, `doctor` output and `stats` never include the content of a stored version; they name the file, the version number and the size only.
 
 ### FR-05: `faber-memory history`
 - `faber-memory history` with no engine prints one line per tracked file: engine, path, number of versions, damaged yes/no.
 - `faber-memory history <engine>` lists the versions newest first: number (1 = newest), local time, size, block yes/no, trigger, a baseline marker and a damaged marker. A deletion record shows as `deleted`.
 - `--show <n>` prints version `n` (for a deletion record: that the file was deleted at that time); `--diff <n>` prints a unified diff from version `n` to the current file; `--json` prints the same data for scripts.
+- `faber-memory history <engine> --clear` deletes every stored version of that file after confirmation (`--yes` skips it; without a terminal and without `--yes` it changes nothing) (`OQ-7`).
 - `faber-memory history <engine> --accept` stores the current file as a version with trigger `accept` when it differs from the newest stored version, and makes it the baseline without changing the file; the damage warning stops.
 
 ### FR-06: `faber-memory restore`
@@ -128,7 +129,7 @@ flowchart TD
 | The file is deleted and stays deleted | One deletion record; warning until restore or accept. |
 | Unreadable version list | Rebuilt from the version files (`FR-03`); one warning logged. |
 | File over 1 MB | Not stored; one warning names the file. |
-| A secret pasted into the instruction file | Kept in local versions with user-only permissions; removed by `reset` or by the purge `OQ-7` settles. |
+| A secret pasted into the instruction file | Kept in local versions with user-only permissions; removed by `reset` or by `history <engine> --clear` (`FR-05`). |
 
 ---
 
@@ -136,10 +137,10 @@ flowchart TD
 
 | ID | Question / Dependency | Impact | Status |
 | :--- | :--- | :--- | :--- |
-| **OQ-1** | Keep 10 versions per file by default. | Disk / recovery depth | `Open` |
-| **OQ-2** | Warn only, never auto-restore (`NG-04`). | Safety vs convenience | `Open` |
-| **OQ-3** | Track only engine instruction files, not engine settings files (for example `~/.claude/settings.json`). | Scope | `Open` |
-| **OQ-4** | Keep versions local only, never pushed (`NG-05`). | Privacy / cross-machine recovery | `Open` |
-| **OQ-5** | Put the damage warning in the `initialize` server instructions only while a file is damaged (changes that session's prompt prefix), in addition to the first tool response. | Reach vs prompt-cache stability | `Open (default: yes)` |
-| **OQ-6** | `doctor` level for a damaged file: `FAIL` (non-zero exit) or `WARN` like other wiring checks. | Visibility | `Open (default: FAIL)` |
-| **OQ-7** | Add `history <engine> --clear` to delete all versions of one file. | Privacy | `Open (default: yes)` |
+| **OQ-1** | Keep 10 versions per file by default. | Disk / recovery depth | `Resolved (owner, 2026-12-03): yes.` |
+| **OQ-2** | Warn only, never auto-restore (`NG-04`). | Safety vs convenience | `Resolved (owner, 2026-12-03): yes.` |
+| **OQ-3** | Track only engine instruction files, not engine settings files (for example `~/.claude/settings.json`). | Scope | `Resolved (owner, 2026-12-03): yes.` |
+| **OQ-4** | Keep versions local only, never pushed (`NG-05`). | Privacy / cross-machine recovery | `Resolved (owner, 2026-12-03): yes.` |
+| **OQ-5** | Put the damage warning in the `initialize` server instructions only while a file is damaged (changes that session's prompt prefix), in addition to the first tool response. | Reach vs prompt-cache stability | `Resolved (owner, 2026-12-03): yes.` |
+| **OQ-6** | `doctor` level for a damaged file: `FAIL` (non-zero exit) or `WARN` like other wiring checks. | Visibility | `Resolved (owner, 2026-12-03): yes.` |
+| **OQ-7** | Add `history <engine> --clear` to delete all versions of one file. | Privacy | `Resolved (owner, 2026-12-03): yes.` |

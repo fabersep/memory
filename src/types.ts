@@ -5,7 +5,7 @@ export type EntryType = 'rule' | 'decision' | 'lesson' | 'preference' | 'referen
 
 export type EntryStatus = 'active' | 'deprecated' | 'superseded';
 
-export type L0Mode = 'none' | 'line' | 'body';
+export type L0Mode = 'none' | 'line' | 'body' | 'always';
 
 export type TeamSubmitMode = 'auto' | 'pr';
 
@@ -40,7 +40,45 @@ export const VALID_STATUSES: readonly EntryStatus[] = [
   'deprecated',
   'superseded',
 ];
-export const VALID_L0_MODES: readonly L0Mode[] = ['none', 'line', 'body'];
+export const VALID_L0_MODES: readonly L0Mode[] = ['none', 'line', 'body', 'always'];
+export const DEFAULT_SPACE_NAME = 'personal';
+export const DEFAULT_SPACE_LABEL = 'Personal (default)';
+export const RESERVED_SPACE_NAMES: ReadonlySet<string> = new Set(['project', 'all']);
+
+export interface SpaceConfig {
+  uuid: string;
+  name: string;
+  path: string;
+  remote?: string;
+  defaultBranch?: string;
+  /** Named spaces: 'auto' (direct push, PR fallback only on branch protection) or 'pr'. */
+  submitMode?: TeamSubmitMode;
+  /** Default space only: what happens after an approve commits (feature 03 FR-02). */
+  pushMode?: PushMode;
+  /** A space that only reads. */
+  readOnly?: boolean;
+  /** True when active in every project (always true for default space). */
+  everywhere: boolean;
+  /** True for the single default space ('personal'). */
+  isDefault?: boolean;
+  /** Feature 10 / 11 FR-19: per-space tree auto-update (off for pr spaces). */
+  treeAutoUpdate?: boolean;
+}
+
+export interface ProjectConfig {
+  id: string;
+  /** True when identified by absolute path (no remote or local-path remote). */
+  isPathBased?: boolean;
+  /** Space names enabled in this project. */
+  enabledSpaces: string[];
+  /** Local checkout / worktree folders where this project was last seen. */
+  lastFolders: string[];
+}
+
+export interface TreePreferences {
+  client?: string;
+  model?: string;
+}
 
 export interface RootConfig {
   uuid: string;
@@ -70,6 +108,14 @@ export interface UserConfig {
     personal?: RootConfig;
     team?: RootConfig;
   };
+  /** Feature 11: configured spaces (default space + named spaces). */
+  spaces?: SpaceConfig[];
+  /** Feature 11: per-project space enables and remembered folders, keyed by project identity. */
+  projects?: Record<string, ProjectConfig>;
+  /** Feature 10 / 11 FR-14: portable tree builder preferences. */
+  tree?: TreePreferences;
+  /** Feature 11 FR-16: true once migration from roots to spaces has completed with a successful compile. */
+  spacesMigrated?: boolean;
 }
 
 export interface EntryFrontmatter {
@@ -87,6 +133,8 @@ export interface EntryFrontmatter {
 export interface MemoryEntry extends EntryFrontmatter {
   id: string;
   scope: Scope;
+  /** Feature 11: space name (e.g. 'personal', 'acme'); undefined for project scope. */
+  space?: string;
   filePath: string;
   body: string;
   links: string[];
@@ -96,6 +144,7 @@ export interface MemoryEntry extends EntryFrontmatter {
 
 export interface ValidationError {
   scope: Scope;
+  space?: string;
   filePath: string;
   message: string;
 }
@@ -112,6 +161,8 @@ export interface Proposal {
   id: string;
   rootUuid: string;
   scope: Scope;
+  /** Feature 11: target space name (undefined for project scope). */
+  space?: string;
   action: ProposalAction;
   entryId: string;
   targetId?: string;
@@ -141,11 +192,19 @@ export interface ProjectRootResolution {
   source: ProjectRootSource;
   projectRoot?: string;
   memoryDir?: string;
+  /** Feature 11 FR-05: normalized project identity (remote URL or absolute path). */
+  projectId?: string;
+  /** True when projectId is a local path rather than a normalized remote URL. */
+  isPathBased?: boolean;
+  /** Reason when no project was detected. */
+  reason?: string;
 }
 
 export interface SearchResultItem {
   id: string;
   scope: Scope;
+  /** Feature 11 FR-11: space name for space entries ('project' or undefined for project scope). */
+  space?: string;
   type: EntryType;
   summary: string;
   tags: string[];

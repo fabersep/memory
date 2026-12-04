@@ -303,7 +303,7 @@ test('AC-04d: Concurrent approve and MCP startup compile produce a complete, unc
   assert.ok(content.includes('concurrent-rule'));
 });
 
-test('AC-05a: Duplicate entry ID across team and personal fails global L0 compilation', () => {
+test('AC-05a (updated by 11 FR-10 / SPC-124): Duplicate entry ID across spaces compiles into both sections and doctor warns', () => {
   const tmp = makeTempDir();
   const homeDir = path.join(tmp, 'home');
   const { bareDir, seedDir } = createBareRemoteWithMain(tmp);
@@ -318,22 +318,23 @@ test('AC-05a: Duplicate entry ID across team and personal fails global L0 compil
   const teamDir = path.join(tmp, 'team');
   runCli(['setup', personalDir], { homeDir });
   runCli(['setup', '--team', bareDir, '--path', teamDir], { homeDir });
-  // Compile once while valid
   assert.equal(runCli(['compile'], { homeDir }).status, 0);
-  const prevL0 = fs.readFileSync(getCompiledL0Path(homeDir), 'utf8');
 
-  // Introduce collision
+  // Introduce shared ID across team and personal spaces
   commitMarkdownFile(
     personalDir,
     'deploy-check.md',
     `---\nsummary: Personal deploy check\ntype: rule\n---\n\nPersonal version.\n`,
   );
   const res = runCli(['compile'], { homeDir });
-  assert.notEqual(res.status, 0);
-  assert.ok(res.stderr.includes('deploy-check'));
-  assert.ok(res.stderr.includes('team'));
-  assert.ok(res.stderr.includes('personal'));
-  assert.equal(fs.readFileSync(getCompiledL0Path(homeDir), 'utf8'), prevL0);
+  assert.equal(res.status, 0, res.stderr);
+  const compiled = fs.readFileSync(getCompiledL0Path(homeDir), 'utf8');
+  assert.ok(compiled.includes('Team deploy check'));
+  assert.ok(compiled.includes('Personal deploy check'));
+  const doc = runCli(['doctor'], { homeDir });
+  assert.ok(doc.stdout.includes('deploy-check'));
+  assert.ok(doc.stdout.includes('team'));
+  assert.ok(doc.stdout.includes('personal'));
 });
 
 test('AC-05b1: Project ID colliding with team leaves global L0 compilation succeeding (exit 0)', () => {

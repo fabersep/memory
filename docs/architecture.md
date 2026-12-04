@@ -24,7 +24,11 @@ src/
   frontmatter.ts  # Deterministic YAML frontmatter parser & serializer
   hygiene.ts      # Secret pattern & machine-specific path scanner with redaction
   store.ts        # Reading entries from HEAD, uncommitted-edit detection, project root resolution
-  compiler.ts     # Deterministic L0 compiler, token estimator, duplicate-ID & budget guards, atomic write
+  compiler.ts     # Deterministic multi-space L0 compiler, N-space fair budget split, precedence & hygiene guards
+  spaces.ts       # Space CRUD, validation, project identity normalization, legacy personal/team migration (feature 11)
+  project-index.ts # Per-engine project index files (CLAUDE.local.md, .agents/rules), git exclude & worktree cleanup (feature 11)
+  move.ts         # Cross-space entry move ledger, PR-mode reconciliation, conflict & lost-entry detection (feature 11)
+  config-export.ts # Portable settings export/import with credential stripping & remote conflict checks (feature 11)
   bm25.ts         # Pure-JS in-memory BM25 search index & near-duplicate similarity check
   proposals.ts    # pre-memory CRUD, collision-free IDs, awaiting_commit / push_failed lifecycle, batch approve
   direct-save.ts  # User-dictated personal memory: direct commit + L0 recompile, rollback, log, undo (feature 06)

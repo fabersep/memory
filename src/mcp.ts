@@ -4,14 +4,13 @@ import * as readline from 'node:readline';
 import { validateAliases } from './aliases.js';
 import { BM25Index, findNearDuplicates, findRelatedEntries, MAX_SEARCH_LIMIT } from './bm25.js';
 import { getCompiledL0Path, getHomeDir, loadConfig } from './config.js';
-import { compileGlobalL0 } from './compiler.js';
+import { compileGlobalL0, compileProjectIndex } from './compiler.js';
 import { getHeadSha } from './git.js';
 import { formatHygieneErrors, scanHygiene } from './hygiene.js';
 import {
   getAheadInfo,
   getPushMode,
   getUnpushedReminder,
-  isReadOnlyRoot,
   pullRebaseBeforeCommit,
   pushPersonalRoot,
   READ_ONLY_MESSAGE,
@@ -30,16 +29,20 @@ import {
   isDirectUserSaveOn,
   MAX_USER_QUOTE_CHARS,
 } from './direct-save.js';
+import { getActiveSpacesForProject, getDefaultSpace, isDefaultSpace } from './spaces.js';
+import { syncProjectOnMcpStart } from './project-index.js';
 import { loadAllScopes, LoadedAllScopes, resolveProjectRoot } from './store.js';
 import { syncAllRoots } from './sync.js';
 import { getPackageVersion } from './version.js';
 import {
   DEFAULT_SIMILARITY_HINT_FLOOR,
+  DEFAULT_SPACE_NAME,
   EntryType,
   L0Mode,
   ProposalAction,
   ProposalSource,
   Scope,
+  SpaceConfig,
   StagedReason,
   UserConfig,
   VALID_TYPES,
@@ -81,13 +84,14 @@ export const MCP_TOOLS = [
   {
     name: 'memory_search',
     description:
-      'Search or list memory entries by keywords. Returns up to 8 matches (total_matches says how many matched); the best match carries its body when it is short, otherwise fetch it with memory_get. Empty query lists active entries. ' +
+      'Search or list memory entries across active spaces and the current project by keywords. Returns up to 8 matches (total_matches says how many matched); the best match carries its body when it is short, otherwise fetch it with memory_get. Empty query lists active entries. ' +
       'If the top results do not fit, search again in other words: the system or area name plus a likely rule word.',
     inputSchema: {
       type: 'object',
       properties: {
         query: { type: 'string', description: 'Keyword query; empty lists all.' },
-        scope: { type: 'string', enum: ['team', 'personal', 'project'] },
+        space: { type: 'string', description: 'Limit results to one active space by name (e.g. "personal", "acme").' },
+        scope: { type: 'string', enum: ['project'], description: 'Use "project" to search only project-scope entries; use "space" for spaces.' },
         type: { type: 'string', enum: ['rule', 'decision', 'lesson', 'preference', 'reference'] },
         include_pending: { type: 'boolean', default: false },
         limit: {
@@ -101,7 +105,8 @@ export const MCP_TOOLS = [
   },
   {
     name: 'memory_get',
-    description: 'Fetch full L2 Markdown body, frontmatter metadata, and links for one or more IDs.',
+    description:
+      'Fetch full L2 Markdown body, frontmatter metadata, and links for one or more IDs (bare id, "<space>:<id>", or "index:project").',
     inputSchema: {
       type: 'object',
       properties: {
@@ -114,12 +119,14 @@ export const MCP_TOOLS = [
     name: 'memory_propose',
     description:
       'Propose a durable rule, decision, lesson or preference you learned (or a fix to an existing entry). Goes to pre-memory for human approval; never edits active memory. ' +
-      'Only when the user explicitly asks you to remember or add something, pass source "user" and their exact words in user_quote: a personal memory is then saved at once and listed in the startup index from the next session; tell the user what was saved. Things you decide to save yourself use the default source.',
+      'Targets the default space ("personal") unless you pass "space" (an active space) or scope "project". Target a non-default space only when the user asked or agreed; ask when unsure. ' +
+      'Only when the user explicitly asks you to remember or add something, pass source "user" and their exact words in user_quote: a default-space memory is then saved at once and listed in the startup index from the next session; tell the user what was saved. Things you decide to save yourself use the default source.',
     inputSchema: {
       type: 'object',
       properties: {
         action: { type: 'string', enum: ['create', 'update', 'supersede'] },
-        scope: { type: 'string', enum: ['team', 'personal', 'project'] },
+        space: { type: 'string', description: 'Target active space name (defaults to "personal").' },
+        scope: { type: 'string', enum: ['project'], description: 'Use "project" for project-scope entries; use "space" to target a space.' },
         summary: { type: 'string' },
         type: { type: 'string', enum: ['rule', 'decision', 'lesson', 'preference', 'reference'] },
         body: { type: 'string' },
@@ -134,15 +141,15 @@ export const MCP_TOOLS = [
         },
         l0: {
           type: 'string',
-          enum: ['none', 'line', 'body'],
-          description: '"line": listed in the startup index every session (rules and preferences that must always hold). "none": found only by search (details looked up when needed).',
+          enum: ['none', 'line', 'body', 'always'],
+          description: '"line": listed in the startup index every session (rules and preferences that must always hold). "always": pinned line. "none": found only by search (details looked up when needed).',
         },
         force_new: { type: 'boolean' },
         reason: { type: 'string' },
         source: { type: 'string', enum: ['agent', 'user'], default: 'agent' },
         user_quote: { type: 'string', description: 'The user\'s exact words asking for this memory (required when source is "user").' },
       },
-      required: ['action', 'scope', 'summary', 'type', 'body'],
+      required: ['action', 'summary', 'type', 'body'],
     },
   },
 ] as const;
@@ -179,6 +186,14 @@ export class FaberMemoryMcpServer {
   public startNonBlockingSync(): void {
     const config = loadConfig(this.homeDir);
     this.historyInstructions = startupHistory(this.homeDir, config);
+    // 11 FR-08 (SPC-131, SPC-138): clean reassigned folder or write project files for untouched clone
+    const projRes = resolveProjectRoot(this.mcpRoots, this.cwd);
+    if (projRes.source !== 'none' && projRes.projectRoot) {
+      const projSync = syncProjectOnMcpStart(config, projRes.projectRoot, { homeDir: this.homeDir });
+      if (projSync.warnings.length > 0) {
+        this.startupWarnings.push(...projSync.warnings);
+      }
+    }
     // Ensure compiled L0 exists on startup if missing
     if (!fs.existsSync(getCompiledL0Path(this.homeDir))) {
       compileGlobalL0(config, { homeDir: this.homeDir, trigger: 'mcp-startup' });
@@ -217,18 +232,26 @@ export class FaberMemoryMcpServer {
     const projectRes = resolveProjectRoot(this.mcpRoots, this.cwd);
     const pending = reconcileAwaitingCommitProposals(this.homeDir);
 
-    const teamSha = config.roots.team ? getHeadSha(config.roots.team.path) : '';
-    const personalSha = config.roots.personal ? getHeadSha(config.roots.personal.path) : '';
+    const activeSpaces = getActiveSpacesForProject(config, projectRes.projectId);
+    const spaceSigs = activeSpaces
+      .map((s) => `${s.name}:${getHeadSha(s.path) || ''}`)
+      .join('|');
     const projectSha =
       projectRes.source !== 'none' && projectRes.projectRoot
         ? getHeadSha(projectRes.projectRoot)
         : '';
-    const pendingSig = pending.map((p) => `${p.id}:${p.status}`).join(',');
-    const sig = `${teamSha}|${personalSha}|${projectSha}|${projectRes.source}|${pendingSig}`;
+    const activeUuids = new Set(activeSpaces.map((s) => s.uuid));
+    const activePending = pending.filter(
+      (p) =>
+        (p.scope === 'project' && p.projectRootPath === projectRes.projectRoot) ||
+        activeUuids.has(p.rootUuid),
+    );
+    const pendingSig = activePending.map((p) => `${p.id}:${p.status}`).join(',');
+    const sig = `${spaceSigs}|${projectSha}|${projectRes.source}|${projectRes.projectId || ''}|${pendingSig}`;
 
     if (sig !== this.lastHeadSignature || !this.lastLoaded) {
       this.lastLoaded = loadAllScopes(config, projectRes);
-      this.index.rebuild(this.lastLoaded.activeEntries, pending);
+      this.index.rebuild(this.lastLoaded.activeEntries, activePending);
       this.lastHeadSignature = sig;
     }
 
@@ -258,7 +281,14 @@ export class FaberMemoryMcpServer {
     if (name === 'memory_search') {
       const { loaded } = this.refreshIndexIfNeeded();
       const query = typeof args.query === 'string' ? args.query : '';
-      const scope = typeof args.scope === 'string' ? (args.scope as Scope) : undefined;
+      const rawScope = typeof args.scope === 'string' ? args.scope.trim() : undefined;
+      if (rawScope && rawScope !== 'project') {
+        return errorResponse(
+          `Scope "${rawScope}" is no longer accepted. Use the "space" field to filter by space (e.g. space: "${rawScope}"), or scope: "project" for project entries.`,
+        );
+      }
+      const scope = rawScope === 'project' ? ('project' as Scope) : undefined;
+      const space = typeof args.space === 'string' && args.space.trim() ? args.space.trim() : undefined;
       const type = typeof args.type === 'string' ? (args.type as EntryType) : undefined;
       const includePending = Boolean(args.include_pending);
       let limit: number | undefined;
@@ -273,6 +303,7 @@ export class FaberMemoryMcpServer {
       const t0 = performance.now();
       const { results, totalMatches } = this.index.searchWithTotal(query, {
         scope,
+        space,
         type,
         includePending,
         limit,
@@ -298,6 +329,7 @@ export class FaberMemoryMcpServer {
         total_matches: totalMatches,
         metadata: {
           project_root_source: loaded.projectResolution.source,
+          active_spaces: loaded.activeSpaces.map((s) => s.name),
           warnings,
         },
       };
@@ -308,7 +340,7 @@ export class FaberMemoryMcpServer {
     }
 
     if (name === 'memory_get') {
-      const { loaded } = this.refreshIndexIfNeeded();
+      const { config, loaded } = this.refreshIndexIfNeeded();
       const ids = Array.isArray(args.ids) ? args.ids.map(String) : [];
       if (ids.length === 0) {
         return {
@@ -322,16 +354,45 @@ export class FaberMemoryMcpServer {
       let projectIndex: Record<string, string> | undefined;
       for (const id of ids) {
         if (id === PROJECT_INDEX_ID) {
-          // 09 FR-06 / 11 FR-08: the Codex block asks for this once per session. Project
-          // spaces arrive with feature 11; until then the project index is empty.
-          projectIndex = {
-            id: PROJECT_INDEX_ID,
-            body: '',
-            note: 'no project index: no project space is enabled here',
-          };
+          if (loaded.projectResolution.source === 'none' || !loaded.projectResolution.projectId) {
+            projectIndex = {
+              id: PROJECT_INDEX_ID,
+              body: '',
+              note: 'no project detected',
+            };
+          } else {
+            const compiled = compileProjectIndex(config, loaded.projectResolution.projectId);
+            if (!compiled.ok) {
+              projectIndex = {
+                id: PROJECT_INDEX_ID,
+                body: '',
+                note: `project index compile error: ${compiled.errors.join('; ')}`,
+              };
+            } else if (!compiled.output) {
+              projectIndex = {
+                id: PROJECT_INDEX_ID,
+                body: '',
+                note: 'no project index: no project space is enabled here',
+              };
+            } else {
+              projectIndex = {
+                id: PROJECT_INDEX_ID,
+                body: compiled.output,
+              };
+            }
+          }
           continue;
         }
-        const matches = loaded.allEntries.filter((e) => e.id === id);
+        const colonIdx = id.indexOf(':');
+        const matches =
+          colonIdx > 0
+            ? loaded.allEntries.filter((e) => {
+                const prefix = id.slice(0, colonIdx);
+                const entryId = id.slice(colonIdx + 1);
+                const entrySpace = e.space || e.scope;
+                return entrySpace === prefix && e.id === entryId;
+              })
+            : loaded.allEntries.filter((e) => e.id === id);
         if (matches.length === 0) {
           notFound.push(id);
         } else {
@@ -339,6 +400,7 @@ export class FaberMemoryMcpServer {
             found.push({
               id: e.id,
               scope: e.scope,
+              ...(e.space ? { space: e.space } : {}),
               type: e.type,
               summary: e.summary,
               tags: e.tags,
@@ -356,7 +418,7 @@ export class FaberMemoryMcpServer {
         }
       }
       const latencyMs = Math.round((performance.now() - t0) * 100) / 100;
-      const allFoundIds = found.map((e) => `${e.scope}:${e.id}`);
+      const allFoundIds = found.map((e) => `${e.space || e.scope}:${e.id}`);
       const idsTruncated = allFoundIds.length > MAX_GET_FOUND_IDS;
       appendMetric(
         {
@@ -404,7 +466,8 @@ export class FaberMemoryMcpServer {
   ): ProposeHandled {
     const { config, loaded } = this.refreshIndexIfNeeded();
     const action = String(args.action || '') as ProposalAction;
-    const scope = String(args.scope || '') as Scope;
+    const rawScope = typeof args.scope === 'string' && args.scope.trim() ? args.scope.trim() : undefined;
+    const rawSpace = typeof args.space === 'string' && args.space.trim() ? args.space.trim() : undefined;
     const summary = typeof args.summary === 'string' ? args.summary.trim() : '';
     const type = String(args.type || '') as EntryType;
     const body = typeof args.body === 'string' ? args.body.trim() : '';
@@ -421,9 +484,12 @@ export class FaberMemoryMcpServer {
     const userQuote =
       source === 'user' && typeof args.user_quote === 'string' ? args.user_quote.trim() : '';
 
-    const metricScope: Scope = ['team', 'personal', 'project'].includes(scope)
-      ? scope
-      : 'personal';
+    const metricScope: Scope =
+      rawScope === 'project'
+        ? 'project'
+        : rawSpace && rawSpace !== DEFAULT_SPACE_NAME
+          ? 'team'
+          : 'personal';
     const metricAction: ProposalAction = ['create', 'update', 'supersede'].includes(action)
       ? action
       : 'create';
@@ -464,9 +530,33 @@ export class FaberMemoryMcpServer {
     if (!['create', 'update', 'supersede'].includes(action)) {
       return fail('Invalid action; expected create, update, or supersede.');
     }
-    if (!['team', 'personal', 'project'].includes(scope)) {
-      return fail('Invalid scope; expected team, personal, or project.');
+
+    // 11 FR-09 / OQ-06 (SPC-50): scope accepts only "project"; personal/team are refused.
+    if (rawScope && rawScope !== 'project') {
+      return fail(
+        `Scope "${rawScope}" is no longer accepted. Use the "space" field to target a space (e.g. space: "${rawScope}"), or omit both for the default space.`,
+      );
     }
+    if (rawScope === 'project' && rawSpace) {
+      return fail('Specify either scope: "project" or a "space", not both.');
+    }
+
+    let scope: Scope;
+    let targetSpace: SpaceConfig | undefined;
+    if (rawScope === 'project') {
+      scope = 'project';
+    } else {
+      const requestedSpace = rawSpace || DEFAULT_SPACE_NAME;
+      targetSpace = loaded.activeSpaces.find((s) => s.name === requestedSpace);
+      if (!targetSpace) {
+        const activeNames = loaded.activeSpaces.map((s) => s.name).join(', ') || '(none)';
+        return fail(
+          `Space "${requestedSpace}" is not active in the current project. Active spaces: ${activeNames}.`,
+        );
+      }
+      scope = isDefaultSpace(targetSpace) ? 'personal' : 'team';
+    }
+
     if (!summary) return fail('summary is required.');
     if (!VALID_TYPES.includes(type)) {
       return fail(`Invalid type; expected one of: ${VALID_TYPES.join(', ')}`);
@@ -474,16 +564,23 @@ export class FaberMemoryMcpServer {
     if (!body) return fail('body is required.');
     if (aliasCheck.error) return fail(`Invalid aliases: ${aliasCheck.error}`);
 
-    if (scope === 'personal' && isReadOnlyRoot(config.roots.personal)) {
-      return fail(READ_ONLY_MESSAGE);
+    if (targetSpace?.readOnly) {
+      return fail(
+        isDefaultSpace(targetSpace)
+          ? READ_ONLY_MESSAGE
+          : `Space "${targetSpace.name}" is read-only; proposals are refused.`,
+      );
     }
 
     // Validate target_id for update / supersede (AC-08c1, AC-08c2)
     if (action === 'update' || action === 'supersede') {
       if (!targetId) return fail(`target_id is required when action is "${action}".`);
-      const exists = loaded.activeEntries.some((e) => e.id === targetId && e.scope === scope) ||
-        loaded.activeEntries.some((e) => e.id === targetId);
-      if (!exists) return fail(`Target entry "${targetId}" not found in active memory.`);
+      const targetMatch = targetSpace
+        ? loaded.activeEntries.some((e) => e.id === targetId && e.space === targetSpace!.name) ||
+          loaded.activeEntries.some((e) => e.id === targetId)
+        : loaded.activeEntries.some((e) => e.id === targetId && e.scope === 'project') ||
+          loaded.activeEntries.some((e) => e.id === targetId);
+      if (!targetMatch) return fail(`Target entry "${targetId}" not found in active memory.`);
     }
 
     // Hygiene scan (AC-20a; 06 FR-02 adds the quote)
@@ -537,7 +634,7 @@ export class FaberMemoryMcpServer {
 
     // 06 FR-03: a rule the user dictates always reaches the startup index.
     let l0Note: string | undefined;
-    if (source === 'user' && scope !== 'project' && l0 !== 'body' && l0 !== 'line') {
+    if (source === 'user' && scope !== 'project' && l0 !== 'body' && l0 !== 'line' && l0 !== 'always') {
       l0Note = `l0 set to "line" (was ${l0 ? `"${l0}"` : 'not set'}): a memory the user asks for is listed in the startup index.`;
       l0 = 'line';
     } else if (
@@ -553,7 +650,7 @@ export class FaberMemoryMcpServer {
 
     let stagedReason: StagedReason | undefined;
     if (source === 'user') {
-      stagedReason = this.directSaveBlocker(config, scope);
+      stagedReason = this.directSaveBlocker(config, targetSpace);
     }
     if (checkOnly) {
       return { response: jsonResponse({}), checksPassed: true, directEligible: source === 'user' && !stagedReason };
@@ -561,6 +658,7 @@ export class FaberMemoryMcpServer {
 
     const input = {
       scope,
+      ...(targetSpace ? { space: targetSpace.name } : {}),
       action,
       entryId,
       targetId,
@@ -592,6 +690,7 @@ export class FaberMemoryMcpServer {
             status: 'saved',
             entry_id: proposal.entryId,
             scope: 'personal',
+            space: DEFAULT_SPACE_NAME,
             commit: saved.commit.slice(0, 7),
             l0: proposal.l0,
             ...(l0Note ? { l0_note: l0Note } : {}),
@@ -624,7 +723,14 @@ export class FaberMemoryMcpServer {
               reconcileAwaitingCommitProposals(this.homeDir).filter((p) => p.id !== proposal.id),
               config.similarityHintFloor ?? DEFAULT_SIMILARITY_HINT_FLOOR,
               config.similarityThreshold,
-            ).map((m) => ({ id: m.id, scope: m.scope, summary: m.summary, pending: m.pending, similarity: m.similarity }))
+            ).map((m) => ({
+              id: m.id,
+              scope: m.scope,
+              ...(m.space ? { space: m.space } : {}),
+              summary: m.summary,
+              pending: m.pending,
+              similarity: m.similarity,
+            }))
           : [];
       this.lastHeadSignature = '';
       const warnings = [...extraWarnings, ...stagedErrors, ...this.drainWarnings(loaded)];
@@ -633,6 +739,8 @@ export class FaberMemoryMcpServer {
         proposal_id: proposal.id,
         entry_id: proposal.entryId,
         scope: proposal.scope,
+        ...(proposal.space ? { space: proposal.space } : {}),
+        ...(source === 'user' ? { source: 'user', label: 'user asked' } : {}),
         ...(stagedReason ? { staged_reason: stagedReason, staged_note: STAGED_REASON_TEXT[stagedReason] } : {}),
         ...(l0Note ? { l0_note: l0Note } : {}),
         ...(action === 'create'
@@ -651,9 +759,10 @@ export class FaberMemoryMcpServer {
     }
   }
 
-  /** 06 FR-02/FR-05/FR-06: why a user-dictated call must be staged, or undefined when it can be saved directly. */
-  private directSaveBlocker(config: UserConfig, scope: Scope): StagedReason | undefined {
-    if (scope !== 'personal' || !config.roots.personal) return 'scope';
+  /** 06 FR-02/FR-05/FR-06 & 11 FR-09: direct save only for the default space. */
+  private directSaveBlocker(config: UserConfig, targetSpace?: SpaceConfig): StagedReason | undefined {
+    if (!targetSpace || !isDefaultSpace(targetSpace)) return 'scope';
+    if (!getDefaultSpace(config)) return 'scope';
     if (!isDirectUserSaveOn(config)) return 'disabled';
     if (this.directSaveCount >= DIRECT_SAVE_SESSION_CAP) return 'session_cap';
     return undefined;

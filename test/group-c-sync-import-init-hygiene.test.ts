@@ -302,7 +302,7 @@ test('AC-20a: Hygiene scan blocks secrets and machine paths on memory_propose wi
   const rawToken = 'Bearer super_secret_token_value_9999999';
   const resSecret = server.handleToolCall('memory_propose', {
     action: 'create',
-    scope: 'personal',
+    space: 'personal',
     summary: 'Auth note',
     type: 'reference',
     body: `Use header: ${rawToken}`,
@@ -313,7 +313,7 @@ test('AC-20a: Hygiene scan blocks secrets and machine paths on memory_propose wi
 
   const resPath = server.handleToolCall('memory_propose', {
     action: 'create',
-    scope: 'personal',
+    space: 'personal',
     summary: 'Path note',
     type: 'reference',
     body: 'See /Users/alice/private-repo for details.',
@@ -335,7 +335,7 @@ test('AC-20b1: Hygiene scan blocks secrets and machine paths on approve with red
   const prop = createProposal(
     cfg,
     {
-      scope: 'personal',
+      space: 'personal',
       action: 'create',
       summary: 'Leaked key',
       type: 'reference',

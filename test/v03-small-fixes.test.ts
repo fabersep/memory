@@ -21,7 +21,7 @@ function personalWithRule(tmp: string): { homeDir: string; personal: string } {
 
 function propose(server: FaberMemoryMcpServer, summary: string, body: string) {
   return JSON.parse(
-    server.handleToolCall('memory_propose', { action: 'create', scope: 'personal', summary, type: 'rule', body }).content[0].text,
+    server.handleToolCall('memory_propose', { action: 'create', space: 'personal', summary, type: 'rule', body }).content[0].text,
   );
 }
 
@@ -51,13 +51,13 @@ test('AC-20c: hygiene findings carry a fix hint and never print the raw secret',
   const server = new FaberMemoryMcpServer({ homeDir, cwd: tmp });
 
   const pathRes = server.handleToolCall('memory_propose', {
-    action: 'create', scope: 'personal', summary: 'Project folder', type: 'reference', body: 'Code is in /Users/alice/Projects/x.',
+    action: 'create', space: 'personal', summary: 'Project folder', type: 'reference', body: 'Code is in /Users/alice/Projects/x.',
   }).content[0].text;
   assert.match(pathRes, /fix: write ~\/ or \$HOME instead of \/Users\/<name>\//);
 
   const token = 'Bearer abcdefghijklmnop1234567890';
   const tokenRes = server.handleToolCall('memory_propose', {
-    action: 'create', scope: 'personal', summary: 'API access', type: 'reference', body: `Send ${token} to the API.`,
+    action: 'create', space: 'personal', summary: 'API access', type: 'reference', body: `Send ${token} to the API.`,
   }).content[0].text;
   assert.match(tokenRes, /fix: remove the value; store a pointer to where it lives instead/);
   assert.ok(!tokenRes.includes('abcdefghijklmnop1234567890'));

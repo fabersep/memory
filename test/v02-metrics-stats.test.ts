@@ -47,7 +47,7 @@ test('02/AC-01: MCP and CLI operations append numeric and found-ID-only events w
 
   const propRes = server.handleToolCall('memory_propose', {
     action: 'create',
-    scope: 'personal',
+    space: 'personal',
     entry_id: 'beta-lesson',
     summary: 'Cache keys must be deterministic',
     type: 'lesson',

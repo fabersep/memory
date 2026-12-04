@@ -38,7 +38,6 @@ function setup(): { tmp: string; homeDir: string; personal: string } {
 function dictate(over: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     action: 'create',
-    scope: 'personal',
     summary: 'Unit test files are named <module>.check.ts',
     type: 'rule',
     body: 'Name unit test files <module>.check.ts and keep them next to the module.',
@@ -223,7 +222,7 @@ test('UDM-09: an L0 budget overflow undoes the commit and stages the entry', () 
   const head = git(['-C', personal, 'rev-parse', 'HEAD']);
 
   const server = new FaberMemoryMcpServer({ homeDir, cwd: personal });
-  const r = call(server, dictate());
+  const r = call(server, dictate({ l0: 'always' }));
   assert.equal(r.body.status, 'staged');
   assert.equal(r.body.staged_reason, 'l0_budget');
   assert.equal(git(['-C', personal, 'rev-parse', 'HEAD']), head);
@@ -234,7 +233,7 @@ test('UDM-09: an L0 budget overflow undoes the commit and stages the entry', () 
   const [p] = listAllProposals(homeDir);
   assert.equal(p.stagedReason, 'l0_budget');
   assert.equal(p.source, 'user');
-  assert.equal(p.l0, 'line');
+  assert.equal(p.l0, 'always');
 });
 
 test('UDM-10: pushMode auto pushes a direct save; ask keeps it local and the next response reminds', async () => {
@@ -342,7 +341,7 @@ test('UDM-13 + UDM-11: a user-dictated team call is staged with reason scope and
   assert.equal(runCli(['setup', '--team', bareDir, '--path', teamDir, '--submit-mode', 'pr'], { homeDir }).status, 0);
   const server = new FaberMemoryMcpServer({ homeDir, cwd: personal });
   const before = git(['-C', teamDir, 'rev-parse', 'HEAD']);
-  const r = call(server, dictate({ scope: 'team', l0: 'none', summary: 'Two reviewers on every pull request', body: 'Ask two people.' }));
+  const r = call(server, dictate({ space: 'team', l0: 'none', summary: 'Two reviewers on every pull request', body: 'Ask two people.' }));
   assert.equal(r.body.status, 'staged');
   assert.equal(r.body.staged_reason, 'scope');
   assert.match(String(r.body.l0_note), /was "none"/);

@@ -15,30 +15,40 @@ import {
   slugify,
 } from './frontmatter.js';
 import {
-  buildCompareUrl,
   createThrowawayWorktree,
   getDefaultBranch,
   getRemoteUrl,
   gitCommitFiles,
   gitPullFfOnly,
   gitSync,
+  hasRemote,
   isBranchProtectionRejection,
   readHeadFile,
   removeThrowawayWorktree,
+  tryBuildCompareUrl,
 } from './git.js';
 import { formatHygieneErrors, scanHygiene } from './hygiene.js';
-import { isReadOnlyRoot, pullRebaseBeforeCommit, READ_ONLY_MESSAGE } from './personal-remote.js';
+import { pullRebaseBeforeCommit, READ_ONLY_MESSAGE } from './personal-remote.js';
 import { appendMetric } from './metrics.js';
+import {
+  findSpaceByName,
+  findSpaceByUuid,
+  getActiveSpacesForProject,
+  getSpaceDisplayName,
+  isDefaultSpace,
+  stripRemoteCredentials,
+} from './spaces.js';
 import { PROJECT_MEMORY_REL_DIR } from './store.js';
 import {
+  DEFAULT_SPACE_NAME,
   EntryType,
   L0Mode,
   Proposal,
   ProposalAction,
   ProposalSource,
-  RootConfig,
-  StagedReason,
   Scope,
+  SpaceConfig,
+  StagedReason,
   TeamSubmitMode,
   UserConfig,
 } from './types.js';
@@ -107,7 +117,9 @@ export function findProposalById(id: string, homeDir = getHomeDir()): Proposal |
 }
 
 export interface ProposalInput {
-  scope: Scope;
+  scope?: Scope;
+  /** Feature 11: target space name (e.g. 'personal', 'acme'). Undefined when scope is 'project'. */
+  space?: string;
   action: ProposalAction;
   entryId?: string;
   targetId?: string;
@@ -123,6 +135,61 @@ export interface ProposalInput {
   source?: ProposalSource;
   userQuote?: string;
   stagedReason?: StagedReason;
+}
+
+/** Resolves a proposal's target space by UUID (so removed spaces orphan their proposals, SPC-137). */
+export function resolveProposalSpace(config: UserConfig, proposal: Proposal): SpaceConfig | undefined {
+  if (proposal.scope === 'project') return undefined;
+  return findSpaceByUuid(config, proposal.rootUuid);
+}
+
+/**
+ * 11 FR-09 (SPC-53, SPC-106): changes a pending proposal's target space before approval.
+ * Checks that the target space exists, is active in the proposal's project (if known),
+ * is not read-only, and holds `targetId` for update/supersede proposals.
+ */
+export function retargetProposal(
+  config: UserConfig,
+  proposal: Proposal,
+  targetSpaceName: string,
+  options: { homeDir?: string; projectId?: string } = {},
+): { ok: boolean; proposal?: Proposal; error?: string } {
+  const homeDir = options.homeDir || getHomeDir();
+  if (proposal.scope === 'project') {
+    return { ok: false, error: 'Project-scope proposals cannot be retargeted to a space.' };
+  }
+  const targetSpace = findSpaceByName(config, targetSpaceName);
+  if (!targetSpace) {
+    return { ok: false, error: `Target space "${targetSpaceName}" does not exist.` };
+  }
+  if (targetSpace.readOnly) {
+    return { ok: false, error: `Target space "${targetSpaceName}" is read-only.` };
+  }
+  if (options.projectId) {
+    const active = getActiveSpacesForProject(config, options.projectId);
+    if (!active.some((s) => s.name === targetSpace.name)) {
+      return {
+        ok: false,
+        error: `Target space "${targetSpaceName}" is not active in this project. Active spaces: ${active.map((s) => s.name).join(', ')}.`,
+      };
+    }
+  }
+  if ((proposal.action === 'update' || proposal.action === 'supersede') && proposal.targetId) {
+    const exists = readHeadFile(targetSpace.path, `${proposal.targetId}.md`) !== null;
+    if (!exists) {
+      return {
+        ok: false,
+        error: `Target space "${targetSpaceName}" does not hold entry "${proposal.targetId}" referenced by this ${proposal.action} proposal.`,
+      };
+    }
+  }
+
+  deleteProposal(proposal, homeDir);
+  proposal.rootUuid = targetSpace.uuid;
+  proposal.space = targetSpace.name;
+  proposal.scope = isDefaultSpace(targetSpace) ? 'personal' : 'team';
+  saveProposal(proposal, homeDir);
+  return { ok: true, proposal };
 }
 
 export function createProposal(
@@ -141,21 +208,24 @@ export function buildProposal(
   input: ProposalInput,
 ): Proposal {
   let rootUuid: string;
-  if (input.scope === 'personal') {
-    if (!config.roots.personal) {
-      throw new Error('Personal memory root is not configured.');
-    }
-    rootUuid = config.roots.personal.uuid;
-  } else if (input.scope === 'team') {
-    if (!config.roots.team) {
-      throw new Error('Team memory root is not configured.');
-    }
-    rootUuid = config.roots.team.uuid;
-  } else {
+  let scope: Scope;
+  let spaceName: string | undefined;
+
+  if (input.scope === 'project') {
     if (!input.projectRootPath) {
       throw new Error('Project scope requires an active project root.');
     }
     rootUuid = getProjectRootUuid(input.projectRootPath);
+    scope = 'project';
+  } else {
+    const requestedSpace = input.space || (input.scope === 'team' ? 'team' : DEFAULT_SPACE_NAME);
+    const space = findSpaceByName(config, requestedSpace);
+    if (!space) {
+      throw new Error(`Space "${requestedSpace}" is not configured.`);
+    }
+    rootUuid = space.uuid;
+    spaceName = space.name;
+    scope = isDefaultSpace(space) ? 'personal' : 'team';
   }
 
   const entryId =
@@ -168,7 +238,8 @@ export function buildProposal(
   const proposal: Proposal = {
     id: generateProposalId(config.userTag),
     rootUuid,
-    scope: input.scope,
+    scope,
+    ...(spaceName ? { space: spaceName } : {}),
     action: input.action,
     entryId,
     targetId: input.targetId,
@@ -331,66 +402,112 @@ export async function approveProposalsBatch(
     return { ok: false, approvedIds: [], messages: [], errors };
   }
 
-  // Group by scope
-  const byScope = new Map<Scope, Proposal[]>();
+  // Validate targets & group proposals: project vs per-space (by rootUuid)
+  const projectProps: Proposal[] = [];
+  const bySpaceUuid = new Map<string, { space: SpaceConfig; proposals: Proposal[] }>();
+
   for (const p of proposals) {
-    const list = byScope.get(p.scope) || [];
-    list.push(p);
-    byScope.set(p.scope, list);
+    if (p.scope === 'project') {
+      projectProps.push(p);
+      continue;
+    }
+    const space = resolveProposalSpace(config, p);
+    if (!space) {
+      errors.push(
+        `Proposal ${p.id} has no target space (its original space "${p.space || p.scope}" was removed). Retarget it in review before approving.`,
+      );
+      continue;
+    }
+    if (space.readOnly) {
+      errors.push(
+        isDefaultSpace(space)
+          ? READ_ONLY_MESSAGE
+          : `Space "${space.name}" is read-only; approvals are refused.`,
+      );
+      continue;
+    }
+    const bucket = bySpaceUuid.get(space.uuid) || { space, proposals: [] };
+    bucket.proposals.push(p);
+    bySpaceUuid.set(space.uuid, bucket);
+  }
+  if (errors.length > 0) {
+    return { ok: false, approvedIds: [], messages: [], errors };
   }
 
-  // 1. Personal scope: single commit + single L0 recompile
-  const personalProps = byScope.get('personal') || [];
-  if (personalProps.length > 0) {
-    const root = config.roots.personal;
-    if (!root) {
-      errors.push('Personal memory root is not configured.');
-      return { ok: false, approvedIds, messages, errors };
-    }
-    if (isReadOnlyRoot(root)) {
-      errors.push(READ_ONLY_MESSAGE);
-      return { ok: false, approvedIds, messages, errors };
-    }
-    const pullWarning = await pullRebaseBeforeCommit(root);
-    if (pullWarning) messages.push(pullWarning);
-    const touched: string[] = [];
-    for (const p of personalProps) {
-      touched.push(...applyProposalFilesToDir(root.path, '', p));
-    }
-    const commitMsg =
-      personalProps.length === 1
-        ? `memory(${personalProps[0].action}): ${personalProps[0].entryId} [${personalProps[0].id}]`
-        : `memory(batch): approve ${personalProps.length} proposals (${personalProps.map((p) => p.id).join(', ')})`;
+  // 1. Default space and named spaces
+  for (const { space, proposals: spaceProps } of bySpaceUuid.values()) {
+    const remoteDisplay = space.remote
+      ? stripRemoteCredentials(space.remote)
+      : getRemoteUrl(space.path)
+        ? stripRemoteCredentials(getRemoteUrl(space.path)!)
+        : 'local only';
+    messages.push(`Target space: ${getSpaceDisplayName(space)} (remote: ${remoteDisplay})`);
 
-    gitCommitFiles(root.path, touched, commitMsg);
-    for (const p of personalProps) {
-      deleteProposal(p, homeDir);
-      approvedIds.push(p.id);
-      appendMetric(
-        {
-          type: 'review_outcome',
-          ts: new Date().toISOString(),
-          scope: 'personal',
-          outcome: 'approved_committed',
-        },
-        homeDir,
+    if (isDefaultSpace(space)) {
+      const pullWarning = await pullRebaseBeforeCommit({
+        uuid: space.uuid,
+        path: space.path,
+        scope: 'personal',
+        remote: space.remote,
+        defaultBranch: space.defaultBranch,
+        pushMode: space.pushMode,
+        readOnly: space.readOnly,
+      });
+      if (pullWarning) messages.push(pullWarning);
+      const touched: string[] = [];
+      for (const p of spaceProps) {
+        touched.push(...applyProposalFilesToDir(space.path, '', p));
+      }
+      const commitMsg =
+        spaceProps.length === 1
+          ? `memory(${spaceProps[0].action}): ${spaceProps[0].entryId} [${spaceProps[0].id}]`
+          : `memory(batch): approve ${spaceProps.length} proposals (${spaceProps.map((p) => p.id).join(', ')})`;
+
+      gitCommitFiles(space.path, touched, commitMsg);
+      for (const p of spaceProps) {
+        deleteProposal(p, homeDir);
+        approvedIds.push(p.id);
+        appendMetric(
+          {
+            type: 'review_outcome',
+            ts: new Date().toISOString(),
+            scope: 'personal',
+            outcome: 'approved_committed',
+          },
+          homeDir,
+        );
+      }
+      const comp = compileGlobalL0(config, { homeDir, trigger: 'approve' });
+      if (!comp.ok) {
+        errors.push(...comp.errors);
+        return { ok: false, approvedIds, messages, errors };
+      }
+      messages.push(...(comp.engineWarnings || []).map((w) => `Warning: ${w}`));
+      recompiledL0 = true;
+      personalCommitted = true;
+      messages.push(
+        `Approved ${spaceProps.length} proposal(s) for ${getSpaceDisplayName(space)} in 1 commit and recompiled L0 (${comp.estimatedTokens}/${comp.budget} tokens).`,
       );
+    } else {
+      const res = await approveNamedSpaceBatch(
+        config,
+        space,
+        spaceProps,
+        homeDir,
+        options.teamSubmitModeOverride,
+      );
+      if (!res.ok) {
+        errors.push(...res.errors);
+        return { ok: false, approvedIds, messages, errors };
+      }
+      approvedIds.push(...res.approvedIds);
+      messages.push(...res.messages);
+      if (res.compareUrl) compareUrl = res.compareUrl;
+      if (res.recompiledL0) recompiledL0 = true;
     }
-    const comp = compileGlobalL0(config, { homeDir, trigger: 'approve' });
-    if (!comp.ok) {
-      errors.push(...comp.errors);
-      return { ok: false, approvedIds, messages, errors };
-    }
-    messages.push(...(comp.engineWarnings || []).map((w) => `Warning: ${w}`));
-    recompiledL0 = true;
-    personalCommitted = true;
-    messages.push(
-      `Approved ${personalProps.length} personal proposal(s) in 1 commit and recompiled L0 (${comp.estimatedTokens}/${comp.budget} tokens).`,
-    );
   }
 
   // 2. Project scope: write uncommitted file(s) and mark awaiting_commit
-  const projectProps = byScope.get('project') || [];
   if (projectProps.length > 0) {
     for (const p of projectProps) {
       if (!p.projectRootPath) {
@@ -420,31 +537,6 @@ export async function approveProposalsBatch(
     }
   }
 
-  // 3. Team scope: throwaway git worktree from origin/<defaultBranch>
-  const teamProps = byScope.get('team') || [];
-  if (teamProps.length > 0) {
-    const root = config.roots.team;
-    if (!root) {
-      errors.push('Team memory root is not configured.');
-      return { ok: false, approvedIds, messages, errors };
-    }
-    const res = await approveTeamBatch(
-      config,
-      root,
-      teamProps,
-      homeDir,
-      options.teamSubmitModeOverride,
-    );
-    if (!res.ok) {
-      errors.push(...res.errors);
-      return { ok: false, approvedIds, messages, errors };
-    }
-    approvedIds.push(...res.approvedIds);
-    messages.push(...res.messages);
-    if (res.compareUrl) compareUrl = res.compareUrl;
-    if (res.recompiledL0) recompiledL0 = true;
-  }
-
   if (recompiledL0) {
     messages.push(CACHE_GUIDANCE_NOTE);
   }
@@ -460,40 +552,86 @@ export async function approveProposalsBatch(
   };
 }
 
-async function approveTeamBatch(
+async function approveNamedSpaceBatch(
   config: UserConfig,
-  root: RootConfig,
-  teamProps: Proposal[],
+  space: SpaceConfig,
+  spaceProps: Proposal[],
   homeDir: string,
   overrideMode?: TeamSubmitMode,
 ): Promise<ApproveOutcome> {
-  const defaultBranch = root.defaultBranch || getDefaultBranch(root.path);
-  const submitMode: TeamSubmitMode = overrideMode || root.submitMode || 'auto';
+  const defaultBranch = space.defaultBranch || getDefaultBranch(space.path);
+  const submitMode: TeamSubmitMode = overrideMode || space.submitMode || 'auto';
+  const spaceHasRemote = hasRemote(space.path);
+  const remoteUrl = space.remote || getRemoteUrl(space.path);
+
+  if (!spaceHasRemote) {
+    if (submitMode === 'pr') {
+      return {
+        ok: false,
+        approvedIds: [],
+        messages: [],
+        errors: [`Space "${space.name}" is in pr mode but has no Git remote.`],
+      };
+    }
+    // Local-only named space: commit directly
+    const touched: string[] = [];
+    for (const p of spaceProps) {
+      touched.push(...applyProposalFilesToDir(space.path, '', p));
+    }
+    const commitMsg =
+      spaceProps.length === 1
+        ? `memory(${spaceProps[0].action}): ${spaceProps[0].entryId} [${spaceProps[0].id}]`
+        : `memory(batch): approve ${spaceProps.length} proposals (${spaceProps.map((p) => p.id).join(', ')})`;
+    gitCommitFiles(space.path, touched, commitMsg);
+    for (const p of spaceProps) {
+      deleteProposal(p, homeDir);
+      appendMetric(
+        {
+          type: 'review_outcome',
+          ts: new Date().toISOString(),
+          scope: 'team',
+          outcome: 'approved_committed',
+        },
+        homeDir,
+      );
+    }
+    let recompiledL0 = false;
+    const comp = compileGlobalL0(config, { homeDir, trigger: 'approve' });
+    if (comp.ok) recompiledL0 = true;
+    return {
+      ok: true,
+      approvedIds: spaceProps.map((p) => p.id),
+      messages: [
+        `Committed ${spaceProps.length} proposal(s) to local space "${space.name}".`,
+      ],
+      errors: [],
+      recompiledL0,
+    };
+  }
+
   const branchName =
-    teamProps.length === 1
-      ? `memory/proposal-${teamProps[0].id}`
-      : `memory/proposal-${teamProps[0].id}-batch`;
+    spaceProps.length === 1
+      ? `memory/proposal-${spaceProps[0].id}`
+      : `memory/proposal-${spaceProps[0].id}-batch`;
 
   let worktreeDir: string | null = null;
   try {
-    worktreeDir = createThrowawayWorktree(root.path, defaultBranch);
+    worktreeDir = createThrowawayWorktree(space.path, defaultBranch);
     const touched: string[] = [];
-    for (const p of teamProps) {
+    for (const p of spaceProps) {
       touched.push(...applyProposalFilesToDir(worktreeDir, '', p));
     }
     const commitMsg =
-      teamProps.length === 1
-        ? `memory(${teamProps[0].action}): ${teamProps[0].entryId} [${teamProps[0].id}]`
-        : `memory(batch): approve ${teamProps.length} proposals (${teamProps.map((p) => p.id).join(', ')})`;
+      spaceProps.length === 1
+        ? `memory(${spaceProps[0].action}): ${spaceProps[0].entryId} [${spaceProps[0].id}]`
+        : `memory(batch): approve ${spaceProps.length} proposals (${spaceProps.map((p) => p.id).join(', ')})`;
 
     gitCommitFiles(worktreeDir, touched, commitMsg);
-
-    const remoteUrl = root.remote || getRemoteUrl(root.path);
 
     if (submitMode === 'auto') {
       const directPush = gitSync(['-C', worktreeDir, 'push', 'origin', `HEAD:${defaultBranch}`]);
       if (directPush.ok) {
-        for (const p of teamProps) {
+        for (const p of spaceProps) {
           deleteProposal(p, homeDir);
           appendMetric(
             {
@@ -505,8 +643,7 @@ async function approveTeamBatch(
             homeDir,
           );
         }
-        // Sync serving clone & recompile L0
-        const pull = await gitPullFfOnly(root.path, 5000);
+        const pull = await gitPullFfOnly(space.path, 5000);
         let recompiledL0 = false;
         if (pull.ok) {
           const comp = compileGlobalL0(config, { homeDir, trigger: 'approve' });
@@ -514,9 +651,9 @@ async function approveTeamBatch(
         }
         return {
           ok: true,
-          approvedIds: teamProps.map((p) => p.id),
+          approvedIds: spaceProps.map((p) => p.id),
           messages: [
-            `Pushed ${teamProps.length} team proposal(s) directly to origin/${defaultBranch} and synced local L0.`,
+            `Pushed ${spaceProps.length} proposal(s) for space "${space.name}" directly to origin/${defaultBranch} and synced local L0.`,
           ],
           errors: [],
           recompiledL0,
@@ -524,15 +661,17 @@ async function approveTeamBatch(
       }
 
       if (!isBranchProtectionRejection(directPush.stderr)) {
-        markPushFailed(teamProps, directPush.stderr.trim() || 'git push failed', homeDir);
+        markPushFailed(spaceProps, directPush.stderr.trim() || 'git push failed', homeDir);
         return {
           ok: false,
           approvedIds: [],
           messages: [],
-          errors: [`Team push failed: ${directPush.stderr.trim() || 'unknown remote error'}`],
+          errors: [
+            `Space "${space.name}" push failed: ${directPush.stderr.trim() || 'unknown remote error'}`,
+          ],
         };
       }
-      // Fall through to PR branch push on branch protection rejection
+      // Fall through to PR branch push only on branch protection rejection (SPC-93)
     }
 
     const prPush = gitSync([
@@ -543,17 +682,19 @@ async function approveTeamBatch(
       `HEAD:refs/heads/${branchName}`,
     ]);
     if (!prPush.ok) {
-      markPushFailed(teamProps, prPush.stderr.trim() || 'git push branch failed', homeDir);
+      markPushFailed(spaceProps, prPush.stderr.trim() || 'git push branch failed', homeDir);
       return {
         ok: false,
         approvedIds: [],
         messages: [],
-        errors: [`Team PR branch push failed: ${prPush.stderr.trim() || 'unknown remote error'}`],
+        errors: [
+          `Space "${space.name}" PR branch push failed: ${prPush.stderr.trim() || 'unknown remote error'}`,
+        ],
       };
     }
 
-    const compareUrl = buildCompareUrl(remoteUrl, defaultBranch, branchName);
-    for (const p of teamProps) {
+    const derivedUrl = tryBuildCompareUrl(remoteUrl, defaultBranch, branchName);
+    for (const p of spaceProps) {
       deleteProposal(p, homeDir);
       appendMetric(
         {
@@ -565,29 +706,33 @@ async function approveTeamBatch(
         homeDir,
       );
     }
+    const cleanRemote = remoteUrl ? stripRemoteCredentials(remoteUrl) : 'origin';
+    const prMessages = derivedUrl
+      ? [`Pushed branch ${branchName} to ${cleanRemote}.`, `Create PR: ${derivedUrl}`]
+      : [
+          `Pushed branch ${branchName} to ${cleanRemote}.`,
+          `Create PR: remote ${cleanRemote}, branch ${branchName} (into ${defaultBranch})`,
+        ];
     return {
       ok: true,
-      approvedIds: teamProps.map((p) => p.id),
-      messages: [
-        `Pushed branch ${branchName} to remote.`,
-        `Create PR: ${compareUrl}`,
-      ],
+      approvedIds: spaceProps.map((p) => p.id),
+      messages: prMessages,
       errors: [],
-      compareUrl,
+      compareUrl: derivedUrl || `${cleanRemote} (${branchName})`,
       recompiledL0: false,
     };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
-    markPushFailed(teamProps, msg, homeDir);
+    markPushFailed(spaceProps, msg, homeDir);
     return {
       ok: false,
       approvedIds: [],
       messages: [],
-      errors: [`Team approval failed: ${msg}`],
+      errors: [`Space "${space.name}" approval failed: ${msg}`],
     };
   } finally {
     if (worktreeDir) {
-      removeThrowawayWorktree(root.path, worktreeDir);
+      removeThrowawayWorktree(space.path, worktreeDir);
     }
   }
 }

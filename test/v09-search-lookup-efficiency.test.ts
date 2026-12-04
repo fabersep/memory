@@ -93,7 +93,7 @@ function searchError(s: FaberMemoryMcpServer, args: Record<string, unknown>): st
 function propose(s: FaberMemoryMcpServer, args: Record<string, unknown>) {
   const res = s.handleToolCall('memory_propose', {
     action: 'create',
-    scope: 'personal',
+    space: 'personal',
     type: 'reference',
     ...args,
   });
@@ -574,7 +574,7 @@ test('SLE-32: a direct save updates the inlined block', () => {
   try {
     const res = server(f.homeDir, f.tmp).handleToolCall('memory_propose', {
       action: 'create',
-      scope: 'personal',
+      space: 'personal',
       type: 'rule',
       summary: 'Always write commit messages in English',
       body: 'Commit messages are in English.',

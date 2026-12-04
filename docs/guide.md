@@ -3,6 +3,7 @@
 The [README](../README.md) gets you started in plain words. This page is the technical side: how it works inside, every setup option, every command and where each file lives.
 
 - [How it works](#how-it-works)
+- [Spaces](#spaces)
 - [Where files live](#where-files-live)
 - [Connecting engines (`init`)](#connecting-engines-init)
 - [Importing existing notes](#importing-existing-notes)
@@ -46,6 +47,58 @@ flowchart LR
    - **`personal`:** your own rules and preferences in a local Git repo (default `~/.faber/memory`).
    - **`team`:** shared rules in a private team Git repo.
    - **`project`:** optional repo-specific memory in `<repo>/.faber/memory/`. It is searchable but never compiled into the global L0.
+
+## Spaces
+
+FaberSEP Memory organizes rules into **spaces**. Each space is a Git repository of memory entries.
+
+### Default space (`Personal (default)`)
+
+`faber-memory init` creates one **default space** (`personal`, shown as **Personal (default)**) at `~/.faber/memory` and optionally links a private Git remote. The default space is always active everywhere and cannot be removed, renamed, or turned off.
+
+### Everywhere versus enabled projects
+
+Add named spaces for a company, client, or team with `faber-memory space add <name>`:
+
+```bash
+faber-memory space add acme --remote git@github.com:acme/memory.git
+faber-memory space set acme everywhere on|off
+faber-memory space enable acme    # run inside a project repository
+faber-memory space disable acme
+faber-memory space list
+faber-memory space remove acme
+```
+
+- **Everywhere:** compiled into the global startup index loaded in every session.
+- **Enabled projects:** loaded only in the projects where you enabled the space (via `CLAUDE.local.md` for Claude Code, `.agents/rules/faber-memory-spaces.md` for Antigravity, or `memory_get("index:project")` for Codex).
+
+### Write target and precedence
+
+- `memory_propose` targets the default space unless `space` (an active space) or `scope: "project"` is passed. The legacy `scope: "personal"` and `scope: "team"` values are rejected with a message naming `space`.
+- User-dictated memories (`source: "user"`) save directly only in the default space; dictated to any other space they stage for review marked `user asked`.
+- **Precedence:** project rules > enabled and everywhere spaces > Personal (default). If two non-default spaces disagree, the agent asks the user; `faber-memory doctor` reports identifiers present in more than one active space.
+
+### Moving entries between spaces
+
+Move an entry with `faber-memory move <space>:<id> --to <space>` (or from the web UI edit page):
+- Moving to a direct (`auto` or default) space completes immediately.
+- Moving to a `pr` space stays pending until the target PR merges; `faber-memory sync` then removes the source entry if it is unchanged.
+- Cancel a pending move with `faber-memory move --cancel <space>:<id>`.
+
+### Settings export and import
+
+Move your setup to another machine without copying local paths or credentials:
+
+```bash
+faber-memory config export              # writes ~/faber-memory-settings.json
+faber-memory config import <file>       # previews changes, asks folders, clones & applies
+```
+
+Credentials in remote URLs are stripped, and path-only projects or local-path remotes are omitted.
+
+### Migration from personal and team
+
+Existing installations migrate automatically on the first compile: `personal` becomes the default space and an existing `team` store becomes a named space `team` set to **everywhere**, preserving your entries and pending proposals. See [How it works](how-it-works.md) for the full session lifecycle.
 
 ## Where files live
 

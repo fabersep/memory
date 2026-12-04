@@ -8,7 +8,7 @@ last_updated: 2026-12-04
 
 # FaberSEP Memory: Spaces — Acceptance Criteria (BDD)
 
-> **Purpose:** Testable contract for [the PRD](prd.md). Scenario IDs use the `SPC-` prefix. Engine scenarios check the files and blocks the tool writes; one manual session per engine confirms they are loaded before release (PRD DEP-01). Scenarios that name Codex's start-of-session fetch follow OQ-01's recommended option.
+> **Purpose:** Testable contract for [the PRD](prd.md). Scenario IDs use the `SPC-` prefix. Engine scenarios check the files and blocks the tool writes; one manual session per engine confirms they are loaded before release (PRD DEP-01). Scenarios that name Codex's start-of-session fetch follow OQ-01's answer.
 
 ---
 
@@ -21,6 +21,7 @@ last_updated: 2026-12-04
 | `SPC-03` | `FR-01` | Error Handling | A reserved name is refused | `Pending` |
 | `SPC-04` | `FR-01` | Error Handling | The default space cannot be turned off | `Pending` |
 | `SPC-05` | `FR-01` | Happy Path | The default space is shown as Personal (default) | `Pending` |
+| `SPC-93` | `FR-01` | Error Handling | auto falls back to a pull request only on branch protection | `Pending` |
 | `SPC-06` | `FR-02` | Happy Path | init asks the default folder and accepts Enter | `Pending` |
 | `SPC-07` | `FR-02` | Happy Path | init links the default space to a remote | `Pending` |
 | `SPC-08` | `FR-02` | Error Handling | init refuses a public remote without confirmation | `Pending` |
@@ -33,14 +34,22 @@ last_updated: 2026-12-04
 | `SPC-15` | `FR-03` | Error Handling | A duplicate name is refused | `Pending` |
 | `SPC-16` | `FR-03` | Error Handling | An unreachable remote registers nothing | `Pending` |
 | `SPC-17` | `FR-03` | Error Handling | A folder holding another repository is refused | `Pending` |
+| `SPC-94` | `FR-03` | Error Handling | pr mode without a remote is refused | `Pending` |
 | `SPC-18` | `FR-04` | Happy Path | space list shows every space | `Pending` |
 | `SPC-19` | `FR-04` | Happy Path | A space can be turned on everywhere | `Pending` |
 | `SPC-20` | `FR-04` | Happy Path | Removing a space keeps its files | `Pending` |
 | `SPC-21` | `FR-04` | Error Handling | The default space cannot be removed | `Pending` |
+| `SPC-133` | `FR-04` | Error Handling | pr mode needs a remote | `Pending` |
+| `SPC-137` | `FR-04` | Edge Case | Removing a space orphans its proposals | `Pending` |
 | `SPC-22` | `FR-05` | Happy Path | The same project in two folders is one project | `Pending` |
 | `SPC-23` | `FR-05` | Happy Path | HTTPS and SSH remotes give the same identity | `Pending` |
 | `SPC-24` | `FR-05` | Edge Case | A repository without a remote is identified by path | `Pending` |
 | `SPC-25` | `FR-05` | Edge Case | Outside a repository only global spaces are active | `Pending` |
+| `SPC-95` | `FR-05` | Happy Path | A project needs no project memory folder | `Pending` |
+| `SPC-96` | `FR-05` | Happy Path | Each project gets its own project index | `Pending` |
+| `SPC-97` | `FR-05` | Edge Case | No detected project returns empty with a reason | `Pending` |
+| `SPC-127` | `FR-05` | Edge Case | Roots from two repositories give no project | `Pending` |
+| `SPC-128` | `FR-05` | Happy Path | Credentials are not part of a project identity | `Pending` |
 | `SPC-26` | `FR-06` | Happy Path | A space is enabled from the numbered list | `Pending` |
 | `SPC-27` | `FR-06` | Happy Path | space enable writes the project index at once | `Pending` |
 | `SPC-28` | `FR-06` | Happy Path | Enables are not written into the project repository | `Pending` |
@@ -52,24 +61,41 @@ last_updated: 2026-12-04
 | `SPC-34` | `FR-07` | Happy Path | Each index states the precedence once | `Pending` |
 | `SPC-35` | `FR-07` | Edge Case | Spaces share the index budget | `Pending` |
 | `SPC-36` | `FR-07` | Happy Path | The same inputs give the same bytes | `Pending` |
+| `SPC-98` | `FR-07` | Edge Case | The remainder of an uneven split goes to the first space | `Pending` |
+| `SPC-99` | `FR-07` | Happy Path | An unused share rolls over in section order | `Pending` |
+| `SPC-100` | `FR-07` | Error Handling | Pinned entries over the budget stop compile | `Pending` |
+| `SPC-129` | `FR-07` | Happy Path | An unused share goes back to an earlier space | `Pending` |
 | `SPC-37` | `FR-08` | Happy Path | Claude Code gets a managed block in its local file | `Pending` |
 | `SPC-38` | `FR-08` | Happy Path | Antigravity gets an always-on rule file | `Pending` |
 | `SPC-39` | `FR-08` | Happy Path | Codex is told to fetch the project index | `Pending` |
 | `SPC-40` | `FR-08` | Happy Path | The project index can be fetched | `Pending` |
 | `SPC-41` | `FR-08` | Edge Case | No project index returns empty | `Pending` |
-| `SPC-42` | `FR-08` | Edge Case | User text in the local file is kept | `Pending` |
+| `SPC-42` | `FR-08` | Edge Case | User text is kept when the block is written | `Pending` |
 | `SPC-43` | `FR-08` | Happy Path | compile refreshes remembered projects | `Pending` |
 | `SPC-44` | `FR-08` | Edge Case | A deleted project folder is forgotten | `Pending` |
-| `SPC-45` | `FR-08` | Edge Case | A folder whose identity changed is skipped | `Pending` |
+| `SPC-45` | `FR-08` | Edge Case | A folder whose identity changed loses its blocks | `Pending` |
 | `SPC-46` | `FR-08` | Happy Path | doctor reports a stale project block | `Pending` |
+| `SPC-101` | `FR-08` | Edge Case | An emptied block's file is removed | `Pending` |
+| `SPC-102` | `FR-08` | Edge Case | User text is kept when the block is removed | `Pending` |
+| `SPC-103` | `FR-08` | Error Handling | A tracked instruction file is not written | `Pending` |
+| `SPC-104` | `FR-08` | Edge Case | Linked worktrees share the exclude line | `Pending` |
+| `SPC-130` | `FR-08` | Happy Path | A block names its project | `Pending` |
+| `SPC-131` | `FR-08` | Happy Path | The MCP server writes the files of an untouched clone | `Pending` |
+| `SPC-138` | `FR-08` | Happy Path | The MCP server cleans a reassigned folder | `Pending` |
 | `SPC-47` | `FR-09` | Happy Path | Proposals go to the default space by default | `Pending` |
 | `SPC-48` | `FR-09` | Happy Path | An agent can target an active space | `Pending` |
 | `SPC-49` | `FR-09` | Error Handling | An inactive space is refused | `Pending` |
-| `SPC-50` | `FR-09` | Happy Path | The old scope field still works | `Pending` |
-| `SPC-51` | `FR-09` | Error Handling | Conflicting scope and space are refused | `Pending` |
+| `SPC-50` | `FR-09` | Error Handling | The old scope values are refused | `Pending` |
+| `SPC-51` | `FR-09` | Happy Path | The project scope still works | `Pending` |
 | `SPC-52` | `FR-09` | Edge Case | A dictated memory for another space goes to review | `Pending` |
 | `SPC-53` | `FR-09` | Happy Path | The target can be changed in review | `Pending` |
+| `SPC-105` | `FR-09` | Happy Path | Review shows the target's remote | `Pending` |
+| `SPC-106` | `FR-09` | Error Handling | A retarget without the referenced entry is refused | `Pending` |
+| `SPC-107` | `FR-09` | Happy Path | An old team proposal keeps its target | `Pending` |
+| `SPC-108` | `FR-09` | Happy Path | An agent proposal for a named space is never saved directly | `Pending` |
+| `SPC-132` | `FR-09` | Happy Path | Standalone approve shows and checks the target | `Pending` |
 | `SPC-54` | `FR-10` | Edge Case | An identifier in two active spaces is reported | `Pending` |
+| `SPC-109` | `FR-10` | Happy Path | The precedence line asks on a tie | `Pending` |
 | `SPC-55` | `FR-11` | Happy Path | Search covers only active spaces | `Pending` |
 | `SPC-56` | `FR-11` | Happy Path | Search results name their space | `Pending` |
 | `SPC-57` | `FR-11` | Happy Path | The space filter limits results | `Pending` |
@@ -79,28 +105,50 @@ last_updated: 2026-12-04
 | `SPC-61` | `FR-12` | Error Handling | A read-only space refuses approval | `Pending` |
 | `SPC-62` | `FR-12` | Happy Path | sync pulls every space | `Pending` |
 | `SPC-63` | `FR-12` | Edge Case | One unreachable space does not stop sync | `Pending` |
+| `SPC-110` | `FR-12` | Happy Path | push leaves pr and read-only spaces alone | `Pending` |
+| `SPC-139` | `FR-12` | Edge Case | A plain Git remote gets the branch name | `Pending` |
 | `SPC-64` | `FR-13` | Happy Path | A move to a direct space completes at once | `Pending` |
 | `SPC-65` | `FR-13` | Edge Case | A move to a pr space stays pending until merge | `Pending` |
 | `SPC-66` | `FR-13` | Happy Path | sync completes a merged move | `Pending` |
 | `SPC-67` | `FR-13` | Error Handling | A move onto an existing identifier is refused | `Pending` |
 | `SPC-68` | `FR-13` | Error Handling | A move into a read-only space is refused | `Pending` |
+| `SPC-111` | `FR-13` | Error Handling | A pending move can be cancelled | `Pending` |
+| `SPC-112` | `FR-13` | Edge Case | An interrupted move is completed by sync | `Pending` |
+| `SPC-113` | `FR-13` | Error Handling | A move out of a read-only space is refused | `Pending` |
+| `SPC-114` | `FR-13` | Happy Path | A pr source removes the entry by its own pull request | `Pending` |
+| `SPC-134` | `FR-13` | Error Handling | An edited source stops the move | `Pending` |
+| `SPC-140` | `FR-13` | Edge Case | Cancel names a pushed removal branch | `Pending` |
+| `SPC-141` | `FR-13` | Error Handling | doctor reports an entry lost from both spaces | `Pending` |
 | `SPC-69` | `FR-14` | Happy Path | Export writes portable settings | `Pending` |
 | `SPC-70` | `FR-14` | Happy Path | Export leaves out local data | `Pending` |
 | `SPC-71` | `FR-14` | Happy Path | Import sets up a new machine | `Pending` |
 | `SPC-72` | `FR-14` | Happy Path | Import shows changes before applying | `Pending` |
 | `SPC-73` | `FR-14` | Error Handling | A space with another remote is skipped | `Pending` |
 | `SPC-74` | `FR-14` | Edge Case | A missing tree client stays a preference | `Pending` |
+| `SPC-115` | `FR-14` | Happy Path | Credentials are removed from remotes | `Pending` |
+| `SPC-116` | `FR-14` | Happy Path | Path-identified projects are not exported | `Pending` |
+| `SPC-117` | `FR-14` | Edge Case | A local-path remote is left out | `Pending` |
+| `SPC-118` | `FR-14` | Happy Path | Export defaults to the home folder | `Pending` |
+| `SPC-135` | `FR-14` | Error Handling | Enables of a skipped space are not applied | `Pending` |
+| `SPC-136` | `FR-14` | Happy Path | A project with a local-path origin is not exported | `Pending` |
 | `SPC-75` | `FR-15` | Happy Path | The sidebar lists spaces with state | `Pending` |
 | `SPC-76` | `FR-15` | Happy Path | Selecting a space shows its entries | `Pending` |
 | `SPC-77` | `FR-15` | Happy Path | Projects page toggles a space | `Pending` |
 | `SPC-78` | `FR-15` | Happy Path | The edit page moves an entry | `Pending` |
 | `SPC-79` | `FR-15` | Happy Path | A space can be added from the web UI | `Pending` |
-| `SPC-80` | `FR-15` | Error Handling | New actions need the web UI token | `Pending` |
+| `SPC-80` | `FR-15` | Error Handling | A space toggle without the session cookie is refused | `Pending` |
+| `SPC-119` | `FR-15` | Error Handling | A space toggle with a foreign Host is refused | `Pending` |
+| `SPC-120` | `FR-15` | Error Handling | A space toggle with a foreign Origin is refused | `Pending` |
+| `SPC-121` | `FR-15` | Error Handling | A space toggle without the request header is refused | `Pending` |
+| `SPC-122` | `FR-15` | Error Handling | New actions are refused in read-only mode | `Pending` |
+| `SPC-123` | `FR-15` | Error Handling | A move from the edit page runs the hygiene check | `Pending` |
 | `SPC-81` | `FR-16` | Happy Path | Personal becomes the default space | `Pending` |
 | `SPC-82` | `FR-16` | Happy Path | Team becomes a space on everywhere | `Pending` |
 | `SPC-83` | `FR-16` | Happy Path | Migration keeps the same entries in the index | `Pending` |
 | `SPC-84` | `FR-16` | Edge Case | Migration runs once | `Pending` |
 | `SPC-85` | `FR-16` | Happy Path | init --undo removes project files | `Pending` |
+| `SPC-124` | `FR-16` | Edge Case | A shared identifier no longer stops compile | `Pending` |
+| `SPC-125` | `FR-16` | Error Handling | An interrupted migration runs again | `Pending` |
 | `SPC-86` | `FR-17` | Happy Path | doctor reports unpushed commits per space | `Pending` |
 | `SPC-87` | `FR-17` | Happy Path | doctor reports pending moves | `Pending` |
 | `SPC-88` | `FR-17` | Happy Path | stats counts lookups per space | `Pending` |
@@ -108,6 +156,7 @@ last_updated: 2026-12-04
 | `SPC-90` | `FR-18` | Happy Path | How it works explains a session's rules | `Pending` |
 | `SPC-91` | `FR-19` | Happy Path | Category identifiers name the space | `Pending` |
 | `SPC-92` | `FR-19` | Happy Path | Tree commands take a space name | `Pending` |
+| `SPC-126` | `FR-19` | Happy Path | Tree auto-update is set per space | `Pending` |
 
 ---
 
@@ -149,6 +198,10 @@ last_updated: 2026-12-04
 - **WHEN:** the user runs `faber-memory space list`
 - **THEN:** the default space is listed first as "Personal (default)"
 
+#### Scenario SPC-93: auto falls back to a pull request only on branch protection
+- **GIVEN:** an `auto` space whose remote refuses the push for a reason other than branch protection
+- **WHEN:** the user approves a proposal for it
+- **THEN:** the approval reports the push failure naming the space and no proposal branch is pushed
 
 ### FR-02
 
@@ -215,6 +268,10 @@ last_updated: 2026-12-04
 - **WHEN:** the user adds a space with that folder
 - **THEN:** the command fails and no space is registered
 
+#### Scenario SPC-94: pr mode without a remote is refused
+- **GIVEN:** no space named acme
+- **WHEN:** the user runs `faber-memory space add acme --submit-mode pr --yes` without a remote
+- **THEN:** the command stops with a message and acme is not registered
 
 ### FR-04
 
@@ -238,6 +295,15 @@ last_updated: 2026-12-04
 - **WHEN:** the user runs `faber-memory space remove personal --yes`
 - **THEN:** the command fails and nothing changes
 
+#### Scenario SPC-133: pr mode needs a remote
+- **GIVEN:** space acme without a remote
+- **WHEN:** the user runs `faber-memory space set acme submit-mode pr`
+- **THEN:** the change is refused and acme stays `auto`
+
+#### Scenario SPC-137: Removing a space orphans its proposals
+- **GIVEN:** a pending proposal for acme with remote X, then acme removed and a new acme added with remote Y
+- **WHEN:** the user runs `faber-memory approve` for that proposal, alone or in a batch
+- **THEN:** it is refused as having no target and nothing is written to Y
 
 ### FR-05
 
@@ -261,6 +327,30 @@ last_updated: 2026-12-04
 - **WHEN:** the user runs `faber-memory space`
 - **THEN:** it lists the default space and everywhere spaces as active and offers no project toggles
 
+#### Scenario SPC-95: A project needs no project memory folder
+- **GIVEN:** acme enabled in a Git repository without `.faber/memory`
+- **WHEN:** the agent calls memory_get with `index:project` there
+- **THEN:** it returns the acme section
+
+#### Scenario SPC-96: Each project gets its own project index
+- **GIVEN:** acme enabled in project A and beta enabled in project B
+- **WHEN:** agents in A and B each call memory_get with `index:project`
+- **THEN:** A gets only acme's section and B only beta's
+
+#### Scenario SPC-97: No detected project returns empty with a reason
+- **GIVEN:** an MCP server whose roots and working directory are outside any Git repository
+- **WHEN:** the agent calls memory_get with `index:project`
+- **THEN:** it returns an empty index with the reason "no project detected"
+
+#### Scenario SPC-127: Roots from two repositories give no project
+- **GIVEN:** an engine that reports roots inside two different Git repositories
+- **WHEN:** the agent calls memory_get with `index:project`
+- **THEN:** it returns an empty index with the reason "no project detected"
+
+#### Scenario SPC-128: Credentials are not part of a project identity
+- **GIVEN:** two clones of one project, one with origin `https://user:secret@git.example.com/app.git` and one with `git@git.example.com:app.git`
+- **WHEN:** acme is enabled in the first
+- **THEN:** acme is enabled in the second and the stored identity does not contain `secret`
 
 ### FR-06
 
@@ -313,15 +403,34 @@ last_updated: 2026-12-04
 - **THEN:** it contains the precedence line exactly once
 
 #### Scenario SPC-35: Spaces share the index budget
-- **GIVEN:** two enabled spaces in one project whose lines exceed the budget
+- **GIVEN:** spaces alpha and beta enabled in one project, no pinned entries, 1,000 tokens of flat budget left after reserved guidance, and each space needing 800 tokens of lines
 - **WHEN:** the project index is compiled
-- **THEN:** each space gets half, unused share rolls over, and the closing line is written
+- **THEN:** each space shows lines worth at most 500 tokens and the closing line is written once
 
 #### Scenario SPC-36: The same inputs give the same bytes
-- **GIVEN:** two machines with the same space commits, space list and enables
+- **GIVEN:** two machines with the same space commits, space list, enables, budgets and tree settings
 - **WHEN:** each compiles
 - **THEN:** the global and project indexes are byte-identical
 
+#### Scenario SPC-98: The remainder of an uneven split goes to the first space
+- **GIVEN:** spaces alpha, beta and gamma enabled, 1,000 tokens of flat budget left, each needing more than 400
+- **WHEN:** the project index is compiled
+- **THEN:** alpha's share is 334 tokens and beta's and gamma's are 333
+
+#### Scenario SPC-99: An unused share rolls over in section order
+- **GIVEN:** spaces alpha and beta enabled, 1,000 tokens left, alpha needing 100 and beta 1,200
+- **WHEN:** the project index is compiled
+- **THEN:** beta shows lines worth up to 900 tokens
+
+#### Scenario SPC-100: Pinned entries over the budget stop compile
+- **GIVEN:** pinned entries of acme and the default space together exceeding the flat budget
+- **WHEN:** the global index is compiled
+- **THEN:** compile fails naming both spaces and the old index stays
+
+#### Scenario SPC-129: An unused share goes back to an earlier space
+- **GIVEN:** spaces alpha and beta enabled, 1,000 tokens left, alpha needing 1,200 and beta 100
+- **WHEN:** the project index is compiled
+- **THEN:** alpha shows lines worth up to 900 tokens
 
 ### FR-08
 
@@ -350,10 +459,10 @@ last_updated: 2026-12-04
 - **WHEN:** the agent calls memory_get with `index:project`
 - **THEN:** it returns an empty project index without an error
 
-#### Scenario SPC-42: User text in the local file is kept
+#### Scenario SPC-42: User text is kept when the block is written
 - **GIVEN:** a `CLAUDE.local.md` with the user's own text
-- **WHEN:** the project block is written and later removed
-- **THEN:** the user's text is unchanged and the file is not deleted
+- **WHEN:** the project block is written
+- **THEN:** the user's text is unchanged and the block follows it
 
 #### Scenario SPC-43: compile refreshes remembered projects
 - **GIVEN:** acme enabled in a remembered project and a new acme entry approved
@@ -365,16 +474,50 @@ last_updated: 2026-12-04
 - **WHEN:** the user runs `faber-memory compile`
 - **THEN:** compile succeeds and the folder is no longer remembered
 
-#### Scenario SPC-45: A folder whose identity changed is skipped
-- **GIVEN:** a remembered folder whose origin now points to another repository
+#### Scenario SPC-45: A folder whose identity changed loses its blocks
+- **GIVEN:** a remembered folder with an acme block whose origin now points to another repository without enabled spaces
 - **WHEN:** the user runs `faber-memory compile`
-- **THEN:** its block is not touched and compile warns naming the folder
+- **THEN:** the acme block and the files the tool created there are removed and compile warns naming the folder
 
 #### Scenario SPC-46: doctor reports a stale project block
 - **GIVEN:** a project block that differs from the current project index
 - **WHEN:** the user runs `faber-memory doctor` inside the project
 - **THEN:** doctor reports the stale block naming the engine and suggests `faber-memory compile`
 
+#### Scenario SPC-101: An emptied block's file is removed
+- **GIVEN:** a `CLAUDE.local.md` the tool created holding only the acme block
+- **WHEN:** acme is disabled in the project
+- **THEN:** the file and its exclude line are removed
+
+#### Scenario SPC-102: User text is kept when the block is removed
+- **GIVEN:** a `CLAUDE.local.md` with the user's text and the acme block
+- **WHEN:** acme is disabled in the project
+- **THEN:** the user's text remains and the file is not deleted
+
+#### Scenario SPC-103: A tracked instruction file is not written
+- **GIVEN:** a project whose `CLAUDE.local.md` is tracked by Git
+- **WHEN:** the user enables acme there
+- **THEN:** the tracked file is unchanged and the command warns that acme will not load for Claude Code there, naming the file
+
+#### Scenario SPC-104: Linked worktrees share the exclude line
+- **GIVEN:** a project with a linked worktree, acme enabled, and blocks in both folders
+- **WHEN:** the linked worktree folder is deleted and the user runs `faber-memory compile`
+- **THEN:** the main folder keeps its block and the shared exclude line stays
+
+#### Scenario SPC-130: A block names its project
+- **GIVEN:** acme enabled in a project
+- **WHEN:** the project block is written
+- **THEN:** it names the project identity and tells the agent to ignore it when the repository's remote differs
+
+#### Scenario SPC-131: The MCP server writes the files of an untouched clone
+- **GIVEN:** acme enabled for a project and a fresh clone of it never seen by the tool
+- **WHEN:** a session starts there and the MCP server starts
+- **THEN:** the clone has the Claude Code block and the Antigravity rule file before the next session
+
+#### Scenario SPC-138: The MCP server cleans a reassigned folder
+- **GIVEN:** a folder with an acme block whose origin now points to a repository with no enabled spaces
+- **WHEN:** the MCP server starts there
+- **THEN:** the acme block is removed before the next session
 
 ### FR-09
 
@@ -393,15 +536,15 @@ last_updated: 2026-12-04
 - **WHEN:** the agent proposes with space acme
 - **THEN:** the proposal is refused with a message listing the active spaces
 
-#### Scenario SPC-50: The old scope field still works
+#### Scenario SPC-50: The old scope values are refused
 - **GIVEN:** a space named team
 - **WHEN:** the agent proposes with scope team
-- **THEN:** the proposal targets the space team
+- **THEN:** the proposal is refused with a message naming the `space` field
 
-#### Scenario SPC-51: Conflicting scope and space are refused
-- **GIVEN:** a space named team
-- **WHEN:** the agent proposes with scope personal and space team
-- **THEN:** the proposal is refused naming both fields
+#### Scenario SPC-51: The project scope still works
+- **GIVEN:** a project with `.faber/memory`
+- **WHEN:** the agent proposes with scope project
+- **THEN:** the proposal targets the project scope
 
 #### Scenario SPC-52: A dictated memory for another space goes to review
 - **GIVEN:** acme active
@@ -410,9 +553,33 @@ last_updated: 2026-12-04
 
 #### Scenario SPC-53: The target can be changed in review
 - **GIVEN:** a pending proposal for the default space
-- **WHEN:** the user changes its target to acme in review and approves
-- **THEN:** the entry is written to acme
+- **WHEN:** the user changes its target to acme in review
+- **THEN:** the proposal is shown with target acme and acme's remote, still pending
 
+#### Scenario SPC-105: Review shows the target's remote
+- **GIVEN:** a pending proposal for acme with remote `https://git.example.com/acme.git`
+- **WHEN:** the user runs `faber-memory review`
+- **THEN:** the proposal shows acme and that remote
+
+#### Scenario SPC-106: A retarget without the referenced entry is refused
+- **GIVEN:** a pending update proposal for an entry that exists only in the default space
+- **WHEN:** the user changes its target to acme
+- **THEN:** the change is refused and the target stays the default space
+
+#### Scenario SPC-107: An old team proposal keeps its target
+- **GIVEN:** a pending proposal with scope team made before migration
+- **WHEN:** the user approves it after migration
+- **THEN:** it is written to the space team
+
+#### Scenario SPC-108: An agent proposal for a named space is never saved directly
+- **GIVEN:** acme active and an agent proposal for acme
+- **WHEN:** the proposal is made
+- **THEN:** it waits in review and acme has no new commit
+
+#### Scenario SPC-132: Standalone approve shows and checks the target
+- **GIVEN:** a pending proposal for acme
+- **WHEN:** the user runs `faber-memory approve` with its identifier
+- **THEN:** the output names acme and its remote before writing
 
 ### FR-10
 
@@ -421,6 +588,10 @@ last_updated: 2026-12-04
 - **WHEN:** the user runs `faber-memory doctor` in the project
 - **THEN:** doctor reports a possible conflict naming both spaces
 
+#### Scenario SPC-109: The precedence line asks on a tie
+- **GIVEN:** any index
+- **WHEN:** it is compiled
+- **THEN:** its precedence line says to ask the user when two non-default spaces disagree
 
 ### FR-11
 
@@ -455,7 +626,7 @@ last_updated: 2026-12-04
 #### Scenario SPC-60: A pr space approves through a pull request
 - **GIVEN:** a space in `pr` mode and a pending proposal for it
 - **WHEN:** the user approves it
-- **THEN:** a pull request is opened on that space's repository
+- **THEN:** a proposal branch is pushed to that space's remote and the link to open its pull request is printed
 
 #### Scenario SPC-61: A read-only space refuses approval
 - **GIVEN:** a read-only space and a pending proposal for it
@@ -472,6 +643,15 @@ last_updated: 2026-12-04
 - **WHEN:** the user runs `faber-memory sync`
 - **THEN:** the others are pulled and the failure names that space
 
+#### Scenario SPC-110: push leaves pr and read-only spaces alone
+- **GIVEN:** an `auto` space, a `pr` space and a read-only space, each with local commits
+- **WHEN:** the user runs `faber-memory push`
+- **THEN:** only the `auto` space is pushed
+
+#### Scenario SPC-139: A plain Git remote gets the branch name
+- **GIVEN:** a `pr` space whose remote is a plain Git server with no known pull request page
+- **WHEN:** the user approves a proposal for it
+- **THEN:** the branch is pushed and the remote and branch name are printed instead of a link
 
 ### FR-13
 
@@ -500,6 +680,40 @@ last_updated: 2026-12-04
 - **WHEN:** the user moves an entry to it
 - **THEN:** the move is refused
 
+#### Scenario SPC-111: A pending move can be cancelled
+- **GIVEN:** a pending move to a `pr` space whose pull request was closed without merging
+- **WHEN:** the user runs `faber-memory move --cancel` for that entry
+- **THEN:** the move is no longer pending and the entry stays in the source
+
+#### Scenario SPC-112: An interrupted move is completed by sync
+- **GIVEN:** a move whose entry is live in the target but still in the source
+- **WHEN:** the user runs `faber-memory sync`
+- **THEN:** the entry is removed from the source
+
+#### Scenario SPC-113: A move out of a read-only space is refused
+- **GIVEN:** an entry in a read-only space
+- **WHEN:** the user moves it to the default space
+- **THEN:** the move is refused and nothing changes
+
+#### Scenario SPC-114: A pr source removes the entry by its own pull request
+- **GIVEN:** an entry in a `pr` space and the default space, with a remote, as target
+- **WHEN:** the user moves it
+- **THEN:** the entry is committed and pushed in the default space and a proposal branch removing it is pushed to the source
+
+#### Scenario SPC-134: An edited source stops the move
+- **GIVEN:** a pending move whose source entry was edited after the move started
+- **WHEN:** the target becomes live and the user runs `faber-memory sync`
+- **THEN:** both copies stay and sync reports a move conflict
+
+#### Scenario SPC-140: Cancel names a pushed removal branch
+- **GIVEN:** a pending move whose removal branch was already pushed to its `pr` source
+- **WHEN:** the user runs `faber-memory move --cancel` for that entry
+- **THEN:** the output names the removal branch and tells the user to close its pull request
+
+#### Scenario SPC-141: doctor reports an entry lost from both spaces
+- **GIVEN:** a cancelled move whose already pushed removal pull request merged after the target copy was removed
+- **WHEN:** the user runs `faber-memory doctor`
+- **THEN:** doctor reports the entry and the last commit that held it
 
 ### FR-14
 
@@ -509,9 +723,9 @@ last_updated: 2026-12-04
 - **THEN:** the file lists the spaces with remotes, the enables by project identity, the budgets and the tree preferences
 
 #### Scenario SPC-70: Export leaves out local data
-- **GIVEN:** any configuration
+- **GIVEN:** space acme in folder `/work/acme`, recorded lookups, and a pending proposal
 - **WHEN:** the user exports
-- **THEN:** the file contains no local folder, credential, token or metric
+- **THEN:** the file does not contain `/work/acme`, any lookup count or the proposal
 
 #### Scenario SPC-71: Import sets up a new machine
 - **GIVEN:** an export file naming the default remote and space acme, on a machine without them
@@ -533,6 +747,35 @@ last_updated: 2026-12-04
 - **WHEN:** the user imports
 - **THEN:** the preference is stored and a warning names the missing client
 
+#### Scenario SPC-115: Credentials are removed from remotes
+- **GIVEN:** space acme with remote `https://user:secret@git.example.com/acme.git`
+- **WHEN:** the user exports
+- **THEN:** the file names `https://git.example.com/acme.git` and does not contain `secret`
+
+#### Scenario SPC-116: Path-identified projects are not exported
+- **GIVEN:** acme enabled in a project without a remote
+- **WHEN:** the user exports
+- **THEN:** the file has no enable for that project
+
+#### Scenario SPC-117: A local-path remote is left out
+- **GIVEN:** space acme whose remote is `file:///srv/acme.git`
+- **WHEN:** the user exports
+- **THEN:** acme is exported without a remote and the command reports it
+
+#### Scenario SPC-118: Export defaults to the home folder
+- **GIVEN:** the user inside a project repository
+- **WHEN:** the user runs `faber-memory config export`
+- **THEN:** the file is written to the home folder and the project has no new file
+
+#### Scenario SPC-135: Enables of a skipped space are not applied
+- **GIVEN:** a local acme with remote X and an export naming acme with remote Y and acme enabled in project P
+- **WHEN:** the user imports
+- **THEN:** acme is not enabled in P
+
+#### Scenario SPC-136: A project with a local-path origin is not exported
+- **GIVEN:** acme enabled in a project whose origin is `/srv/app.git`
+- **WHEN:** the user exports
+- **THEN:** the file has no enable for that project
 
 ### FR-15
 
@@ -561,11 +804,35 @@ last_updated: 2026-12-04
 - **WHEN:** the user adds space acme with its answers
 - **THEN:** acme is registered as with `space add`
 
-#### Scenario SPC-80: New actions need the web UI token
-- **GIVEN:** the web UI
-- **WHEN:** a request to toggle a space arrives without the session token
-- **THEN:** it is refused
+#### Scenario SPC-80: A space toggle without the session cookie is refused
+- **GIVEN:** the web UI running and acme off in a remembered project
+- **WHEN:** a request to enable acme there arrives without the session cookie
+- **THEN:** it gets 401 and the project's enables and files are unchanged
 
+#### Scenario SPC-119: A space toggle with a foreign Host is refused
+- **GIVEN:** the web UI running
+- **WHEN:** a request to enable acme carries a valid cookie and another Host
+- **THEN:** it gets 403 and nothing changes on disk or in Git
+
+#### Scenario SPC-120: A space toggle with a foreign Origin is refused
+- **GIVEN:** the web UI running
+- **WHEN:** a request to enable acme carries a valid cookie and another Origin
+- **THEN:** it gets 403 and nothing changes on disk or in Git
+
+#### Scenario SPC-121: A space toggle without the request header is refused
+- **GIVEN:** the web UI running
+- **WHEN:** a request to enable acme carries a valid cookie and no request header
+- **THEN:** it gets 403 and nothing changes on disk or in Git
+
+#### Scenario SPC-122: New actions are refused in read-only mode
+- **GIVEN:** the web UI in read-only mode
+- **WHEN:** the user adds a space, toggles a space or moves an entry
+- **THEN:** each gets 403 and nothing changes on disk or in Git
+
+#### Scenario SPC-123: A move from the edit page runs the hygiene check
+- **GIVEN:** an edit that adds a machine path to an entry and picks acme in the dropdown
+- **WHEN:** the user saves
+- **THEN:** the save is blocked with the hygiene message and no move starts
 
 ### FR-16
 
@@ -580,9 +847,9 @@ last_updated: 2026-12-04
 - **THEN:** a space named team exists with the same folder, remote and submit mode, on everywhere
 
 #### Scenario SPC-83: Migration keeps the same entries in the index
-- **GIVEN:** an installation with personal and team entries
+- **GIVEN:** an installation with personal and team entries whose listed lines used the whole flat budget without a closing line
 - **WHEN:** the new version compiles
-- **THEN:** the global index lists the same entries as before, under space headings
+- **THEN:** the global index lists the same entries as before, under space headings, with no closing line
 
 #### Scenario SPC-84: Migration runs once
 - **GIVEN:** a migrated installation
@@ -594,6 +861,15 @@ last_updated: 2026-12-04
 - **WHEN:** the user runs `faber-memory init --undo`
 - **THEN:** those blocks and tool-created files are removed
 
+#### Scenario SPC-124: A shared identifier no longer stops compile
+- **GIVEN:** the same identifier in the personal and team stores
+- **WHEN:** the new version compiles
+- **THEN:** the index lists it in both sections and `faber-memory doctor` reports a possible conflict
+
+#### Scenario SPC-125: An interrupted migration runs again
+- **GIVEN:** a migration whose configuration was written but whose first compile failed
+- **WHEN:** the new version starts again
+- **THEN:** migration runs again, the result is the same configuration, and the migration is recorded only once compile succeeds
 
 ### FR-17
 
@@ -629,11 +905,16 @@ last_updated: 2026-12-04
 ### FR-19
 
 #### Scenario SPC-91: Category identifiers name the space
-- **GIVEN:** a tree in space acme
-- **WHEN:** the startup index is compiled
+- **GIVEN:** a valid tree in space acme, on everywhere, whose lines exceed its flat share
+- **WHEN:** the global index is compiled
 - **THEN:** its categories use `cat:acme:` identifiers
 
 #### Scenario SPC-92: Tree commands take a space name
 - **GIVEN:** a space acme
 - **WHEN:** the user runs `faber-memory tree status acme`
 - **THEN:** it reports acme's tree
+
+#### Scenario SPC-126: Tree auto-update is set per space
+- **GIVEN:** the default space and an `auto` space and a `pr` space, both on everywhere
+- **WHEN:** the user runs `faber-memory init`
+- **THEN:** auto-update is asked for the default and the `auto` space only, and is off for the `pr` space

@@ -20,34 +20,60 @@ export function historyKeep(config: UserConfig): number {
   return 10;
 }
 
+// Linux reads this from /proc, so every ticket can carry it. Elsewhere asking
+// the OS means spawning a process; see processStartTime.
 function processIdentity(pid: number): string | undefined {
-  let started: string | undefined;
-  if (process.platform === 'linux') {
-    try {
-      const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
-      // The name in parentheses can itself contain spaces and parentheses.
-      const ticks = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19];
-      const boot = fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim();
-      if (ticks) started = boot + ':' + ticks;
-    } catch (e) {
-      if (!hasCode(e, 'ENOENT') && !hasCode(e, 'EACCES') && !hasCode(e, 'EPERM')) throw e;
-    }
-  } else {
-    const command = process.platform === 'win32'
-      ? ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command',
-         `(Get-Process -Id ${pid} -ErrorAction Stop).StartTime.ToFileTimeUtc()`]
-      : ['/bin/ps', '-p', String(pid), '-o', 'lstart='];
-    const result = spawnSync(command[0], command.slice(1), {
-      encoding: 'utf8', timeout: 750, env: { ...process.env, LC_ALL: 'C' }, windowsHide: true,
-    });
-    if (result.status === 0) started = result.stdout.trim();
+  if (process.platform !== 'linux') return;
+  try {
+    const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+    // The name in parentheses can itself contain spaces and parentheses.
+    const ticks = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19];
+    const boot = fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim();
+    if (ticks) return hash(boot + ':' + ticks).slice(0, 32);
+  } catch (e) {
+    if (!hasCode(e, 'ENOENT') && !hasCode(e, 'EACCES') && !hasCode(e, 'EPERM')) throw e;
   }
-  return started ? hash(started).slice(0, 32) : undefined;
+}
+
+// Epoch milliseconds, for macOS and Windows. Only call this for a ticket that is
+// in the way: an uncontended lock must not spawn anything.
+function processStartTime(pid: number): number | undefined {
+  const windows = process.platform === 'win32';
+  const command = windows
+    ? ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command',
+       `(Get-Process -Id ${pid} -ErrorAction Stop).StartTime.ToFileTimeUtc()`]
+    : ['/bin/ps', '-p', String(pid), '-o', 'lstart='];
+  const result = spawnSync(command[0], command.slice(1), {
+    encoding: 'utf8', timeout: 750, env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' }, windowsHide: true,
+  });
+  const out = result.status === 0 ? result.stdout.trim() : '';
+  if (!out) return;
+  // Windows counts 100 ns ticks from 1601; ps prints whole seconds.
+  const time = windows ? Number(out) / 10000 - 11644473600000 : Date.parse(out + ' UTC');
+  return Number.isFinite(time) ? time : undefined;
 }
 
 const ticketName = /^(choosing|[0-9]{12})\.([1-9]\d{0,8})-[a-f0-9-]{36}(?:\.([a-f0-9]{32}))?$/;
 
-function liveTicket(locks: string, name: string): boolean {
+// A process that started after a ticket was written cannot be its owner: the PID
+// was reused. The margin absorbs clock rounding. Unknown means still alive.
+function reusedPid(file: string, pid: number, starts: Map<string, number>): boolean {
+  let written: string;
+  try {
+    written = fs.readFileSync(file, 'utf8');
+  } catch (e) {
+    if (hasCode(e, 'ENOENT')) return false;
+    throw e;
+  }
+  if (!/^\d+$/.test(written)) return false;
+  // Ask once per ticket, not on every turn of the wait loop.
+  const started = starts.get(file) ?? processStartTime(pid);
+  if (started === undefined) return false;
+  starts.set(file, started);
+  return started > Number(written) + 2000;
+}
+
+function liveTicket(locks: string, name: string, starts: Map<string, number>): boolean {
   const match = ticketName.exec(name);
   if (!match) return false;
   const pid = Number(match[2]);
@@ -57,7 +83,8 @@ function liveTicket(locks: string, name: string): boolean {
   } catch (e) {
     dead = hasCode(e, 'ESRCH');
   }
-  if (!dead && match[3]) {
+  if (!dead && process.platform !== 'linux') dead = reusedPid(path.join(locks, name), pid, starts);
+  else if (!dead && match[3]) {
     const identity = processIdentity(pid);
     dead = identity !== undefined && identity !== match[3];
   }
@@ -75,7 +102,7 @@ export function withHistoryLock<T>(home: string, work: () => T): T {
   const identity = processIdentity(process.pid);
   const owner = process.pid + '-' + randomUUID() + (identity ? '.' + identity : '');
   let ticket = path.join(locks, 'choosing.' + owner);
-  fs.writeFileSync(ticket, '', { flag: 'wx', mode: 0o600 });
+  fs.writeFileSync(ticket, String(Date.now()), { flag: 'wx', mode: 0o600 });
   try {
     const sequence = fs.readdirSync(locks).reduce((max, name) => {
       const number = Number(ticketName.exec(name)?.[1]);
@@ -87,8 +114,9 @@ export function withHistoryLock<T>(home: string, work: () => T): T {
     ticket = published;
     const deadline = performance.now() + 5000;
     const waitBuffer = new Int32Array(new SharedArrayBuffer(4));
+    const starts = new Map<string, number>();
     while (fs.readdirSync(locks).some((other) =>
-      (other.startsWith('choosing.') || other < name) && liveTicket(locks, other),
+      (other.startsWith('choosing.') || other < name) && liveTicket(locks, other, starts),
     )) {
       if (performance.now() >= deadline) throw new Error('Instruction history is busy. Re-run the command.');
       Atomics.wait(waitBuffer, 0, 0, 50);

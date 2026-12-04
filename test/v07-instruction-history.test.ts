@@ -525,12 +525,32 @@ test('IFH-72: a reused PID cannot keep a previous process ticket alive', (t) => 
   const f = fixture(t);
   fs.writeFileSync(f.file, 'first');
   f.start();
-  const abandoned = path.join(f.locks, '000000000001.' + process.pid + '-' + randomUUID() + '.' + '0'.repeat(32));
-  fs.writeFileSync(abandoned, '');
+  // Only Linux names an identity; elsewhere the write time predates the PID's current process.
+  const identity = process.platform === 'linux' ? '.' + '0'.repeat(32) : '';
+  const abandoned = path.join(f.locks, '000000000001.' + process.pid + '-' + randomUUID() + identity);
+  fs.writeFileSync(abandoned, '0');
   fs.writeFileSync(f.file, 'after PID reuse');
   assert.doesNotMatch(f.start().stderr, /history is busy/i);
   assert.equal(f.ok('history', engine, '--show', '1'), 'after PID reuse');
   assert.equal(fs.existsSync(abandoned), false);
+});
+
+test('an uncontended history lock does not spawn a process query', (t) => {
+  const f = fixture(t);
+  fs.writeFileSync(f.file, healthy);
+  const result = interceptCli(
+    f,
+    `import childProcess from 'node:child_process';
+    const spawnSync = childProcess.spawnSync;
+    childProcess.spawnSync = (command, ...rest) => {
+      if (/(^|[\\/])ps$|powershell/.test(command)) process.stderr.write('process query: ' + command);
+      return spawnSync(command, ...rest);
+    };`,
+    'serve',
+  );
+  assert.equal(result.status, 0, result.stderr);
+  assert.doesNotMatch(result.stderr, /process query/);
+  assert.equal(f.list().length, 1);
 });
 
 test('IFH-73: a symlinked history home queues behind the same writer and deduplicates its capture', async (t) => {

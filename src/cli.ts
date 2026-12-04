@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { runHistoryCommand } from './history-command.js';
+import { withHistoryLock } from './instruction-history.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as readline from 'node:readline';
@@ -82,7 +84,7 @@ import {
 const BOOLEAN_FLAGS = new Set([
   'apply', 'undo', 'preview', 'dry-run', 'details', 'check', 'json', 'strict', 'cache', 'share', 'yes',
   'all', 'approve', 'approve-all', 'split-headings', 'normalize-paths', 'project-hint',
-  'include-personal-repo', 'help', 'allow-public', 'web', 'no-open',
+  'include-personal-repo', 'clear', 'accept', 'help', 'allow-public', 'web', 'no-open',
 ]);
 
 function parseFlags(args: string[]): { positional: string[]; flags: Record<string, string | boolean> } {
@@ -205,6 +207,8 @@ async function main(): Promise<number> {
     printHelp();
     return 0;
   }
+
+  if (cmd === 'history' || cmd === 'restore') return runHistoryCommand(cmd, positional, flags, homeDir, promptLine);
 
   if (cmd === 'serve') {
     const server = new FaberMemoryMcpServer({ homeDir, cwd: process.cwd() });
@@ -587,15 +591,14 @@ async function main(): Promise<number> {
       }
     }
 
-    try {
-      planOrApplyInit(config, { undo: true, homeDir });
-    } catch {
-      // Best-effort undo even if config is partial
-    }
-
-    if (fs.existsSync(homeDir)) {
+    withHistoryLock(homeDir, () => {
+      try {
+        planOrApplyInit(config, { undo: true, homeDir, resetting: true });
+      } catch {
+        // Best-effort undo even if config is partial.
+      }
       fs.rmSync(homeDir, { recursive: true, force: true });
-    }
+    });
     if (includePersonal && personalPath && fs.existsSync(personalPath)) {
       fs.rmSync(personalPath, { recursive: true, force: true });
     }
@@ -1190,6 +1193,8 @@ Commands:
   approve <proposal-id> [...] [--mode auto|pr] [--yes]
   reject <proposal-id> | reject --all [--yes]
   undo <entry-id> [--yes]                (undo a memory saved directly on your word)
+  history [engine] [--show <n> | --diff <n> | --accept | --clear] [--json]
+  restore <engine> [--version <n>] [--yes]
   reset [--include-personal-repo] [--yes]
   import --from <markdown-dir|claude-memory|agents-md|cursor-rules> <path> [--scope personal|team|project] [--split-headings] [--normalize-paths] [--approve]
   serve

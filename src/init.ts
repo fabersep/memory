@@ -1,87 +1,13 @@
+import { engines as historyEngines, historyKeep, InstructionHistory, withHistoryLock } from './instruction-history.js';
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { getCompiledL0Path, getHomeDir } from './config.js';
 import { compileGlobalL0 } from './compiler.js';
 import { c, hr, shouldUseColor } from './ui.js';
 import { UserConfig } from './types.js';
 
-export const BLOCK_START = '<!-- faber-memory:start -->';
-export const BLOCK_END = '<!-- faber-memory:end -->';
-export const TOOL_GUIDANCE_LINE =
-  'Use the faber-memory MCP tools: memory_search and memory_get for the details behind these lines; when you learn a durable rule, decision, lesson or preference, call memory_propose (the user approves it later; never edit memory files directly). When the user explicitly asks you to remember something, call memory_propose with source "user" and their exact words in user_quote; it is saved at once.';
-export const PROJECT_HINT_LINE = 'Project memory: run npx @fabersep/memory init';
-
-export type EngineName = 'claude-code' | 'claude-desktop' | 'antigravity' | 'cursor' | 'codex';
-
-export interface EngineSpec {
-  name: EngineName;
-  label: string;
-  verifiedImport: boolean;
-  gap: boolean;
-  instructionFile?: (userHome: string) => string;
-  mcpConfigFile?: (userHome: string) => string;
-  mcpFormat?: 'json' | 'toml';
-  renderBlock?: (compiledL0Path: string) => string;
-}
-
-function renderReadInstructionBlock(l0Path: string): string {
-  return `${BLOCK_START}\nAt session start, read ${l0Path} (global L0 memory).\n${TOOL_GUIDANCE_LINE}\n${BLOCK_END}`;
-}
-
-export function getEngineSpecs(): Record<EngineName, EngineSpec> {
-  return {
-    'claude-code': {
-      name: 'claude-code',
-      label: 'Claude Code',
-      verifiedImport: true,
-      gap: false,
-      instructionFile: (home) => path.join(home, '.claude', 'CLAUDE.md'),
-      mcpConfigFile: (home) => path.join(home, '.claude.json'),
-      renderBlock: (l0Path) =>
-        `${BLOCK_START}\n@${l0Path}\n${TOOL_GUIDANCE_LINE}\n${BLOCK_END}`,
-    },
-    'claude-desktop': {
-      name: 'claude-desktop',
-      label: 'Claude Desktop',
-      verifiedImport: false,
-      gap: false,
-      mcpConfigFile: (home) =>
-        process.platform === 'darwin'
-          ? path.join(home, 'Library', 'Application Support', 'Claude', 'claude_desktop_config.json')
-          : path.join(home, '.config', 'Claude', 'claude_desktop_config.json'),
-    },
-    antigravity: {
-      name: 'antigravity',
-      label: 'Antigravity',
-      verifiedImport: true,
-      gap: false,
-      instructionFile: (home) => path.join(home, '.gemini', 'GEMINI.md'),
-      mcpConfigFile: (home) => path.join(home, '.gemini', 'config', 'mcp_config.json'),
-      renderBlock: renderReadInstructionBlock,
-    },
-    cursor: {
-      name: 'cursor',
-      label: 'Cursor',
-      verifiedImport: false,
-      gap: true,
-      mcpConfigFile: (home) => path.join(home, '.cursor', 'mcp.json'),
-    },
-    // Codex CLI and the Codex desktop app share ~/.codex: global AGENTS.md
-    // (no @-import, so an explicit read instruction like Antigravity) and
-    // MCP servers in config.toml.
-    codex: {
-      name: 'codex',
-      label: 'Codex',
-      verifiedImport: false,
-      gap: false,
-      instructionFile: (home) => path.join(home, '.codex', 'AGENTS.md'),
-      mcpConfigFile: (home) => path.join(home, '.codex', 'config.toml'),
-      mcpFormat: 'toml',
-      renderBlock: renderReadInstructionBlock,
-    },
-  };
-}
+import { BLOCK_START, BLOCK_END, getEngineSpecs, getUserHome, PROJECT_HINT_LINE, type EngineName } from './engines.js';
+export * from './engines.js';
 
 export type PlanAction = 'added' | 'updated' | 'unchanged' | 'removed';
 
@@ -104,8 +30,13 @@ export interface InitPlanResult {
   projectHint?: string;
 }
 
-export function getUserHome(): string {
-  return process.env.FABER_USER_HOME || os.homedir();
+function instructionBytes(filePath: string): Buffer | null {
+  try {
+    return fs.readFileSync(filePath);
+  } catch (e) {
+    if (e instanceof Error && 'code' in e && e.code === 'ENOENT') return null;
+    throw e;
+  }
 }
 
 export function upsertManagedBlock(existing: string, block: string): string {
@@ -270,6 +201,7 @@ export function planOrApplyInit(
     projectHint?: boolean;
     homeDir?: string;
     userHome?: string;
+    resetting?: boolean;
   } = {},
 ): InitPlanResult {
   const homeDir = options.homeDir || getHomeDir();
@@ -279,6 +211,7 @@ export function planOrApplyInit(
   const compiledL0Path = getCompiledL0Path(homeDir);
   const notes: string[] = [];
   const plans: FilePlan[] = [];
+  const originalInstructions = new Map<FilePlan, Buffer | null>();
   const backups: string[] = [];
 
   if (options.apply && !options.undo) {
@@ -301,8 +234,8 @@ export function planOrApplyInit(
 
     if (spec.instructionFile && spec.renderBlock && !spec.gap) {
       const filePath = spec.instructionFile(userHome);
-      const exists = fs.existsSync(filePath);
-      const before = exists ? fs.readFileSync(filePath, 'utf8') : null;
+      const original = instructionBytes(filePath);
+      const before = original?.toString('utf8') ?? null;
       const after = options.undo
         ? before !== null
           ? removeManagedBlock(before)
@@ -322,6 +255,7 @@ export function planOrApplyInit(
         plan.backupPath = `${filePath}.bak`;
         backups.push(`${filePath}.bak`);
       }
+      originalInstructions.set(plan, original);
       plans.push(plan);
     }
 
@@ -359,20 +293,61 @@ export function planOrApplyInit(
   }
 
   if (options.apply || options.undo) {
+    const historyErrors = new Set<string>();
+    let retention: number | undefined;
     for (const p of plans) {
       if (!p.changed) continue;
       if (options.undo && p.before === null) continue;
-      fs.mkdirSync(path.dirname(p.filePath), { recursive: true });
-      if (!options.undo && p.before !== null) {
-        const bakPath = `${p.filePath}.bak`;
-        if (!fs.existsSync(bakPath)) {
-          fs.writeFileSync(bakPath, p.before, 'utf8');
-          p.backupPath = bakPath;
-          backups.push(bakPath);
+      const write = () => {
+        fs.mkdirSync(path.dirname(p.filePath), { recursive: true });
+        if (!options.undo && p.before !== null) {
+          const bakPath = `${p.filePath}.bak`;
+          if (!fs.existsSync(bakPath)) {
+            fs.writeFileSync(bakPath, p.before, 'utf8');
+            p.backupPath = bakPath;
+            backups.push(bakPath);
+          }
         }
+        fs.writeFileSync(p.filePath, p.after, 'utf8');
+      };
+      const engine = historyEngines.find(name => name === p.engine);
+      if (!engine || p.kind !== 'instruction' || options.resetting) {
+        write();
+        continue;
       }
-      fs.writeFileSync(p.filePath, p.after, 'utf8');
+      const trigger = options.undo ? 'init-undo' : 'init';
+      const original = originalInstructions.get(p) ?? null;
+      const verifyPlan = () => {
+        const current = instructionBytes(p.filePath);
+        if (original !== current && (original === null || current === null || !original.equals(current)))
+          throw new Error('Instruction file changed. Re-run init: ' + p.filePath);
+      };
+      let entered = false;
+      try {
+        withHistoryLock(homeDir, () => {
+          entered = true;
+          const keep = retention ??= historyKeep(config);
+          const snapshot = (promote: boolean) => {
+            try {
+              const history = new InstructionHistory(homeDir, engine, userHome);
+              if (!promote) history.recoverRestore(history.live());
+              history.snapshot(trigger, keep, promote);
+            } catch (e) { historyErrors.add(String(e)); }
+          };
+          verifyPlan();
+          snapshot(false);
+          verifyPlan();
+          write();
+          snapshot(true);
+        });
+      } catch (e) {
+        if (entered) throw e;
+        historyErrors.add(String(e));
+        verifyPlan();
+        write();
+      }
     }
+    if (historyErrors.size) console.error('Instruction history: ' + [...historyErrors].join('\n'));
   }
 
   return {

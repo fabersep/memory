@@ -11,15 +11,15 @@ Entry file for AI coding agents working on `@fabersep/memory` (`fabersep/memory`
 - **Users:** [README.md](README.md) is the plain-language, story-first entry for non-technical users; technical detail goes in [docs/guide.md](docs/guide.md), not the README.
 - **Product:** [docs/master-prd.md](docs/master-prd.md)
 - **Architecture:** [docs/architecture.md](docs/architecture.md)
-- **Specs:** [docs/features/README.md](docs/features/README.md) (`01-core-memory` v0.1, `02-metrics-and-stats` v0.2, `03-personal-remote` v0.3, `04-web-ui` v0.4, `06-user-dictated-memory`)
+- **Specs:** [docs/features/README.md](docs/features/README.md) (`01-core-memory` v0.1, `02-metrics-and-stats` v0.2, `03-personal-remote` v0.3, `04-web-ui` v0.4, `06-user-dictated-memory`, `07-instruction-file-history`)
 - **Source:** `src/` (TypeScript, ESM, zero runtime dependencies)
-- **Tests:** `test/` (`node:test`, covering `01-core-memory` `AC-01`–`AC-20c`, `02-metrics-and-stats` `02/AC-01`–`02/AC-24b` (with `02/AC-22c`), `03-personal-remote` `PR-01`–`PR-14`, `04-web-ui` `WUI-01`–`WUI-24`, and `06-user-dictated-memory` `UDM-01`–`UDM-24`)
+- **Tests:** `test/` (`node:test`, covering `01-core-memory` `AC-01`–`AC-20c`, `02-metrics-and-stats` `02/AC-01`–`02/AC-24b` (with `02/AC-22c`), `03-personal-remote` `PR-01`–`PR-14`, `04-web-ui` `WUI-01`–`WUI-24`, `06-user-dictated-memory` `UDM-01`–`UDM-24`, and `07-instruction-file-history` `IFH-01`–`IFH-74`)
 
 ## Gates
 
 - `npm test` must pass (`tsc -p tsconfig.json` + `node --test dist/test/*.test.js`) before any commit or PR.
 - Zero runtime dependencies and zero native addons (`NG-01`).
-- Every behavioral change must stay aligned with its approved feature `acceptance_criteria.md` (`01-core-memory` and `02-metrics-and-stats`).
+- Every behavioral change must stay aligned with its approved feature `acceptance_criteria.md` (`01-core-memory`, `02-metrics-and-stats` and `07-instruction-file-history`).
 
 ## Releases
 

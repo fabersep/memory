@@ -1,3 +1,4 @@
+import { startupHistory } from './instruction-history.js';
 import * as fs from 'node:fs';
 import * as readline from 'node:readline';
 import { BM25Index, findNearDuplicates, findRelatedEntries } from './bm25.js';
@@ -140,6 +141,8 @@ export class FaberMemoryMcpServer {
   private startupWarnings: string[] = [];
   private unpushedReminderShown = false;
   private startupPullPromise: Promise<void> | null = null;
+  private historyInstructions?: string;
+  private historyWarningSent = false;
   private directSaveCount = 0;
   /** Keeps stdio responses in request order while a direct save awaits pull/push. */
   private queue: Promise<void> = Promise.resolve();
@@ -158,6 +161,7 @@ export class FaberMemoryMcpServer {
 
   public startNonBlockingSync(): void {
     const config = loadConfig(this.homeDir);
+    this.historyInstructions = startupHistory(this.homeDir, config);
     // Ensure compiled L0 exists on startup if missing
     if (!fs.existsSync(getCompiledL0Path(this.homeDir))) {
       compileGlobalL0(config, { homeDir: this.homeDir, trigger: 'mcp-startup' });
@@ -651,7 +655,7 @@ export class FaberMemoryMcpServer {
       String(params.name || ''),
       (params.arguments as Record<string, unknown>) || {},
     );
-    return { jsonrpc: '2.0', id: req.id ?? null, result: res };
+    return { jsonrpc: '2.0', id: req.id ?? null, result: this.withHistoryWarning(res) };
   }
 
   public handleJsonRpc(req: JsonRpcRequest): Record<string, unknown> | null {
@@ -660,6 +664,7 @@ export class FaberMemoryMcpServer {
         jsonrpc: '2.0',
         id: req.id ?? null,
         result: {
+          ...(this.historyInstructions ? { instructions: this.historyInstructions } : {}),
           protocolVersion: '2024-11-05',
           capabilities: {
             tools: { listChanged: false },
@@ -696,7 +701,7 @@ export class FaberMemoryMcpServer {
       return {
         jsonrpc: '2.0',
         id: req.id ?? null,
-        result: res,
+        result: this.withHistoryWarning(res),
       };
     }
 
@@ -706,6 +711,14 @@ export class FaberMemoryMcpServer {
       id: req.id,
       error: { code: -32601, message: `Method not found: ${req.method}` },
     };
+  }
+
+  private withHistoryWarning(response: ToolResponse): ToolResponse {
+    if (this.historyInstructions && !this.historyWarningSent) {
+      this.historyWarningSent = true;
+      response.content.push({ type: 'text', text: this.historyInstructions });
+    }
+    return response;
   }
 
   public serveStdio(): void {

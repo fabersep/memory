@@ -1,3 +1,4 @@
+import { engines, InstructionHistory } from './instruction-history.js';
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import { estimateTokens, renderGlobalL0 } from './compiler.js';
@@ -416,6 +417,20 @@ export function runDoctor(options: {
     wiringDetails.push(`Wired engines: ${wiredEngines.join(', ')}.`);
   }
 
+  for (const engine of engines) {
+    try {
+      const history = new InstructionHistory(homeDir, engine, userHome);
+      if (!history.baseline) continue;
+      const warning = history.warning(history.live());
+      if (warning) {
+        wiringDetails.push(warning);
+        wiringStatus = 'FAIL';
+      }
+    } catch (error) {
+      wiringDetails.push('Cannot inspect instruction history: ' + String(error));
+      if (wiringStatus === 'PASS') wiringStatus = 'WARN';
+    }
+  }
   checks.push({
     id: 'engine-wiring',
     name: 'Engine wiring',

@@ -9,3 +9,4 @@
 | `05` | Benchmark v1: no memory vs built-in memory vs FaberSEP Memory (maintainer tool) | [prd.md](05-benchmark/prd.md) | [acceptance_criteria.md](05-benchmark/acceptance_criteria.md) | `Approved` |
 | `06` | User-dictated memory: direct save on the user's word, always in L0 | [prd.md](06-user-dictated-memory/prd.md) | [acceptance_criteria.md](06-user-dictated-memory/acceptance_criteria.md) | `Approved` |
 | `07` | Instruction-file history and recovery | [prd.md](07-instruction-file-history/prd.md) | [acceptance_criteria.md](07-instruction-file-history/acceptance_criteria.md) | `Approved` |
+| `08` | Benchmark evidence: model-driven scale, cache, cost and portability | [prd.md](08-benchmark-evidence/prd.md) | [acceptance_criteria.md](08-benchmark-evidence/acceptance_criteria.md) | `Approved` |

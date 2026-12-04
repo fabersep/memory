@@ -1,0 +1,120 @@
+---
+id: feature.benchmark-evidence.prd
+type: prd
+feature: benchmark-evidence
+status: approved
+last_updated: 2026-12-04
+---
+
+# Benchmark Evidence — Product Requirements Document
+
+> **Purpose.** Produce reproducible, claim-specific evidence about memory growth, task correctness, prompt caching, cost, and portability for the README, the benchmark report and a future LinkedIn post. [Acceptance criteria](acceptance_criteria.md) define verification. This specification builds on the approved [Benchmark v1](../05-benchmark/prd.md) and the [recorded component and S1 results](../../benchmark.md).
+
+## 1. Capability Scope Matrix
+
+| Capability | Target | Priority | Primary user | Status |
+| --- | --- | --- | --- | --- |
+| Matched model-driven scale comparison and cache measurements | Follow-on benchmark | P0 | Maintainer | Planned |
+| Reproducible reports with evidence for each claim | Follow-on benchmark | P0 | README and LinkedIn reader | Planned |
+| Portability and stale or rejected rule tests | Follow-on benchmark | P1 | Maintainer and teams | Planned |
+
+## 2. Problem Statement & Value
+
+### 2.1 Problem
+
+The component test estimates startup and lookup payload at 20, 100 and 300 rules. A direct scripted lookup succeeded at every size, while at 300 rules five paraphrased queries had zero correct results in the top five. Historical S1 results cover same-tool use in fresh chats. Agent correctness at scale, cache-adjusted session cost, and cross-tool, replica and team outcomes remain open.
+
+### 2.2 Expected Outcome
+
+The maintainer can see how many tasks succeeded, what each valid session consumed, and which results depend on workload, cache, or setup. Readers can trace a public claim to its comparison, sample and conditions. Mixed results are publishable with their limits.
+
+## 3. Explicit Non-Goals
+
+- **NG-01.** Runtime product changes, alternate retrieval algorithms or third-party rankings are outside this feature.
+- **NG-02.** Benchmark decisions use deterministic artifact and trace checks. Model-based judging is outside scope.
+- **NG-03.** General Git conflict resolution, physical-server connectivity and comprehensive team access-control testing are outside the replica experiment.
+- **NG-04.** Running billable benchmark sessions and publishing externally require the owner's separate authorization.
+
+## 4. Functional Requirements
+
+### FR-01 — Stage and freeze the study
+
+- Use Codex CLI with the exact model ID `gpt-6-luna` at Standard speed for all new live benchmark sessions. Record and freeze effort before each stage. Other model and engine runs require a separately scoped follow-up. Keep earlier Claude Code results under their recorded profile.
+- Run deterministic preflight checks, then a separately authorized pilot at 20 and 300 rules with short, fresh sessions. The pilot verifies task scoring, isolation, available layouts, usage visibility and cost to run. Pilot cells stay separate from confirmatory results.
+- Before confirmation, freeze the nested corpus and hashes, task IDs, expected outputs, setup definitions, placement, distinct tasks and repeats per stratum, priority groups and seeded randomization within each group, completeness gates, retry and exclusion rules, paired estimator, and any claim threshold. Use the pilot to allocate the budget toward the headline comparison at 300 rules and the search-only paraphrase group.
+- Run the agreed matrix at 20, 100 and 300 rules within the approved spend, session and elapsed-time ceilings. Complete matched headline blocks at 300 rules before supplementary groups. Before launching each block, reserve session slots, time, and a conservative cost bound for all its attempts using session/request/token limits and applicable upper rates. If the bound is unavailable or exceeds any remaining limit, defer that block. Use verified charges where available for budget accounting, otherwise use the predeclared conservative bound. Include failed and retried attempts. Retain any overrun as a budget exception and stop new sessions when any ceiling is reached. Preserve outcomes and mark unstarted cells when stopped. A change to the frozen protocol requires a new version, with old results preserved.
+
+### FR-02 — Verify comparable startup state
+
+- Compare A (no memory), B (engine-native memory), B2 (full Markdown instruction file), and C (FaberSEP Memory). Seed identical underlying rule texts in the available memory setups. Within a profile, pair runs by task and corpus size with the same fixture, model, effort, task prompt and task-scoring contract. Check the session-reported model when available and invalidate model mismatches. Record the visibility limitation when an engine reports only an alias.
+- Preflight verifies isolation, active providers and effective memory layout. Each independent quality task starts from a fresh conversation and reset synthetic fixture and memory state. Record native indexing, startup truncation or retrieval route where observable. Unsupported layouts or unverified native visibility against the declared cell are unavailable for quantitative comparison. Keep the reason and any clearly labelled exploratory observations.
+- At each size publish corpus rule count, bytes and competing distractor counts per task. Size and distractor growth are jointly varied in the nested corpus. A size-only causal claim would require a separate controlled design.
+- Record the estimated size of the compiled startup index (L0) and its configured cap. Count instructions, tool schemas, full Markdown and total startup payload using labelled estimates. Keep these separate from provider-reported first-turn input.
+
+### FR-03 — Measure application and retrieval
+
+- Include tasks with direct and paraphrased cues, no applicable rules, one applicable rule or multiple required rules. Tasks identify scenario context without giving away the target rule. A controls guessability. Before confirmation, fix the number of pre-confirmation A-only calibration repeats and the pass threshold for each task/profile, then freeze the resulting labels. Disclose the labels and apply the frozen exclusion policy to every paired arm.
+- In B and C, verify in-index and off-index placement wherever the setup can support it. A has no memory. B2 exposes the full file. Pair B and C on compatible verified placements and compare C to B2 on identical tasks while stating the asymmetric placement. B2 has no off-index cell.
+- Score each task by the expected final artifact, requiring all relevant rules for a multi-rule task. A null task passes when its intended result is produced without any predefined observable marker for an irrelevant synthetic rule. Report success as counts over valid tasks and list missing or invalid cells separately.
+- Where traces permit, record whether the agent queried memory, retrieved the relevant result, loaded its body, and applied the rule. Use trace evidence for intermediate steps and task artifacts for application. An unobservable step stays unknown.
+
+### FR-04 — Probe cache behavior in controlled blocks
+
+- Use separate cache probe blocks pinned to one engine, model, effort, task and setup. Each probe is a fresh conversation. Record the intended state, the exact prefix identity available to the harness, timing and provider conditions used to establish and warm it. Verify prefix isolation where possible. Accommodate engine cache boundaries and documented limits, with the source and date recorded.
+- In each eligible block run an isolated first request, an identical-prefix repeat within a declared window, and the first request after a predefined comparable memory edit. Preserve the order inside each block. For B and C, record whether the edit changes visible index text or only a fetched body. For B2 record the instruction-file change. Report these edit classes distinctly.
+- For each observation show the measured cache telemetry and intended state. Label measurements unverified or mismatched when prefix state or cache evidence is insufficient. Cache attribution uses matched verified groups. Keep the first-request and whole-session cache figures separate so repeated turns do not stand in for cross-session reuse.
+
+### FR-05 — Account for usage, time and cost
+
+- Report first-turn and whole-session provider-reported input where available, with uncached input, cache-read input, cache-write input and output tokens. Preflight records an evidence-backed normalization for each engine. When the engine reports cache usage as a subset of total input, subtract verified subsets to derive exclusive input categories. Compute cache-read input divided by total input only when all relevant categories are known and total input is nonzero. Preserve zero only for a verified category. Unsupported fields stay unavailable even if their raw value is zero. Show measured coverage for each metric.
+- Report total tool calls, memory tool calls, and elapsed wall time. Retain valid incorrect tasks in usage comparisons and account separately for failed attempts and their known usage. Present paired differences and uncertainty grouped by independent task. Report small cells descriptively with their denominators.
+- Label provider-priced cache-neutral and cache-aware estimates, CLI-reported estimates, and independently verified charges separately. Apply the dated profile rates for each token category and the applicable context and cache-lifetime tiers. If a tier is unknown, provide a defensible rate range or mark the estimate unavailable. Verified charges require authorized provider billing records attributable to the run or reserved benchmark group. In their absence show verified charges as unavailable. Compare cost within matched cache and lookup-demand groups. Report a crossover only across observed matched points for that workload. Neither local byte estimates nor token counts alone establish billed savings.
+
+### FR-06 — Verify portability and rule policy
+
+- Run separate Codex receiving tasks between two isolated home and workspace replicas through a synthetic Git remote and between two distinct team identities using an approved shared store. Cross-tool portability is deferred from the Codex-only run and carries no result from it. Change one transfer channel at a time. Use isolated receiving environments and negative controls with the relevant transfer disabled. Check receiving artifacts using the same rule test.
+- Record source and received revisions and owner actions. Verify deterministic index equality for matched inputs and a pinned environment when the same compiled index is expected. Report sync failures, absent permissions and stale state, and label the machine scenario as a local replica.
+- Include a deliberately rejected candidate and an approved replacement for a stale rule. Run fresh receiving tasks and report active state and wrong-rule application. Keep policy and portability outcomes separate from the token-scale comparison.
+
+### FR-07 — Publish only traceable claims
+
+- Produce reproducible, privacy-safe aggregates with the harness and corpus version, date, tool and CLI versions, configured and session-reported model identity and effort where observable, setup, task counts, applied counts, metric coverage, failed and unsupported cells, cost interpretation, limitations and rerun instructions. Keep transcripts and raw records outside the public checkout. Refuse outgoing aggregates containing sensitive local identifiers.
+- Register each proposed public claim with its comparison, cell IDs, counts and denominators, protocol version, and category (component estimate, descriptive observation, or pre-registered inference). Refuse unregistered claims at publication review. Keep historic S1 and component estimates distinct from model-driven scale, cache, and portability. Pair observed cost with correctness for the same task set. Always show available paraphrase and null results, including unfavorable outcomes.
+- Scope each headline to its tested workload and setup. Claims of comparable quality with lower cost require an owner-approved margin and decision rule frozen before confirmation, paired evidence and an interval that satisfies the rule, plus observed savings in the named cost category. A partial study may yield scoped descriptive claims with complete denominators. The owner approves external wording and publication.
+
+## 5. Primary Execution Flow
+
+```mermaid
+flowchart TD
+    A["Preflight fixtures and profile capabilities"] --> B["Owner authorizes bounded pilot"]
+    B --> C["Pilot at 20 and 300 rules"]
+    C --> D["Freeze confirmation protocol and claim rules"]
+    D --> E["Run paired scale tasks and separate cache probes within budget"]
+    D --> F["Run isolated transfer and rule policy tests"]
+    E --> G["Build privacy-checked evidence report"]
+    F --> G
+    G --> H["Owner reviews claims and publication"]
+```
+
+## 6. Edge Cases & Failure Modes
+
+| Condition | Expected outcome |
+| --- | --- |
+| Authentication or preflight fails | Affected cells are listed as not run with the reason. |
+| Native layout cannot be seeded or checked | Mark affected B cells unavailable for quantitative comparison. |
+| Timeout or invalid memory state | Keep the attempt and reason. Apply the frozen retry policy and report missing pairs. |
+| Cache reuse cannot be verified | Preserve telemetry and label the intended class unverified. |
+| Reported input omits a category | Leave the corresponding total or ratio unavailable and show coverage. |
+| The active profile lacks usable cache data | Report its task outcomes with cache fields unavailable. |
+| The limit is reached | Stop new sessions, retain completed outcomes and list remaining cells. |
+| A public claim needs stronger evidence | Report narrower observations with limitations and leave the stronger claim unsubstantiated. |
+
+## 7. Open Questions & Dependencies
+
+| ID | Question or dependency | Recommendation | Status |
+| --- | --- | --- | --- |
+| **OQ-01** | What spend, session count, and elapsed time may the benchmark use? | Approve a pilot ceiling first. Use separate confirmation, cache and transfer allocations within one overall ceiling, counting failed and retried sessions. | Owner decision |
+| **OQ-02** | Is a comparable-quality claim needed for publication? | Use descriptive paired results by default. If needed, approve the acceptable task-success margin and rule before confirmation. | Owner decision |
+| **OQ-03** | Which profile is authorized for new live benchmark sessions? | Codex CLI with GPT-6 Luna at Standard speed. Cross-tool portability is deferred. | Resolved by owner on 2026-12-04 |
+| **OQ-04** | Publish mixed or negative results if retrieval lags? | Include the limitation and scope the cost claim to observed evidence. Approve wording once results exist. | Owner decision |
+| **DEP-01** | Pinned authenticated CLIs with isolated configuration, synthetic Git fixtures and trustworthy usage reports. | Verify before any model session. | Planned |

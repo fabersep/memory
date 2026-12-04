@@ -2,7 +2,7 @@
 id: feature.spaces.acceptance_criteria
 type: acceptance_criteria
 feature: spaces
-status: draft
+status: approved
 last_updated: 2026-12-04
 ---
 

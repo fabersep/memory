@@ -2,13 +2,13 @@
 id: feature.spaces.prd
 type: prd
 feature: spaces
-status: draft
+status: approved
 last_updated: 2026-12-04
 ---
 
 # FaberSEP Memory: Spaces — Product Requirements Document (PRD)
 
-> **Purpose:** Replaces the fixed personal and team stores with **spaces**: one default space that is always on, plus any number of named spaces (a company, a client, a team) that the user turns on everywhere or only in the projects they choose (**WHAT** and **WHY**). Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md) (`SPC-` prefix). The category tree of [feature 10](../10-category-tree-index/prd.md) becomes per space (FR-19).
+> **Approved 2026-12-04.** Replaces the fixed personal and team stores with **spaces**: one default space that is always on, plus any number of named spaces (a company, a client, a team) that the user turns on everywhere or only in the projects they choose (**WHAT** and **WHY**). Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md) (`SPC-` prefix). The category tree of [feature 10](../10-category-tree-index/prd.md) becomes per space (FR-19).
 
 ---
 
@@ -272,6 +272,6 @@ flowchart TD
 | **OQ-08** | Old project block after a checkout's remote changes. **Answer:** owner left it to the author; the window is accepted (rare, the block names its project and warns the agent, cleanup is automatic on the next Memory command or MCP server start), FR-08. | Security, cost | `Decided (author, owner delegated, 2026-12-04)` |
 | **DEP-05** | Each engine's MCP roots or server working directory name the session's folder (checked live per engine before release, like DEP-01). | Compatibility | `Open` |
 | **DEP-01** | Per-project file behaviour observed on 2026-12-04: Claude Code 2.1.332 loads `CLAUDE.local.md` with `CLAUDE.md`; Antigravity CLI 1.5.24 loads `.agents/rules/*.md` with `trigger: always_on` with other rules (per-file cap 24,000 bytes, rules budget 20,000 tokens); Codex CLI 0.173.0 loads one of `AGENTS.override.md`, `AGENTS.md`, fallback names per folder. Re-checked before each release. | Compatibility | `Open` |
-| **DEP-02** | Feature 10 amendments (FR-19). | Scope | `Open` |
+| **DEP-02** | Feature 10 amendments (FR-19): written into feature 10's PRD and acceptance criteria on 2026-12-04, together with this approval. | Scope | `Done` |
 | **DEP-03** | Feature 04 web UI security rules cover the new pages and actions. | Security | `Open` |
 | **DEP-04** | Feature 08 measures the cost of a project index and of the Codex start-of-session call. | Evidence | `Open` |

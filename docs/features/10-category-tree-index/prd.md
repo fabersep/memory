@@ -8,7 +8,7 @@ last_updated: 2026-12-04
 
 # FaberSEP Memory: Category Tree Index — Product Requirements Document (PRD)
 
-> **Purpose:** Keeps every listed memory entry reachable from the startup index (L0) however large the store grows. When the entries no longer fit as one line each, they are grouped into a small tree of described categories that a model proposes and the user approves; the startup index shows the categories and the agent opens the one it needs (**WHAT** and **WHY**). The grouping logic is a separate, reusable library inside this repository. Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md) (`CTI-` prefix). Search changes live in [feature 09](../09-search-and-lookup-efficiency/prd.md); measurement lives in [feature 08](../08-benchmark-evidence/prd.md).
+> **Purpose:** Keeps every listed memory entry reachable from the startup index (L0) however large the store grows. When the entries no longer fit as one line each, they are grouped into a small tree of described categories that a model proposes and the user approves; the startup index shows the categories and the agent opens the one it needs (**WHAT** and **WHY**). The grouping logic is a separate, reusable library inside this repository. Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md) (`CTI-` prefix). Stores are **spaces** as defined by [feature 11](../11-spaces/prd.md): the default space (`personal`) and any named space; each startup index (the global one and each project index) renders its own spaces with the rules below. Search changes live in [feature 09](../09-search-and-lookup-efficiency/prd.md); measurement lives in [feature 08](../08-benchmark-evidence/prd.md).
 
 ---
 
@@ -83,7 +83,7 @@ A category line with its description is about 40 tokens, plus about 12 tokens pe
 
 ### FR-01: Index entry modes
 - An entry's index mode (`l0`) takes one of four values:
-  - `line`: listed. Printed as one line while the store fits the flat budget; reached through its categories when a tree is shown. Default for team and personal entries, as today.
+  - `line`: listed. Printed as one line while the store fits the flat budget; reached through its categories when a tree is shown. Default for entries of every space, as today.
   - `always` (new): pinned line, printed in every mode.
   - `body`: pinned with its body, printed in every mode, as today.
   - `none`: search-only; never printed and never placed in a tree.
@@ -94,31 +94,31 @@ A category line with its description is about 40 tokens, plus about 12 tokens pe
 
 ### FR-02: Flat mode and its safeguards
 - When pinned entries plus one line per listed entry fit the flat budget (`tokenBudget`, default 1,500), the index is written in flat mode and is byte-identical to the current output for the same content.
-- When they do not fit and a scope has no usable tree, compile does not fail. For that scope it writes the pinned entries, then as many listed lines as fit in the current order (by identifier). When both scopes are flat and overflow, the flat budget left after all pinned entries is split evenly between them; a scope that needs less than its half gives the rest to the other.
+- When they do not fit and a scope has no usable tree, compile does not fail. For that scope it writes the pinned entries, then as many listed lines as fit in the current order (by identifier). When several spaces of one index are flat and overflow, the flat budget left after all pinned entries is split among them by feature 11 FR-07 (even split rounded down, remainder to the first space in section order, unused share redistributed to spaces that still have lines left out).
 - Whenever any listed line, category line or unplaced line is left out, the index ends with the closing line `- Some entries are not listed here; use memory_search for anything not covered above.` It is written once, at the end of the index, and its size is reserved in the budget.
 - `compile`, `doctor`, the web UI and the approve output warn when listed lines reach 80% of the flat budget and the scope has no tree, naming `faber-memory tree build` and the web UI tree page.
 - When the closing line is written, compile prints a warning naming the scope and the number of entries not shown. The number is never written into the index.
 - An approve or a direct save is no longer held back because listed lines exceed the budget; it is held back only when pinned entries would exceed it. The direct-save staging reason for the budget changes accordingly ([feature 06](../06-user-dictated-memory/prd.md) amendment, OQ-3).
 
 ### FR-03: The tree file
-- Each personal and team store may hold one committed tree file at its root (`memory-tree.json`). It is read from the committed `HEAD`, like entries; uncommitted edits are ignored.
+- Each space may hold one committed tree file at its root (`memory-tree.json`). It is read from the committed `HEAD`, like entries; uncommitted edits are ignored.
 - A category has: a slug (lower-case letters, digits and hyphens, at most 60 characters, unique in the store), a title (at most 60 characters), a description (one or two sentences, at most 300 characters, saying what is inside and when to look), its parent (none for a top-level category), its members (entry identifiers, only on leaves), an always-open flag, a content fingerprint, and its origin (created by a full build or by an update; used only for drift signals, never rendered).
 - A category is either a branch (has subcategories, no members) or a leaf (has members, no subcategories).
-- A category's identifier is `cat:` plus the store's scope plus its slug (`cat:team:billing`, `cat:personal:general`), so identifiers never collide across stores. The startup index, `memory_get` and search use this form.
+- A category's identifier is `cat:` plus the space name plus its slug (`cat:acme:billing`, `cat:personal:general`), so identifiers never collide across spaces. The startup index, `memory_get` and search use this form.
 - One entry may be a member of at most 3 leaves; 1 is the default and 2 or 3 are for entries that genuinely span subjects. When a tree lists an entry in more than 3 leaves (hand edit), rendering, `memory_get` and search all use the first 3 in identifier order.
 - The file also records its format version and which client and model last built or updated it. It holds no dates, counts or machine paths.
 - The fingerprint of a leaf covers its members' identifiers and summary lines; the fingerprint of a branch covers its subcategories' titles and descriptions. A category whose stored fingerprint differs from the current one is stale: its description may no longer fit.
 - Entry identifiers may not start with `cat:`; such an entry is rejected by the existing validation.
 
 ### FR-04: Tree mode rendering
-- Flat mode is used while pinned entries plus one line per listed entry of both scopes fit the flat budget. Otherwise every scope that has a valid tree is rendered in tree mode, and a scope without a valid tree stays flat within the flat budget left after the pinned entries (FR-02 overflow rules apply to it).
+- Flat mode is used while pinned entries plus one line per listed entry of all spaces of the index fit the flat budget. Otherwise every space that has a valid tree is rendered in tree mode, and a scope without a valid tree stays flat within the flat budget left after the pinned entries (FR-02 overflow rules apply to it).
 - A tree-mode scope section contains, in this order:
   1. Its pinned entries, as today.
-  2. A `### Categories` block: one line per top-level category in identifier order, in the exact form `` - `cat:team:billing` Billing: what is inside and when to look. (inside: `cat:team:billing-refunds` Refunds, `cat:team:billing-timeouts` Timeouts) ``. The `inside` part lists the identifier and title of each direct subcategory in identifier order; it is left out for a leaf.
+  2. A `### Categories` block: one line per top-level category in identifier order, in the exact form `` - `cat:acme:billing` Billing: what is inside and when to look. (inside: `cat:acme:billing-refunds` Refunds, `cat:acme:billing-timeouts` Timeouts) ``. The `inside` part lists the identifier and title of each direct subcategory in identifier order; it is left out for a leaf.
   3. For each always-open category, in identifier order, under a `#### Title` heading: its member lines (leaf) or its subcategory lines (branch).
   4. Unplaced entries: listed entries that are in no leaf, one line each in identifier order.
 - The line `- Open a category with memory_get using its cat: identifier.` is written once per index when any scope is in tree mode.
-- The categories block, always-open blocks, unplaced lines and the guidance line use a separate tree slice (`treeBudget`, default 1,500, allowed 500 to 4,000) on top of the flat budget, which holds the pinned entries. When both scopes are in tree mode, the slice is split evenly between them; a scope that needs less than its half gives the rest to the other.
+- The categories block, always-open blocks, unplaced lines and the guidance line use a separate tree slice (`treeBudget`, default 1,500, allowed 500 to 4,000) on top of the flat budget, which holds the pinned entries. When several spaces of the index are in tree mode, the slice is split among them by the same rule as the flat budget (feature 11 FR-07).
 - When a scope's share of the tree slice cannot hold everything, parts are dropped in this order: always-open blocks from the last, `inside` parts from the last category line, unplaced lines from the last, then category lines from the last. Unplaced entries are kept ahead of conveniences because nothing else reaches them. Whenever anything is dropped, the closing line from FR-02 is written and compile warns. Rendering never fails.
 - Members that are not active listed entries (deprecated, superseded, search-only, pinned or missing) are skipped when rendering and reported as tree problems (FR-13). A category left with no renderable member anywhere below it is not shown.
 - The same committed entries, tree file and configuration produce byte-identical output on every machine. `compile --check` covers tree mode.
@@ -134,7 +134,7 @@ A category line with its description is about 40 tokens, plus about 12 tokens pe
 ### FR-06: Categories in search
 - Category titles and descriptions are searchable. Up to 3 matching categories appear in a separate category group of the `memory_search` answer (identifier, title, description). They do not count toward the entry result limit of feature 09 and never take its inlined-body slots.
 - Category results appear only for a non-empty query; an empty-query listing shows entries only.
-- Category results follow the `scope` filter (none for `project`, which has no tree) and are left out when a `type` filter is given.
+- Category results cover the spaces active in the current project and follow the `space` filter (none for the `project` scope, which has no tree) and are left out when a `type` filter is given.
 - Category results are not counted in `total_matches`.
 - Each entry result carries the paths of the leaves it belongs to (for example `in: Billing > Timeouts`).
 - An invalid tree is ignored by `memory_search` and `memory_get` as it is by compile: no category results, no leaf paths, and category identifiers are reported as not found.
@@ -150,8 +150,8 @@ A category line with its description is about 40 tokens, plus about 12 tokens pe
 - When no client is detected or the chosen one is missing, tree build and update stop with a message naming the defined clients, how to add a definition, and the manual alternative. Nothing else is affected.
 - The exact non-interactive invocation of each built-in client is verified before release (DEP-01).
 
-### FR-08: Full build (`faber-memory tree build [personal|team]`)
-- Builds a new tree for a scope from all its active listed entries.
+### FR-08: Full build (`faber-memory tree build [<space>]`)
+- Builds a new tree for a space (default: the default space) from all its active listed entries.
 - Before calling a model it prints the input size (estimated tokens of the lines to send), the planned number of model calls and the chosen client and model, and asks for confirmation; `--yes` skips the question.
 - When the store fits the flat budget it says a tree is not needed and stops, unless `--force` is given.
 - When the input is over the input cap (`treeInputCap`, default 100,000 estimated tokens), it warns that the result may be weak and that a larger model can be chosen, and continues only with `--allow-large` or the web UI confirmation.
@@ -165,13 +165,13 @@ A category line with its description is about 40 tokens, plus about 12 tokens pe
 - A failed, timed-out or interrupted build changes nothing on disk or in Git and says which step failed.
 - On success the result becomes a tree proposal (FR-10), and the command prints the number of categories and levels and the largest leaves.
 
-### FR-09: Update on approve and on request (`faber-memory tree update [personal|team]`)
-- When tree auto-update is on for a scope (`faber-memory config set-tree-auto on|off [personal|team]` or the `init` question of FR-17, a setting per store; default on; always treated as off for a team store whose submit mode is `pr`) and the scope already has a tree, approving entries from the CLI or the web UI places every new or changed listed entry of that approve run in one pass:
+### FR-09: Update on approve and on request (`faber-memory tree update [<space>]`)
+- When tree auto-update is on for a scope (`faber-memory config set-tree-auto on|off [<space>]` or the `init` question of FR-17, a setting per space; default on; always treated as off for a space whose submit mode is `pr`) and the scope already has a tree, approving entries from the CLI or the web UI places every new or changed listed entry of that approve run in one pass:
   1. The model sees the top-level category lines and the lines of all entries being placed, and chooses for each entry one category (up to 3 for an entry that spans subjects), or answers that none fits. Entries that chose the same category descend together, so a pass costs one model call per level, not per entry.
   2. It descends the same way to a leaf. An entry that fits nowhere goes to the General category (slug `general`), created when needed. General is an ordinary category: it splits like any leaf and may become a branch.
   3. A leaf that grows over the leaf limit is split; a branch whose view grows over 500 tokens has its subcategories regrouped; a parent description that no longer covers its content is rewritten. Depth limit: when regrouping would create a fourth level, the oversized branch is split into two branches under its own parent instead; when that parent's view then exceeds 500 tokens (or the branch is top-level and the tree slice overflows), the result is accepted, reported, and a full build is suggested.
 - An entry whose summary changed is re-placed the same way. An entry that is removed, deprecated, superseded, search-only or pinned is taken out of its leaves, and a leaf left under a quarter of the limit is merged.
-- The tree change is committed together with the approved entries: in the same commit (personal) or the same direct push (team submit mode `auto`). When that push is rejected because the tree file changed upstream, the entries are pushed alone and stay unplaced, with a warning. When submit mode `auto` falls back to a pull request branch (for example because of branch protection), the tree change is dropped from that branch, the entries stay unplaced, and a warning says to run `faber-memory tree update`. When the model is unavailable, times out or fails the checks twice, the entries are approved anyway and stay unplaced, the command prints a warning, and nothing about the tree is committed.
+- The tree change is committed together with the approved entries: in the same commit (the default space, then push per its push mode) or the same direct push (a named space in submit mode `auto`). When that push is rejected because the tree file changed upstream, the entries are pushed alone and stay unplaced, with a warning. When submit mode `auto` falls back to a pull request branch (for example because of branch protection), the tree change is dropped from that branch, the entries stay unplaced, and a warning says to run `faber-memory tree update`. When the model is unavailable, times out or fails the checks twice, the entries are approved anyway and stay unplaced, the command prints a warning, and nothing about the tree is committed.
 - An entry pull request never carries a tree change (submit mode `pr`, or the `auto` fallback); `faber-memory tree update` opens its own pull request for the tree.
 - `faber-memory tree update` places all currently unplaced entries, takes out entries that no longer belong, and refreshes stale descriptions, producing a tree proposal (FR-10). Like `tree build` it first prints the input size, planned calls and client and model and asks for confirmation (`--yes` skips it), and needs `--allow-large` when its input exceeds the input cap.
 - Direct saves, `sync` and the MCP server never call a model; their entries stay unplaced until the next update.
@@ -180,7 +180,7 @@ A category line with its description is about 40 tokens, plus about 12 tokens pe
 ### FR-10: Tree proposals and approval
 - A full build, a requested update and a manual edit produce a tree proposal in pre-memory, never a direct change to the active store.
 - `faber-memory review` and the web UI show a tree proposal as a readable change: categories added, removed, renamed or re-described; entries placed, moved or taken out; and the rendered index section before and after with its estimated size.
-- `approve` applies a tree proposal by the scope's existing path: a commit in the personal store (then push per the push mode), or the team submit mode (direct push or pull request). `reject` discards it.
+- `approve` applies a tree proposal by the scope's existing path: a commit in the default space (then push per the push mode), or the named space's submit mode (direct push or proposal branch). `reject` discards it.
 - A tree proposal records the commit it was built against. When the store moved since, approval re-checks it: members that no longer exist are dropped, new entries stay unplaced, and it is approved only if it still passes the checks; otherwise the user is told to update again.
 - Only one tree proposal per scope may be pending; a new build or update replaces the pending one after confirmation.
 
@@ -190,7 +190,7 @@ A category line with its description is about 40 tokens, plus about 12 tokens pe
 - A manual tree that breaks a limit is still rendered within the slice (FR-04) and reported; one that breaks the format is ignored (FR-13).
 - The page says that a hand-kept tree is the user's responsibility and shows which categories are stale.
 
-### FR-12: Tree status (`faber-memory tree status [personal|team]`)
+### FR-12: Tree status (`faber-memory tree status [<space>]`)
 - Shows, per scope: flat or tree mode, flat-budget use, tree-slice use, the number of categories and levels, the largest leaves, unplaced entries, stale categories, General's share of placed line tokens, the share of leaves created by updates, whether a full build is suggested (FR-09), the chosen client and model and whether it is installed, auto-update per store, and whether a tree proposal is pending.
 - Read-only.
 
@@ -216,17 +216,17 @@ A category line with its description is about 40 tokens, plus about 12 tokens pe
 ### FR-15: Configuration
 - New user configuration values next to `tokenBudget`: `treeBudget` (500 to 4,000, default 1,500), `leafBudget` (500 to 3,000, default 1,500), `treeInputCap` (10,000 to 1,000,000, default 100,000), `treeAuto` (per store, default on), `treeClient` and `treeModel` (unset by default), and `treeClients` (user client definitions, FR-07; empty by default).
 - An out-of-range budget or cap, a malformed user client definition, or a client name that is neither built in nor defined in `treeClients`, fails `compile` with a configuration error naming the value; the previous index stays. A supported client that is not installed is not a configuration error: it only gives the warnings of FR-07 and FR-13.
-- `treeAuto` is stored per store (personal, team).
+- `treeAuto` is stored per space.
 
 ### FR-16: Documentation and visual explainer
-- `docs/guide.md` explains flat and tree mode, the entry modes, how to build, review, edit and repair a tree, the size model of section 2.3, what is sent to the model, the limits, team pull request mode, and that the default flat budget plus tree slice is about 12 KB inside the global instruction file of engines that inline the index (feature 09 FR-06). Codex reads its global instruction file (`~/.codex/AGENTS.md`, the only Codex file the tool writes) whole; its `project_doc_max_bytes` cap (32 KiB by default, content past the cap is cut silently from the end) applies only to project instruction files, which the tool never writes; so the inlined index costs context tokens but is not cut (DEP-05).
+- `docs/guide.md` explains flat and tree mode, the entry modes, how to build, review, edit and repair a tree, the size model of section 2.3, what is sent to the model, the limits, pull request mode, and that the default flat budget plus tree slice is about 12 KB inside the global instruction file of engines that inline the index (feature 09 FR-06). Codex reads its global instruction file (`~/.codex/AGENTS.md`, the only Codex file the tool writes) whole; its `project_doc_max_bytes` cap (32 KiB by default, content past the cap is cut silently from the end) applies only to project instruction files, which the tool never writes; so the inlined index costs context tokens but is not cut (DEP-05).
 - `docs/master-prd.md` states that the startup index is the flat budget plus, in tree mode, the tree slice.
 - A step-by-step visual explainer (diagram or animation) shows: a store outgrowing the flat budget, the closing line, a full build (batches, groups, merging, levels), placing one new entry, a split and a merge, the rendered index, and an agent's lookup (startup index, open category, fetch entry). It is made last, after the behavior is implemented and measured.
 
 ### FR-17: Tree questions in `init`
 - On an interactive terminal, `init` asks two questions, each as a numbered list, and waits for the answer:
   1. **Tree client and model:** every detected client with its known models, the cheapest first and marked as the default, plus "another model name" (typed in) and "none for now" (manual editing only, nothing stored).
-  2. **Automatic tree update on approve:** yes (default) or no, for the personal store and, when a team store in direct-push mode is set up, for the team store. A team store in pull request mode is not asked; its auto-update is always off (FR-09).
+  2. **Automatic tree update on approve:** yes (default) or no, for the default space and for each `auto` space that is on everywhere. A `pr` space is not asked; its auto-update is always off (FR-09). A space added later is asked by `space add` when it is `auto`.
 - The answers are stored as `treeClient`, `treeModel` and `treeAuto` (FR-15).
 - A rerun of `init` shows the current values as the defaults; pressing Enter keeps them.
 - With `--yes`, or without an interactive terminal, `init` asks nothing: existing values are kept, missing ones take the defaults (first detected client in the FR-07 order with its cheapest known model, auto-update on), and `init` prints what it chose and the commands that change it.
@@ -295,8 +295,8 @@ flowchart TD
 | **Category with no renderable member below it** | Not shown, reported. |
 | **Tree slice too small for one category line and the closing line** | Only the closing and guidance lines; warning. |
 | **Category text contains a secret or a machine path** | Compile fails with a hygiene error naming the category, as for entries; a model answer with it is rejected. |
-| **Both scopes in tree mode** | Tree slice split evenly with rollover; each scope drops in the FR-04 order within its share. |
-| **One scope has a tree, the other does not, and the index does not fit flat** | The tree scope renders in tree mode; the other stays flat within what the flat budget leaves, with the closing line when it overflows. |
+| **Several spaces in tree mode** | Tree slice split by feature 11 FR-07; each space drops in the FR-04 order within its share. |
+| **Some spaces have a tree, others do not, and the index does not fit flat** | Spaces with a tree render in tree mode; the others stay flat within what the flat budget leaves, with the closing line when it overflows. |
 | **Category text contains the managed-block markers** | Hygiene error, as for entries (feature 09 FR-06). |
 | **No model client installed** | Build and update stop with guidance; approve still works; entries stay unplaced. |
 | **Client signed out, over quota, or failing** | Its error is shown; nothing changes. |
@@ -311,7 +311,7 @@ flowchart TD
 | **Team member without a client** | Approves work; their entries stay unplaced until someone with a client updates. |
 | **Team tree changed by another member** | Read from `HEAD` after sync; no model call. |
 | **Team submit mode `auto` falls back to a pull request branch** | Tree change dropped from the branch; entries unplaced; warning to run `tree update`. |
-| **Both scopes flat and overflowing** | Flat budget after pinned entries split evenly with rollover; one closing line at the end of the index. |
+| **Several spaces flat and overflowing** | Flat budget after pinned entries split by feature 11 FR-07; one closing line at the end of the index. |
 | **Depth limit reached while regrouping** | Branch split under its parent; if still over, accepted, reported, full build suggested. |
 | **Team pull request mode** | Entry pull requests carry no tree change; entries stay unplaced until a separate tree pull request merges. |
 | **Entry in more than 3 leaves (hand edit)** | First 3 in identifier order everywhere: rendering, `memory_get`, search. |

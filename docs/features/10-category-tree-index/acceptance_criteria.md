@@ -8,7 +8,7 @@ last_updated: 2026-12-04
 
 # FaberSEP Memory: Category Tree Index — Acceptance Criteria (BDD)
 
-> **Purpose:** Testable contract for [the PRD](prd.md). Scenario IDs use the `CTI-` prefix. Scenarios that involve a model use a scripted stand-in client that returns fixed answers and records what it received; one manual smoke run per supported client is done before release (PRD DEP-01).
+> **Purpose:** Testable contract for [the PRD](prd.md). Scenario IDs use the `CTI-` prefix. Stores are spaces ([feature 11](../11-spaces/prd.md)): "personal" means the default space (named `personal`) and "team" means a named space called `team`, on everywhere unless a scenario says otherwise; "scope" in a GIVEN means that space. Scenarios that involve a model use a scripted stand-in client that returns fixed answers and records what it received; one manual smoke run per supported client is done before release (PRD DEP-01).
 
 ---
 
@@ -37,6 +37,7 @@ last_updated: 2026-12-04
 | `CTI-019` | `FR-02` | Happy Path | Approve is not held back by listed overflow | `Pending` |
 | `CTI-020` | `FR-02` | Happy Path | A direct save is not held back by listed overflow | `Pending` |
 | `CTI-021` | `FR-02` | Error Handling | A direct save is staged when pinned entries would overflow | `Pending` |
+| `CTI-192` | `FR-02` | Edge Case | Three flat spaces share the flat budget | `Pending` |
 | `CTI-022` | `FR-03` | Happy Path | The tree is read from the committed state | `Pending` |
 | `CTI-023` | `FR-03` | Error Handling | An invalid category slug makes the tree invalid | `Pending` |
 | `CTI-024` | `FR-03` | Error Handling | Duplicate category identifiers make the tree invalid | `Pending` |
@@ -75,6 +76,7 @@ last_updated: 2026-12-04
 | `CTI-057` | `FR-04` | Happy Path | Two machines at one commit render the same tree | `Pending` |
 | `CTI-058` | `FR-04` | Error Handling | compile --check fails when the tree section is out of date | `Pending` |
 | `CTI-059` | `FR-04` | Edge Case | A large inlined tree-mode index in Codex's global file is written whole without a size warning | `Pending` |
+| `CTI-193` | `FR-04` | Happy Path | A project index renders its own trees | `Pending` |
 | `CTI-060` | `FR-05` | Happy Path | Opening a leaf lists its members | `Pending` |
 | `CTI-061` | `FR-05` | Happy Path | Opening a branch lists its subcategories | `Pending` |
 | `CTI-062` | `FR-05` | Edge Case | A leaf view has no bodies | `Pending` |
@@ -331,6 +333,11 @@ last_updated: 2026-12-04
 - **WHEN:** the agent saves a user-dictated memory marked `always` that would exceed it
 - **THEN:** the memory is staged with the reason that pinned entries are full
 
+#### Scenario CTI-192: Three flat spaces share the flat budget
+- **GIVEN:** the default space and spaces alpha and beta on everywhere, all flat and overflowing, with 900 tokens of flat budget left after pinned entries
+- **WHEN:** the global index is compiled
+- **THEN:** each space shows listed lines worth at most 300 tokens and the closing line is written once
+
 
 ### Group C: Tree file (FR-03)
 
@@ -527,6 +534,11 @@ last_updated: 2026-12-04
 - **WHEN:** the user runs `faber-memory compile`
 - **THEN:** compile exits 0, the managed block holds the whole index, and no size warning is printed for Codex
 
+#### Scenario CTI-193: A project index renders its own trees
+- **GIVEN:** space acme enabled only in project A, with a valid tree whose lines exceed the flat budget
+- **WHEN:** the project index of A is compiled
+- **THEN:** the project index shows `cat:acme:` category lines and the global index has no acme section
+
 
 ### Group E: Opening a category (FR-05)
 
@@ -595,7 +607,7 @@ last_updated: 2026-12-04
 
 #### Scenario CTI-072: The scope filter applies to categories
 - **GIVEN:** team and personal trees with matching categories
-- **WHEN:** the agent searches with scope `personal`
+- **WHEN:** the agent searches with space `personal`
 - **THEN:** only personal categories appear
 
 #### Scenario CTI-073: A project-scope search shows no categories

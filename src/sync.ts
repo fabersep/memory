@@ -53,6 +53,7 @@ export async function syncAllRoots(
   let recompiled = false;
   if (shouldRecompile && errors.length === 0) {
     const comp = compileGlobalL0(config, { homeDir, trigger: options.trigger || 'sync' });
+    warnings.push(...(comp.engineWarnings || []));
     if (comp.ok) {
       recompiled = true;
     } else {

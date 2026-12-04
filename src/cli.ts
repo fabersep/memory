@@ -1080,6 +1080,8 @@ async function main(): Promise<number> {
             : 'Memory is connected to your assistants:';
       console.log(c.bold(heading));
       console.log(formatInitSummary(res.plans, mode));
+      for (const a of res.approvals) console.log(`  ${a}`);
+      for (const w of res.warnings) console.warn(c.yellow(`Warning: ${w}`));
       if (details) {
         for (const n of res.notes) console.log(c.yellow(n));
         for (const p of res.plans) console.log(formatPlanBeforeAfter(p));

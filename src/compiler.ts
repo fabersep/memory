@@ -2,6 +2,8 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { getCompiledL0Path, getHomeDir, getStateDir, withStateLock } from './config.js';
+import { refreshInlineIndexBlocks, resolveEngineUserHome } from './engine-blocks.js';
+import { BLOCK_END, BLOCK_START } from './engines.js';
 import { formatHygieneErrors, scanHygiene } from './hygiene.js';
 import { appendMetric, CompileTrigger } from './metrics.js';
 import {
@@ -28,6 +30,8 @@ export interface CompileResult {
   outputPath?: string;
   errors: string[];
   warnings: string[];
+  /** 09 FR-06: warnings about inlined engine blocks (also in `warnings`). */
+  engineWarnings?: string[];
 }
 
 export function renderEntryFullBody(entry: MemoryEntry): string {
@@ -87,6 +91,10 @@ export function compileGlobalL0(
     cwd?: string;
     standaloneRepoDir?: string;
     trigger?: CompileTrigger;
+    /** 09 FR-06: rewrite stale inlined engine blocks after writing (default true). */
+    refreshEngineBlocks?: boolean;
+    /** User home holding the engine instruction files (defaults per resolveEngineUserHome). */
+    userHome?: string;
   } = {},
 ): CompileResult {
   const homeDir = options.homeDir || getHomeDir();
@@ -121,7 +129,7 @@ export function compileGlobalL0(
       );
     }
     for (const entry of sc.entries) {
-      const contentToScan = `${entry.summary}\n${entry.body}`;
+      const contentToScan = `${entry.summary}\n${(entry.aliases || []).join('\n')}\n${entry.body}`;
       const hygiene = scanHygiene(contentToScan);
       if (hygiene.length > 0) {
         errors.push(formatHygieneErrors(hygiene, `[${entry.scope}] ${entry.filePath}`));
@@ -186,6 +194,17 @@ export function compileGlobalL0(
     }
   }
 
+  // 09 FR-06: the index is written inside managed blocks, so no listed entry may hold a marker.
+  for (const e of [...(effectiveTeam?.entries || []), ...(personalScope?.entries || [])]) {
+    if (e.status !== 'active' || (e.l0 !== 'line' && e.l0 !== 'body')) continue;
+    const rendered = renderEntryL0(e);
+    if (rendered.includes(BLOCK_START) || rendered.includes(BLOCK_END)) {
+      errors.push(
+        `Hygiene: [${e.scope}] ${e.filePath}: entry "${e.id}" contains the faber-memory managed-block marker; remove it so the startup index can be written into instruction files.`,
+      );
+    }
+  }
+
   const output = renderGlobalL0(effectiveTeam?.entries || [], personalScope?.entries || []);
   const outHygiene = scanHygiene(output);
   if (outHygiene.length > 0) {
@@ -226,6 +245,7 @@ export function compileGlobalL0(
   }
 
   const outputPath = getCompiledL0Path(homeDir);
+  let engineWarnings: string[] = [];
   if (!options.checkOnly) {
     let initial = false;
     let changed = false;
@@ -256,6 +276,15 @@ export function compileGlobalL0(
       ...(personalScope?.entries || []),
     ].filter((e) => e.status === 'active');
 
+    if (options.refreshEngineBlocks !== false) {
+      const userHome = resolveEngineUserHome(homeDir, options.userHome);
+      if (userHome) {
+        const refreshed = refreshInlineIndexBlocks(outputPath, output, { homeDir, userHome, config });
+        engineWarnings = refreshed.warnings;
+        warnings.push(...refreshed.warnings);
+      }
+    }
+
     appendMetric(
       {
         type: 'compile',
@@ -280,5 +309,6 @@ export function compileGlobalL0(
     outputPath,
     errors: [],
     warnings,
+    engineWarnings,
   };
 }

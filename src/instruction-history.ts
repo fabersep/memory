@@ -9,7 +9,7 @@ import type { UserConfig } from './types.js';
 
 export const engines = ['claude-code', 'antigravity'] as const;
 export type HistoryEngine = (typeof engines)[number];
-export type Trigger = 'server-start' | 'restore' | 'accept' | 'init' | 'init-undo';
+export type Trigger = 'server-start' | 'restore' | 'accept' | 'init' | 'init-undo' | 'compile';
 const maxBytes = 1024 * 1024;
 
 export function historyKeep(config: UserConfig): number {
@@ -334,7 +334,7 @@ export class InstructionHistory {
             Number.isSafeInteger(r.size) &&
             typeof r.block === 'boolean' &&
             (r.hash === null ? r.id.endsWith('.deleted') : /^[0-9a-f]{64}$/.test(r.hash)) &&
-            ['unknown', 'server-start', 'init', 'init-undo', 'accept', 'restore'].includes(r.trigger),
+            ['unknown', 'server-start', 'init', 'init-undo', 'accept', 'restore', 'compile'].includes(r.trigger),
         )
       )
         throw Error();

@@ -36,7 +36,9 @@ test('AC-19f: init detects Codex and wires AGENTS.md plus a config.toml MCP tabl
 
   const agents = fs.readFileSync(path.join(codexDir, 'AGENTS.md'), 'utf8');
   assert.ok(agents.includes(BLOCK_START));
-  assert.ok(agents.includes('At session start, read'));
+  // 09 FR-06: the compiled index is inlined instead of a read instruction.
+  assert.ok(agents.includes('# Memory (L0)'));
+  assert.ok(!agents.includes('At session start, read'));
 
   const toml = fs.readFileSync(tomlPath, 'utf8');
   assert.ok(toml.startsWith(CODEX_TOML.trimEnd()), 'existing TOML kept verbatim');
@@ -64,7 +66,12 @@ test('AC-19f: TOML upsert keeps a faber-memory table written by the user or the 
   assert.ok(!removed.includes('faber-memory'), removed);
   assert.ok(removed.includes('[features]\ny = true'));
   assert.ok(removed.includes('[mcp_servers.node_repl.env]'));
-  assert.equal(upsertMcpToml(null), '[mcp_servers.faber-memory]\ncommand = "npx"\nargs = ["-y", "@fabersep/memory", "serve"]\n');
+  assert.equal(
+    upsertMcpToml(null),
+    '[mcp_servers.faber-memory]\ncommand = "npx"\nargs = ["-y", "@fabersep/memory", "serve"]\n\n' +
+      '[mcp_servers.faber-memory.tools.memory_search]\napproval_mode = "approve"\n\n' +
+      '[mcp_servers.faber-memory.tools.memory_get]\napproval_mode = "approve"\n',
+  );
 });
 
 test('AC-19g: init prints one plain line per assistant; Before/After only with --details', () => {

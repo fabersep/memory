@@ -7,6 +7,71 @@ export function tokenize(text: string): string[] {
     .filter((t) => t.length >= 2);
 }
 
+/** 09 FR-03: a small fixed list of filler words that never count as search words. */
+export const FILLER_WORDS: ReadonlySet<string> = new Set([
+  'an', 'and', 'are', 'as', 'at', 'be', 'by', 'for', 'from', 'in', 'into', 'is', 'it', 'its',
+  'of', 'on', 'or', 'that', 'the', 'this', 'to', 'was', 'were', 'with',
+]);
+
+const DOUBLE_KEEP = new Set(['l', 's', 'z']);
+
+/**
+ * 09 FR-03: reduce common English word forms (plural -s/-es, verb -ed/-ing) to one form.
+ * Deterministic and dependency-free; "retries", "retried" and "retry" give the same stem.
+ */
+export function stem(word: string): string {
+  let w = word;
+  if (/^[0-9]+$/.test(w)) return w;
+  if (w.length <= 3) return w.length === 3 && w.endsWith('e') && !w.endsWith('ee') ? w.slice(0, -1) : w;
+  // Plurals
+  if (w.endsWith('ies') && w.length > 4) w = `${w.slice(0, -3)}y`;
+  else if (w.endsWith('sses')) w = w.slice(0, -2);
+  else if (/(?:[sxz]|ch|sh)es$/.test(w)) w = w.slice(0, -2);
+  else if (w.endsWith('s') && !/(?:ss|us|is)$/.test(w)) w = w.slice(0, -1);
+  // Verb forms
+  let verb = false;
+  if (w.endsWith('ied') && w.length > 4) {
+    w = `${w.slice(0, -3)}y`;
+    verb = true;
+  } else if (w.endsWith('ed') && !w.endsWith('eed') && w.length >= 4) {
+    w = w.slice(0, -2);
+    verb = true;
+  } else if (w.endsWith('ing') && w.length >= 5) {
+    w = w.slice(0, -3);
+    verb = true;
+  }
+  if (verb) {
+    const last = w[w.length - 1];
+    if (w.length >= 3 && last === w[w.length - 2] && /[b-df-hj-np-tv-z]/.test(last) && !DOUBLE_KEEP.has(last)) {
+      w = w.slice(0, -1);
+    }
+  } else if (w.length >= 3 && w.endsWith('e')) {
+    // A final silent "e" ("rule", "use", "take") so they match "ruled", "used", "taking".
+    w = w.slice(0, -1);
+  }
+  return w;
+}
+
+/** 09 FR-03: words used for search and indexing: tokenized, filler removed, stemmed. */
+export function searchTerms(text: string): string[] {
+  return tokenize(text)
+    .filter((t) => !FILLER_WORDS.has(t))
+    .map(stem);
+}
+
+/** 09 FR-02: field weights; identifier, summary, tags and aliases weigh more than the body. */
+export const FIELD_WEIGHTS = { id: 3, summary: 3, tags: 3, aliases: 3, body: 1 } as const;
+type Field = keyof typeof FIELD_WEIGHTS;
+const FIELDS: readonly Field[] = ['id', 'summary', 'tags', 'aliases', 'body'];
+
+/** 09 FR-04: default result counts. */
+export const DEFAULT_QUERY_LIMIT = 8;
+export const DEFAULT_LIST_LIMIT = 50;
+export const MAX_SEARCH_LIMIT = 50;
+/** 09 FR-05: inline a body up to this many estimated tokens; a second result within this share of the top score. */
+export const INLINE_BODY_MAX_TOKENS = 250;
+export const INLINE_SECOND_RATIO = 0.9;
+
 interface IndexedDoc {
   key: string;
   id: string;
@@ -14,13 +79,13 @@ interface IndexedDoc {
   type: EntryType;
   summary: string;
   tags: string[];
+  body: string;
   pending: boolean;
   proposalId?: string;
   shadowed?: boolean;
   shadowWarning?: string;
-  tokens: string[];
-  termFreqs: Map<string, number>;
-  length: number;
+  fieldFreqs: Record<Field, Map<string, number>>;
+  bodyLength: number;
 }
 
 const SCOPE_ORDER: Record<Scope, number> = {
@@ -29,10 +94,26 @@ const SCOPE_ORDER: Record<Scope, number> = {
   project: 2,
 };
 
+export interface SearchOutcome {
+  results: SearchResultItem[];
+  totalMatches: number;
+}
+
+function estimateBodyTokens(text: string): number {
+  return Math.ceil(Buffer.byteLength(text, 'utf8') / 4);
+}
+
+function compareIds(a: IndexedDoc, b: IndexedDoc): number {
+  if (a.id !== b.id) return a.id < b.id ? -1 : 1;
+  if (a.scope !== b.scope) return SCOPE_ORDER[a.scope] - SCOPE_ORDER[b.scope];
+  if (a.pending !== b.pending) return a.pending ? 1 : -1;
+  return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+}
+
 export class BM25Index {
   private docs: IndexedDoc[] = [];
   private docFreq = new Map<string, number>();
-  private avgDocLen = 1;
+  private avgBodyLen = 1;
   private readonly k1 = 1.5;
   private readonly b = 0.75;
 
@@ -42,58 +123,77 @@ export class BM25Index {
 
     for (const e of entries) {
       if (e.status !== 'active') continue;
-      // Weight id, summary, and tags higher by repeating them in the token bag
-      const weightedText = `${e.id} ${e.id} ${e.summary} ${e.summary} ${e.tags.join(' ')} ${e.body}`;
-      const tokens = tokenize(weightedText);
-      this.addDoc({
-        key: `${e.scope}:${e.id}`,
-        id: e.id,
-        scope: e.scope,
-        type: e.type,
-        summary: e.summary,
-        tags: e.tags,
-        pending: false,
-        shadowed: e.shadowed,
-        shadowWarning: e.shadowWarning,
-        tokens,
-      });
+      this.addDoc(
+        {
+          key: `${e.scope}:${e.id}`,
+          id: e.id,
+          scope: e.scope,
+          type: e.type,
+          summary: e.summary,
+          tags: e.tags,
+          body: e.body,
+          pending: false,
+          shadowed: e.shadowed,
+          shadowWarning: e.shadowWarning,
+        },
+        e.aliases || [],
+      );
     }
 
     for (const p of pendingProposals) {
-      const weightedText = `${p.entryId} ${p.entryId} ${p.summary} ${p.summary} ${(p.tags || []).join(' ')} ${p.body}`;
-      const tokens = tokenize(weightedText);
-      this.addDoc({
-        key: `pending:${p.id}`,
-        id: p.id,
-        scope: p.scope,
-        type: p.type,
-        summary: p.summary,
-        tags: p.tags || [],
-        pending: true,
-        proposalId: p.id,
-        tokens,
-      });
+      this.addDoc(
+        {
+          key: `pending:${p.id}`,
+          id: p.id,
+          scope: p.scope,
+          type: p.type,
+          summary: p.summary,
+          tags: p.tags || [],
+          body: p.body,
+          pending: true,
+          proposalId: p.id,
+        },
+        p.aliases || [],
+        p.entryId,
+      );
     }
 
-    const totalLen = this.docs.reduce((acc, d) => acc + d.length, 0);
-    this.avgDocLen = this.docs.length > 0 ? totalLen / this.docs.length : 1;
+    const totalLen = this.docs.reduce((acc, d) => acc + d.bodyLength, 0);
+    this.avgBodyLen = this.docs.length > 0 ? Math.max(totalLen / this.docs.length, 1) : 1;
   }
 
-  private addDoc(input: Omit<IndexedDoc, 'termFreqs' | 'length'>): void {
-    const termFreqs = new Map<string, number>();
-    for (const t of input.tokens) {
-      termFreqs.set(t, (termFreqs.get(t) || 0) + 1);
+  private addDoc(
+    input: Omit<IndexedDoc, 'fieldFreqs' | 'bodyLength'>,
+    aliases: string[],
+    idText = input.id,
+  ): void {
+    const texts: Record<Field, string> = {
+      id: idText,
+      summary: input.summary,
+      tags: input.tags.join(' '),
+      aliases: aliases.join(' '),
+      body: input.body,
+    };
+    const fieldFreqs = {} as Record<Field, Map<string, number>>;
+    const seen = new Set<string>();
+    let bodyLength = 0;
+    for (const f of FIELDS) {
+      const freqs = new Map<string, number>();
+      const terms = searchTerms(texts[f]);
+      if (f === 'body') bodyLength = terms.length;
+      for (const t of terms) {
+        freqs.set(t, (freqs.get(t) || 0) + 1);
+        seen.add(t);
+      }
+      fieldFreqs[f] = freqs;
     }
-    for (const term of termFreqs.keys()) {
+    for (const term of seen) {
       this.docFreq.set(term, (this.docFreq.get(term) || 0) + 1);
     }
-    this.docs.push({
-      ...input,
-      termFreqs,
-      length: input.tokens.length || 1,
-    });
+    this.docs.push({ ...input, fieldFreqs, bodyLength });
   }
 
+  /** Back-compatible: ranked results only. */
   public search(
     query: string,
     options: {
@@ -101,10 +201,27 @@ export class BM25Index {
       type?: EntryType;
       includePending?: boolean;
       limit?: number;
+      inlineBodies?: boolean;
     } = {},
   ): SearchResultItem[] {
+    return this.searchWithTotal(query, options).results;
+  }
+
+  /**
+   * 09 FR-02..FR-05: field-weighted BM25 over stemmed terms. A query with no search
+   * words left lists entries (up to 50 by default, no bodies); otherwise up to 8.
+   */
+  public searchWithTotal(
+    query: string,
+    options: {
+      scope?: Scope;
+      type?: EntryType;
+      includePending?: boolean;
+      limit?: number;
+      inlineBodies?: boolean;
+    } = {},
+  ): SearchOutcome {
     const includePending = Boolean(options.includePending);
-    const limit = options.limit || 50;
 
     const candidates = this.docs.filter((d) => {
       if (!includePending && d.pending) return false;
@@ -113,44 +230,69 @@ export class BM25Index {
       return true;
     });
 
-    const queryTokens = tokenize(query || '');
-    if (queryTokens.length === 0) {
-      return candidates
-        .sort((a, b) => {
-          if (a.pending !== b.pending) return a.pending ? 1 : -1;
-          if (SCOPE_ORDER[a.scope] !== SCOPE_ORDER[b.scope]) {
-            return SCOPE_ORDER[a.scope] - SCOPE_ORDER[b.scope];
-          }
-          return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-        })
-        .slice(0, limit)
-        .map(toSearchResult);
+    const queryTerms = [...new Set(searchTerms(query || ''))];
+    if (queryTerms.length === 0) {
+      const limit = options.limit || DEFAULT_LIST_LIMIT;
+      const listed = [...candidates].sort((a, b) => {
+        if (a.pending !== b.pending) return a.pending ? 1 : -1;
+        if (SCOPE_ORDER[a.scope] !== SCOPE_ORDER[b.scope]) {
+          return SCOPE_ORDER[a.scope] - SCOPE_ORDER[b.scope];
+        }
+        return compareIds(a, b);
+      });
+      return { results: listed.slice(0, limit).map((d) => toSearchResult(d)), totalMatches: listed.length };
     }
 
+    const limit = options.limit || DEFAULT_QUERY_LIMIT;
     const N = Math.max(this.docs.length, 1);
+    const exactId = (query || '').trim().toLowerCase();
     const scored: { doc: IndexedDoc; score: number }[] = [];
 
     for (const doc of candidates) {
       let score = 0;
-      for (const term of queryTokens) {
-        const tf = doc.termFreqs.get(term) || 0;
-        if (tf === 0) continue;
+      const bodyNorm = 1 - this.b + this.b * (doc.bodyLength / this.avgBodyLen);
+      for (const term of queryTerms) {
+        let tfw = 0;
+        for (const f of FIELDS) {
+          const tf = doc.fieldFreqs[f].get(term) || 0;
+          if (tf === 0) continue;
+          // Only the body is normalised by length, so aliases never lower a score (FR-02).
+          tfw += f === 'body' ? tf / bodyNorm : FIELD_WEIGHTS[f] * tf;
+        }
+        if (tfw === 0) continue;
         const df = this.docFreq.get(term) || 0;
         const idf = Math.log(1 + (N - df + 0.5) / (df + 0.5));
-        const denom = tf + this.k1 * (1 - this.b + this.b * (doc.length / this.avgDocLen));
-        score += idf * ((tf * (this.k1 + 1)) / denom);
+        score += idf * ((tfw * (this.k1 + 1)) / (tfw + this.k1));
       }
+      if (score > 0 && doc.id === exactId) score *= 2;
       if (score > 0) {
-        scored.push({ doc, score });
+        // Round so the order does not depend on floating-point noise across machines.
+        scored.push({ doc, score: Math.round(score * 1e9) / 1e9 });
       }
     }
 
-    scored.sort((a, b) => b.score - a.score || (a.doc.id < b.doc.id ? -1 : 1));
-    return scored.slice(0, limit).map((s) => toSearchResult(s.doc));
+    scored.sort((a, b) => b.score - a.score || compareIds(a.doc, b.doc));
+    const kept = scored.slice(0, limit);
+
+    // 09 FR-05: inline the short bodies of the first active result and of a near-tie second.
+    const inline = new Set<IndexedDoc>();
+    if (options.inlineBodies !== false) {
+      const active = kept.filter((s) => !s.doc.pending);
+      const fits = (d: IndexedDoc) => estimateBodyTokens(d.body) <= INLINE_BODY_MAX_TOKENS;
+      if (active[0] && fits(active[0].doc)) inline.add(active[0].doc);
+      if (active[1] && active[1].score >= INLINE_SECOND_RATIO * active[0].score && fits(active[1].doc)) {
+        inline.add(active[1].doc);
+      }
+    }
+
+    return {
+      results: kept.map((s) => toSearchResult(s.doc, inline.has(s.doc))),
+      totalMatches: scored.length,
+    };
   }
 }
 
-function toSearchResult(doc: IndexedDoc): SearchResultItem {
+function toSearchResult(doc: IndexedDoc, withBody = false): SearchResultItem {
   const item: SearchResultItem = {
     id: doc.id,
     scope: doc.scope,
@@ -166,6 +308,7 @@ function toSearchResult(doc: IndexedDoc): SearchResultItem {
     item.shadowed = true;
     item.shadow_warning = doc.shadowWarning;
   }
+  if (withBody) item.body = doc.body;
   return item;
 }
 

@@ -5,7 +5,8 @@ import { estimateTokens, renderGlobalL0 } from './compiler.js';
 import { getCompiledL0Path, getConfigPath, getHomeDir, loadConfig } from './config.js';
 import { getDefaultBranch, getHeadSha, getUncommittedFiles, gitSync, hasRemote, isGitRepo, readHeadFile } from './git.js';
 import { scanHygiene } from './hygiene.js';
-import { BLOCK_END, BLOCK_START, getEngineSpecs, getUserHome } from './init.js';
+import { BLOCK_END, BLOCK_START, getEngineSpecs, getUserHome, hasCodexTomlEntry, instructionSizeWarning, missingCodexApprovals } from './init.js';
+import { extractManagedBlockText, inlineIndexEngines } from './engine-blocks.js';
 import { CompileMetricEvent, readMetrics } from './metrics.js';
 import { getAheadInfo, getUnpushedReminder, readPersonalRemoteState } from './personal-remote.js';
 import { listAllProposals } from './proposals.js';
@@ -365,11 +366,8 @@ export function runDoctor(options: {
               if (!block.includes(expectedLine)) {
                 instrMismatch = true;
               }
-            } else if (engineName === 'antigravity') {
-              if (!block.includes(l0Path)) {
-                instrMismatch = true;
-              }
             }
+            // Antigravity's block holds the index itself (09 FR-06); the inline-index check covers it.
           }
         } catch {
           // Ignore read errors
@@ -438,6 +436,74 @@ export function runDoctor(options: {
     details: wiringDetails,
     ...(wiringHint ? { hint: wiringHint } : {}),
   });
+
+  // 4b. 09 FR-06/FR-07: inlined startup index blocks and read-tool pre-approval
+  {
+    const details: string[] = [];
+    let status: DoctorStatus = 'PASS';
+    const hints: string[] = [];
+    let compiledText: string | null = null;
+    try {
+      compiledText = fs.readFileSync(l0Path, 'utf8');
+    } catch {
+      compiledText = null;
+    }
+    for (const spec of inlineIndexEngines()) {
+      const file = spec.instructionFile!(userHome);
+      let content: string;
+      try {
+        content = fs.readFileSync(file, 'utf8');
+      } catch {
+        continue;
+      }
+      const block = extractManagedBlockText(content);
+      if (block === null) continue;
+      const bytes = Buffer.byteLength(block, 'utf8');
+      details.push(`${spec.label} block: ${bytes} bytes (~${estimateTokens(block)} estimated tokens) in ${file}.`);
+      if (compiledText !== null && block !== spec.renderBlock!(l0Path, compiledText)) {
+        status = 'WARN';
+        details.push(`${spec.label}: the memory block in ${file} is stale (it differs from the current compiled index).`);
+        if (!hints.includes('Run "faber-memory compile" to rewrite the stale block.')) {
+          hints.push('Run "faber-memory compile" to rewrite the stale block.');
+        }
+      }
+      const size = instructionSizeWarning(spec, file, content);
+      if (size) {
+        status = 'WARN';
+        details.push(size);
+      }
+    }
+    for (const spec of Object.values(specs)) {
+      if (!spec.perToolApproval || !spec.mcpConfigFile) continue;
+      const file = spec.mcpConfigFile(userHome);
+      let raw: string;
+      try {
+        raw = fs.readFileSync(file, 'utf8');
+      } catch {
+        continue;
+      }
+      if (!hasCodexTomlEntry(raw)) continue;
+      const missing = missingCodexApprovals(raw);
+      if (missing.length === 0) continue;
+      status = 'WARN';
+      details.push(
+        `${spec.label}: ${missing.join(' and ')} ${missing.length === 1 ? 'is' : 'are'} not pre-approved in ${file}, so each lookup may wait for permission. Add these lines:`,
+      );
+      for (const tool of missing) {
+        details.push(`  [mcp_servers.faber-memory.tools.${tool}]`);
+        details.push('  approval_mode = "approve"');
+      }
+    }
+    if (details.length > 0) {
+      checks.push({
+        id: 'inline-index',
+        name: 'Startup index in instruction files',
+        status,
+        details,
+        ...(hints.length > 0 ? { hint: hints.join(' ') } : {}),
+      });
+    }
+  }
 
   // 5. Pre-memory queue health (strictly read-only: uses listAllProposals, never deletes files)
   const queueDetails: string[] = [];

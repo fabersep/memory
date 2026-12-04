@@ -1,7 +1,8 @@
 import { startupHistory } from './instruction-history.js';
 import * as fs from 'node:fs';
 import * as readline from 'node:readline';
-import { BM25Index, findNearDuplicates, findRelatedEntries } from './bm25.js';
+import { validateAliases } from './aliases.js';
+import { BM25Index, findNearDuplicates, findRelatedEntries, MAX_SEARCH_LIMIT } from './bm25.js';
 import { getCompiledL0Path, getHomeDir, loadConfig } from './config.js';
 import { compileGlobalL0 } from './compiler.js';
 import { getHeadSha } from './git.js';
@@ -44,6 +45,9 @@ import {
   VALID_TYPES,
 } from './types.js';
 
+/** 09 FR-06: identifier the Codex block asks for once per session inside a Git repository. */
+export const PROJECT_INDEX_ID = 'index:project';
+
 type ToolResponse = { content: { type: 'text'; text: string }[]; isError?: boolean };
 
 interface ProposeHandled {
@@ -77,7 +81,8 @@ export const MCP_TOOLS = [
   {
     name: 'memory_search',
     description:
-      'Search or list memory entries (L0/L1 summaries only). Empty query lists active entries.',
+      'Search or list memory entries by keywords. Returns up to 8 matches (total_matches says how many matched); the best match carries its body when it is short, otherwise fetch it with memory_get. Empty query lists active entries. ' +
+      'If the top results do not fit, search again in other words: the system or area name plus a likely rule word.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -85,6 +90,12 @@ export const MCP_TOOLS = [
         scope: { type: 'string', enum: ['team', 'personal', 'project'] },
         type: { type: 'string', enum: ['rule', 'decision', 'lesson', 'preference', 'reference'] },
         include_pending: { type: 'boolean', default: false },
+        limit: {
+          type: 'integer',
+          minimum: 1,
+          maximum: MAX_SEARCH_LIMIT,
+          description: 'Maximum results (1-50; default 8 for a query, 50 for an empty query).',
+        },
       },
     },
   },
@@ -115,6 +126,12 @@ export const MCP_TOOLS = [
         target_id: { type: 'string' },
         entry_id: { type: 'string' },
         tags: { type: 'array', items: { type: 'string' } },
+        aliases: {
+          type: 'array',
+          items: { type: 'string', maxLength: 60 },
+          maxItems: 5,
+          description: 'Add 2 to 5 short phrases a user would use for the same thing in other words (each at most 60 characters), so search finds it when it is asked differently.',
+        },
         l0: {
           type: 'string',
           enum: ['none', 'line', 'body'],
@@ -244,9 +261,22 @@ export class FaberMemoryMcpServer {
       const scope = typeof args.scope === 'string' ? (args.scope as Scope) : undefined;
       const type = typeof args.type === 'string' ? (args.type as EntryType) : undefined;
       const includePending = Boolean(args.include_pending);
+      let limit: number | undefined;
+      if (args.limit !== undefined && args.limit !== null) {
+        const n = args.limit;
+        if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > MAX_SEARCH_LIMIT) {
+          return errorResponse(`limit must be a whole number from 1 to ${MAX_SEARCH_LIMIT}.`);
+        }
+        limit = n;
+      }
 
       const t0 = performance.now();
-      const results = this.index.search(query, { scope, type, includePending });
+      const { results, totalMatches } = this.index.searchWithTotal(query, {
+        scope,
+        type,
+        includePending,
+        limit,
+      });
       const latencyMs = Math.round((performance.now() - t0) * 100) / 100;
 
       appendMetric(
@@ -265,13 +295,15 @@ export class FaberMemoryMcpServer {
       const warnings = this.drainWarnings(loaded);
       const payload = {
         results,
+        total_matches: totalMatches,
         metadata: {
           project_root_source: loaded.projectResolution.source,
           warnings,
         },
       };
+      // 09 FR-04: compact JSON, no indentation or line breaks.
       return {
-        content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }],
+        content: [{ type: 'text', text: JSON.stringify(payload) }],
       };
     }
 
@@ -287,7 +319,18 @@ export class FaberMemoryMcpServer {
       const t0 = performance.now();
       const found = [];
       const notFound: string[] = [];
+      let projectIndex: Record<string, string> | undefined;
       for (const id of ids) {
+        if (id === PROJECT_INDEX_ID) {
+          // 09 FR-06 / 11 FR-08: the Codex block asks for this once per session. Project
+          // spaces arrive with feature 11; until then the project index is empty.
+          projectIndex = {
+            id: PROJECT_INDEX_ID,
+            body: '',
+            note: 'no project index: no project space is enabled here',
+          };
+          continue;
+        }
         const matches = loaded.allEntries.filter((e) => e.id === id);
         if (matches.length === 0) {
           notFound.push(id);
@@ -299,6 +342,7 @@ export class FaberMemoryMcpServer {
               type: e.type,
               summary: e.summary,
               tags: e.tags,
+              ...(e.aliases && e.aliases.length > 0 ? { aliases: e.aliases } : {}),
               status: e.status,
               superseded_by: e.superseded_by,
               l0: e.l0,
@@ -331,7 +375,11 @@ export class FaberMemoryMcpServer {
         content: [
           {
             type: 'text',
-            text: JSON.stringify({ entries: found, not_found: notFound, warnings }, null, 2),
+            text: JSON.stringify(
+              { entries: projectIndex ? [projectIndex, ...found] : found, not_found: notFound, warnings },
+              null,
+              2,
+            ),
           },
         ],
       };
@@ -363,6 +411,8 @@ export class FaberMemoryMcpServer {
     const targetId = typeof args.target_id === 'string' ? args.target_id.trim() : undefined;
     const entryId = typeof args.entry_id === 'string' ? args.entry_id.trim() : undefined;
     const tags = Array.isArray(args.tags) ? args.tags.map(String) : [];
+    const aliasCheck = validateAliases(args.aliases);
+    const aliases = aliasCheck.aliases && aliasCheck.aliases.length > 0 ? aliasCheck.aliases : undefined;
     let l0 = typeof args.l0 === 'string' ? (args.l0 as L0Mode) : undefined;
     const forceNew = Boolean(args.force_new);
     const reason = typeof args.reason === 'string' ? args.reason.trim() : undefined;
@@ -422,6 +472,7 @@ export class FaberMemoryMcpServer {
       return fail(`Invalid type; expected one of: ${VALID_TYPES.join(', ')}`);
     }
     if (!body) return fail('body is required.');
+    if (aliasCheck.error) return fail(`Invalid aliases: ${aliasCheck.error}`);
 
     if (scope === 'personal' && isReadOnlyRoot(config.roots.personal)) {
       return fail(READ_ONLY_MESSAGE);
@@ -436,7 +487,9 @@ export class FaberMemoryMcpServer {
     }
 
     // Hygiene scan (AC-20a; 06 FR-02 adds the quote)
-    const hygieneFindings = scanHygiene(`${summary}\n${body}${userQuote ? `\n${userQuote}` : ''}`);
+    const hygieneFindings = scanHygiene(
+      `${summary}\n${(aliases || []).join('\n')}\n${body}${userQuote ? `\n${userQuote}` : ''}`,
+    );
     if (hygieneFindings.length > 0) {
       const hasSecret = hygieneFindings.some((f) => f.category === 'secret');
       recordPropose('hygiene_blocked', hasSecret ? 'secret' : 'machine-path');
@@ -514,6 +567,7 @@ export class FaberMemoryMcpServer {
       summary,
       type,
       tags,
+      aliases,
       l0,
       body,
       forceNew,

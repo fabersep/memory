@@ -114,6 +114,7 @@ export interface ProposalInput {
   summary: string;
   type: EntryType;
   tags?: string[];
+  aliases?: string[];
   l0?: L0Mode;
   body: string;
   forceNew?: boolean;
@@ -174,6 +175,7 @@ export function buildProposal(
     summary: input.summary.replace(/\s+/g, ' ').trim(),
     type: input.type,
     tags: input.tags || [],
+    ...(input.aliases && input.aliases.length > 0 ? { aliases: input.aliases } : {}),
     l0: input.l0,
     body: input.body.trim(),
     forceNew: input.forceNew,
@@ -224,11 +226,19 @@ export function applyProposalFilesToDir(
     : `${proposal.entryId}.md`;
   const absEntryPath = path.join(repoDir, relEntryPath);
 
+  // 09 FR-01: an update that names no aliases keeps the entry's current ones.
+  let aliases = proposal.aliases;
+  if (aliases === undefined && proposal.action === 'update' && fs.existsSync(absEntryPath)) {
+    const current = parseMarkdownWithFrontmatter(fs.readFileSync(absEntryPath, 'utf8')).rawFrontmatter.aliases;
+    if (Array.isArray(current)) aliases = current.map(String);
+  }
+
   const markdown = serializeEntryMarkdown(
     {
       summary: proposal.summary,
       type: proposal.type,
       tags: proposal.tags,
+      aliases,
       status: 'active',
       l0: proposal.l0 || (proposal.scope === 'project' ? 'none' : 'line'),
     },
@@ -256,11 +266,15 @@ export function applyProposalFilesToDir(
       const oldTags = Array.isArray(parsed.rawFrontmatter.tags)
         ? parsed.rawFrontmatter.tags.map(String)
         : [];
+      const oldAliases = Array.isArray(parsed.rawFrontmatter.aliases)
+        ? parsed.rawFrontmatter.aliases.map(String)
+        : undefined;
       const updatedOld = serializeEntryMarkdown(
         {
           summary: oldSummary,
           type: oldType,
           tags: oldTags,
+          aliases: oldAliases,
           status: 'superseded',
           superseded_by: proposal.entryId,
           l0: 'none',
@@ -308,7 +322,7 @@ export async function approveProposalsBatch(
 
   // Hygiene check every proposal first (AC-20b1)
   for (const p of proposals) {
-    const findings = scanHygiene(`${p.summary}\n${p.body}`);
+    const findings = scanHygiene(`${p.summary}\n${(p.aliases || []).join('\n')}\n${p.body}`);
     if (findings.length > 0) {
       errors.push(formatHygieneErrors(findings, `proposal ${p.id}`));
     }
@@ -367,6 +381,7 @@ export async function approveProposalsBatch(
       errors.push(...comp.errors);
       return { ok: false, approvedIds, messages, errors };
     }
+    messages.push(...(comp.engineWarnings || []).map((w) => `Warning: ${w}`));
     recompiledL0 = true;
     personalCommitted = true;
     messages.push(

@@ -45,9 +45,16 @@ src/
   doctor.ts       # Read-only 6-category health diagnostics (PASS/WARN/FAIL) with zero disk or Git index mutations
   web.ts          # Loopback-only local HTTP server (review --web / web), token/cookie auth, CSRF/CSP, idle shutdown
   web-assets.ts   # Self-contained HTML/CSS/JS assets for the local web UI (zero runtime deps, zero external CDNs)
-  cli.ts          # CLI entrypoint (init, compile, sync, review, web, approve, reject, status, stats, doctor, import, history, restore, serve, config, reset)
+  tree.ts         # Memory adapter for category trees (memory-tree.json from HEAD, tree proposals, status/build/update)
+  tree-command.ts # CLI subcommands for `tree`, `config set-tree-*`, and interactive `init` tree questions (feature 10)
+  summary-tree/   # Reusable, memory-agnostic summary tree library (types, validation, fingerprints, deterministic rendering, CLI clients, build/update) — imports zero memory modules
+  cli.ts          # CLI entrypoint (init, compile, sync, review, web, approve, reject, status, stats, doctor, import, history, restore, tree, serve, config, reset)
   index.ts        # Public library exports
 ```
+
+### Module Boundary: `src/summary-tree/`
+
+`src/summary-tree/` is a standalone, zero-dependency reusable library for hierarchical category trees over generic items (`id`, `summary`, `text`, `sortKey`). It has **zero imports** from any memory-specific module (`src/*.ts`) and knows nothing about memory entries, spaces, Git, or MCP. Memory integrates with it strictly through `src/tree.ts` (supplying the item line renderer, token estimator, and hygiene checker). Rendering, validation, and fingerprinting never call a model.
 
 ## 3. Data Flow
 

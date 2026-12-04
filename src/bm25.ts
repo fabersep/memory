@@ -1,4 +1,13 @@
-import { MemoryEntry, Proposal, Scope, SearchResultItem, EntryType } from './types.js';
+import {
+  CategorySearchResult,
+  EntryType,
+  MemoryEntry,
+  Proposal,
+  Scope,
+  SearchResultItem,
+} from './types.js';
+import type { SummaryTree } from './summary-tree/types.js';
+import { getCategoryPath } from './summary-tree/validate.js';
 
 export function tokenize(text: string): string[] {
   return text
@@ -401,4 +410,65 @@ export function findRelatedEntries(
   return findNearDuplicates(candidateSummary, candidateBody, activeEntries, pendingProposals, floor)
     .filter((m) => m.similarity < threshold)
     .slice(0, limit);
+}
+
+/**
+ * 10 FR-06: searches category titles and descriptions across active valid trees.
+ * Returns up to `limit` (default 3) matches for non-empty queries; empty when query is empty,
+ * scope is "project", or a type filter is specified.
+ */
+export function searchCategories(
+  query: string,
+  spaceTrees: Map<string, SummaryTree>,
+  options: {
+    space?: string;
+    scope?: Scope;
+    type?: EntryType;
+    limit?: number;
+  } = {},
+): CategorySearchResult[] {
+  if (options.scope === 'project' || options.type) return [];
+  const queryTerms = [...new Set(searchTerms(query || ''))];
+  if (queryTerms.length === 0) return [];
+
+  const limit = options.limit ?? 3;
+  const scored: { item: CategorySearchResult; score: number }[] = [];
+
+  for (const [spaceName, tree] of spaceTrees.entries()) {
+    if (options.space && options.space !== spaceName) continue;
+    const bySlug = new Map(tree.categories.map((c) => [c.slug, c]));
+
+    for (const cat of tree.categories) {
+      const titleTerms = searchTerms(`${cat.slug} ${cat.title}`);
+      const descTerms = searchTerms(cat.description);
+      const titleFreq = new Map<string, number>();
+      const descFreq = new Map<string, number>();
+      for (const t of titleTerms) titleFreq.set(t, (titleFreq.get(t) || 0) + 1);
+      for (const t of descTerms) descFreq.set(t, (descFreq.get(t) || 0) + 1);
+
+      let score = 0;
+      for (const qt of queryTerms) {
+        const tfTitle = titleFreq.get(qt) || 0;
+        const tfDesc = descFreq.get(qt) || 0;
+        if (tfTitle > 0) score += 3 * (1 + Math.log(tfTitle));
+        if (tfDesc > 0) score += 1 * (1 + Math.log(tfDesc));
+      }
+      if (score > 0) {
+        scored.push({
+          item: {
+            id: `cat:${spaceName}:${cat.slug}`,
+            space: spaceName,
+            slug: cat.slug,
+            title: cat.title,
+            description: cat.description,
+            path: getCategoryPath(cat.slug, bySlug),
+          },
+          score: Math.round(score * 1e9) / 1e9,
+        });
+      }
+    }
+  }
+
+  scored.sort((a, b) => b.score - a.score || (a.item.id < b.item.id ? -1 : a.item.id > b.item.id ? 1 : 0));
+  return scored.slice(0, limit).map((s) => s.item);
 }

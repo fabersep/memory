@@ -75,12 +75,20 @@ export interface ReviewOutcomeMetricEvent {
   outcome: ReviewOutcome;
 }
 
+export interface CategoryOpenMetricEvent {
+  type: 'category_open';
+  ts: string;
+  category_ids: string[];
+  latency_ms: number;
+}
+
 export type MetricEvent =
   | CompileMetricEvent
   | SearchMetricEvent
   | GetMetricEvent
   | ProposeMetricEvent
-  | ReviewOutcomeMetricEvent;
+  | ReviewOutcomeMetricEvent
+  | CategoryOpenMetricEvent;
 
 export const MAX_METRIC_LINE_BYTES = 4096;
 export const MAX_GET_FOUND_IDS = 50;

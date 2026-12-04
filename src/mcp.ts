@@ -2,7 +2,13 @@ import { startupHistory } from './instruction-history.js';
 import * as fs from 'node:fs';
 import * as readline from 'node:readline';
 import { validateAliases } from './aliases.js';
-import { BM25Index, findNearDuplicates, findRelatedEntries, MAX_SEARCH_LIMIT } from './bm25.js';
+import {
+  BM25Index,
+  findNearDuplicates,
+  findRelatedEntries,
+  MAX_SEARCH_LIMIT,
+  searchCategories,
+} from './bm25.js';
 import { getCompiledL0Path, getHomeDir, loadConfig } from './config.js';
 import { compileGlobalL0, compileProjectIndex } from './compiler.js';
 import { getHeadSha } from './git.js';
@@ -32,6 +38,20 @@ import {
 import { getActiveSpacesForProject, getDefaultSpace, isDefaultSpace } from './spaces.js';
 import { syncProjectOnMcpStart } from './project-index.js';
 import { loadAllScopes, LoadedAllScopes, resolveProjectRoot } from './store.js';
+import {
+  getCategoryPath,
+  normalizeMemberships,
+  renderCategoryView,
+  SummaryTree,
+} from './summary-tree/index.js';
+import {
+  CATEGORY_ID_PREFIX,
+  entriesToTreeItems,
+  isCategoryId,
+  loadSpaceTreeFromHead,
+  makeMemoryItemLineRenderer,
+  parseCategoryId,
+} from './tree.js';
 import { syncAllRoots } from './sync.js';
 import { getPackageVersion } from './version.js';
 import {
@@ -69,7 +89,7 @@ const STAGED_REASON_TEXT: Record<StagedReason, string> = {
   scope: 'only personal memories are saved directly; this one waits for review',
   disabled: 'direct save is off (faber-memory config set-direct-save on); this one waits for review',
   session_cap: 'the direct-save limit for this session is reached; this one waits for review',
-  l0_budget: 'the startup index is full; trim it, then approve this one',
+  l0_budget: 'pinned entries fill the startup index; trim pinned entries, then approve this one',
   compile_error: 'the startup index did not compile with this entry; it waits for review',
 };
 
@@ -84,7 +104,7 @@ export const MCP_TOOLS = [
   {
     name: 'memory_search',
     description:
-      'Search or list memory entries across active spaces and the current project by keywords. Returns up to 8 matches (total_matches says how many matched); the best match carries its body when it is short, otherwise fetch it with memory_get. Empty query lists active entries. ' +
+      'Search or list memory entries across active spaces and the current project by keywords. Returns up to 8 matches (total_matches says how many matched); the best match carries its body when it is short, otherwise fetch it with memory_get. Matching categories (up to 3) appear separately and open via memory_get using their cat: identifier. Empty query lists active entries. ' +
       'If the top results do not fit, search again in other words: the system or area name plus a likely rule word.',
     inputSchema: {
       type: 'object',
@@ -106,7 +126,7 @@ export const MCP_TOOLS = [
   {
     name: 'memory_get',
     description:
-      'Fetch full L2 Markdown body, frontmatter metadata, and links for one or more IDs (bare id, "<space>:<id>", or "index:project").',
+      'Fetch full L2 Markdown body, frontmatter metadata, and links for one or more IDs (bare id, "<space>:<id>", "index:project"), or open a category with its "cat:<space>:<slug>" identifier.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -142,7 +162,7 @@ export const MCP_TOOLS = [
         l0: {
           type: 'string',
           enum: ['none', 'line', 'body', 'always'],
-          description: '"line": listed in the startup index every session (rules and preferences that must always hold). "always": pinned line. "none": found only by search (details looked up when needed).',
+          description: '"line": listed in the startup index or reached through its category (default). "always": pinned line in every session, for the few rules that must always hold.',
         },
         force_new: { type: 'boolean' },
         reason: { type: 'string' },
@@ -162,6 +182,9 @@ export class FaberMemoryMcpServer {
   private index = new BM25Index();
   private lastHeadSignature = '';
   private lastLoaded: LoadedAllScopes | null = null;
+  private lastSpaceTrees = new Map<string, SummaryTree>();
+  private lastEntryLeafPaths = new Map<string, string[]>();
+  private lastCollidingIds = new Set<string>();
   private startupWarnings: string[] = [];
   private unpushedReminderShown = false;
   private startupPullPromise: Promise<void> | null = null;
@@ -252,6 +275,36 @@ export class FaberMemoryMcpServer {
     if (sig !== this.lastHeadSignature || !this.lastLoaded) {
       this.lastLoaded = loadAllScopes(config, projectRes);
       this.index.rebuild(this.lastLoaded.activeEntries, activePending);
+
+      // Feature 10: load valid committed trees per active space & build leaf paths
+      this.lastSpaceTrees = new Map();
+      this.lastEntryLeafPaths = new Map();
+      const idSpaceCounts = new Map<string, number>();
+      for (const space of this.lastLoaded.activeSpaces) {
+        const loadedSpace = this.lastLoaded.spaces.get(space.name);
+        if (!loadedSpace) continue;
+        const seenInSpace = new Set<string>();
+        for (const e of loadedSpace.entries) {
+          if (e.status === 'active' && !seenInSpace.has(e.id)) {
+            seenInSpace.add(e.id);
+            idSpaceCounts.set(e.id, (idSpaceCounts.get(e.id) || 0) + 1);
+          }
+        }
+        const loadedTree = loadSpaceTreeFromHead(space, loadedSpace.entries, config);
+        if (loadedTree.valid && loadedTree.tree) {
+          this.lastSpaceTrees.set(space.name, loadedTree.tree);
+          const bySlug = new Map(loadedTree.tree.categories.map((c) => [c.slug, c]));
+          const { itemLeaves } = normalizeMemberships(loadedTree.tree);
+          for (const [entryId, leafSlugs] of itemLeaves.entries()) {
+            const paths = leafSlugs.map((slug) => getCategoryPath(slug, bySlug).join(' > '));
+            this.lastEntryLeafPaths.set(`${space.name}:${entryId}`, paths);
+          }
+        }
+      }
+      this.lastCollidingIds = new Set(
+        [...idSpaceCounts.entries()].filter(([, count]) => count > 1).map(([id]) => id),
+      );
+
       this.lastHeadSignature = sig;
     }
 
@@ -308,6 +361,20 @@ export class FaberMemoryMcpServer {
         includePending,
         limit,
       });
+      // 10 FR-06: attach leaf paths ("in: Billing > Timeouts") to entry results
+      for (const r of results) {
+        if (!r.pending && r.space) {
+          const paths = this.lastEntryLeafPaths.get(`${r.space}:${r.id}`);
+          if (paths && paths.length > 0) {
+            r.in = paths;
+          }
+        }
+      }
+      const categories = searchCategories(query, this.lastSpaceTrees, {
+        space,
+        scope,
+        type,
+      });
       const latencyMs = Math.round((performance.now() - t0) * 100) / 100;
 
       appendMetric(
@@ -326,6 +393,7 @@ export class FaberMemoryMcpServer {
       const warnings = this.drainWarnings(loaded);
       const payload = {
         results,
+        ...(categories.length > 0 ? { categories } : {}),
         total_matches: totalMatches,
         metadata: {
           project_root_source: loaded.projectResolution.source,
@@ -350,9 +418,37 @@ export class FaberMemoryMcpServer {
       }
       const t0 = performance.now();
       const found = [];
+      const categoriesFound = [];
       const notFound: string[] = [];
       let projectIndex: Record<string, string> | undefined;
       for (const id of ids) {
+        if (isCategoryId(id)) {
+          const parsedCat = parseCategoryId(id);
+          if (!parsedCat) {
+            notFound.push(id);
+            continue;
+          }
+          const loadedSpace = loaded.spaces.get(parsedCat.space);
+          const tree = this.lastSpaceTrees.get(parsedCat.space);
+          if (!loadedSpace || !tree) {
+            notFound.push(id);
+            continue;
+          }
+          const items = entriesToTreeItems(loadedSpace.entries);
+          const view = renderCategoryView(tree, parsedCat.slug, items, {
+            idPrefix: `${CATEGORY_ID_PREFIX}${parsedCat.space}:`,
+            renderItemLine: makeMemoryItemLineRenderer(loadedSpace.entries, {
+              spaceName: parsedCat.space,
+              collidingIds: this.lastCollidingIds,
+            }),
+          });
+          if (!view) {
+            notFound.push(id);
+          } else {
+            categoriesFound.push(view);
+          }
+          continue;
+        }
         if (id === PROJECT_INDEX_ID) {
           if (loaded.projectResolution.source === 'none' || !loaded.projectResolution.projectId) {
             projectIndex = {
@@ -418,27 +514,45 @@ export class FaberMemoryMcpServer {
         }
       }
       const latencyMs = Math.round((performance.now() - t0) * 100) / 100;
-      const allFoundIds = found.map((e) => `${e.space || e.scope}:${e.id}`);
-      const idsTruncated = allFoundIds.length > MAX_GET_FOUND_IDS;
-      appendMetric(
-        {
-          type: 'get',
-          ts: new Date().toISOString(),
-          found_ids: idsTruncated ? allFoundIds.slice(0, MAX_GET_FOUND_IDS) : allFoundIds,
-          ...(idsTruncated ? { ids_truncated: true } : {}),
-          found_count: found.length,
-          not_found_count: notFound.length,
-          latency_ms: latencyMs,
-        },
-        this.homeDir,
-      );
+      if (categoriesFound.length > 0) {
+        appendMetric(
+          {
+            type: 'category_open',
+            ts: new Date().toISOString(),
+            category_ids: categoriesFound.map((c) => c.id),
+            latency_ms: latencyMs,
+          },
+          this.homeDir,
+        );
+      }
+      if (found.length > 0 || categoriesFound.length === 0) {
+        const allFoundIds = found.map((e) => `${e.space || e.scope}:${e.id}`);
+        const idsTruncated = allFoundIds.length > MAX_GET_FOUND_IDS;
+        appendMetric(
+          {
+            type: 'get',
+            ts: new Date().toISOString(),
+            found_ids: idsTruncated ? allFoundIds.slice(0, MAX_GET_FOUND_IDS) : allFoundIds,
+            ...(idsTruncated ? { ids_truncated: true } : {}),
+            found_count: found.length,
+            not_found_count: notFound.length,
+            latency_ms: latencyMs,
+          },
+          this.homeDir,
+        );
+      }
       const warnings = this.drainWarnings(loaded);
       return {
         content: [
           {
             type: 'text',
             text: JSON.stringify(
-              { entries: projectIndex ? [projectIndex, ...found] : found, not_found: notFound, warnings },
+              {
+                entries: projectIndex ? [projectIndex, ...found] : found,
+                ...(categoriesFound.length > 0 ? { categories: categoriesFound } : {}),
+                not_found: notFound,
+                warnings,
+              },
               null,
               2,
             ),
@@ -558,6 +672,9 @@ export class FaberMemoryMcpServer {
     }
 
     if (!summary) return fail('summary is required.');
+    if (entryId && isCategoryId(entryId)) {
+      return fail(`Invalid entry_id "${entryId}": entry identifiers may not start with "cat:".`);
+    }
     if (!VALID_TYPES.includes(type)) {
       return fail(`Invalid type; expected one of: ${VALID_TYPES.join(', ')}`);
     }
@@ -684,8 +801,22 @@ export class FaberMemoryMcpServer {
           recordPropose('direct_saved');
           this.lastHeadSignature = '';
           // The unpushed reminder is decided after the push step (03 FR-03, 06 FR-02).
-          const warnings = [...extraWarnings, ...this.drainWarnings(loaded, false)];
+          const warnings = [
+            ...extraWarnings,
+            ...saved.compileWarnings,
+            ...this.drainWarnings(loaded, false),
+          ];
           this.unpushedReminderShown = false;
+          let indexMessage: string;
+          if (saved.inStartupIndex) {
+            indexMessage = 'It is in the startup index from your next session.';
+          } else if (saved.treeMode) {
+            indexMessage =
+              'It is not in the startup index now, is reachable through memory_search, and faber-memory tree update may place it in a shown category.';
+          } else {
+            indexMessage =
+              'It is not in the startup index now and is reachable through memory_search.';
+          }
           const payload: Record<string, unknown> = {
             status: 'saved',
             entry_id: proposal.entryId,
@@ -697,7 +828,7 @@ export class FaberMemoryMcpServer {
             push: 'local',
             note: CACHE_GUIDANCE_NOTE,
             tell_user:
-              `Saved to your personal memory: "${proposal.summary}". It is in the startup index from your next session. ` +
+              `Saved to your personal memory: "${proposal.summary}". ${indexMessage} ` +
               `To undo: faber-memory undo ${proposal.entryId}`,
             warnings,
           };

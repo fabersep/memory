@@ -3,11 +3,21 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {
+  DEFAULT_LEAF_BUDGET,
   DEFAULT_SIMILARITY_THRESHOLD,
   DEFAULT_STALE_DAYS,
   DEFAULT_TOKEN_BUDGET,
+  DEFAULT_TREE_BUDGET,
+  DEFAULT_TREE_INPUT_CAP,
+  MAX_LEAF_BUDGET,
+  MAX_TREE_BUDGET,
+  MAX_TREE_INPUT_CAP,
+  MIN_LEAF_BUDGET,
+  MIN_TREE_BUDGET,
+  MIN_TREE_INPUT_CAP,
   UserConfig,
 } from './types.js';
+import { mergeClientDefinitions, validateClientDefinition } from './summary-tree/clients.js';
 
 export function getHomeDir(): string {
   return process.env.FABER_MEMORY_HOME || path.join(os.homedir(), '.config', 'faber-memory');
@@ -97,8 +107,93 @@ export function loadConfig(homeDir = getHomeDir()): UserConfig {
     ...(Array.isArray(raw.spaces) ? { spaces: raw.spaces } : {}),
     ...(raw.projects && typeof raw.projects === 'object' ? { projects: raw.projects } : {}),
     ...(raw.tree && typeof raw.tree === 'object' ? { tree: raw.tree } : {}),
+    ...(raw.treeBudget !== undefined ? { treeBudget: raw.treeBudget as number } : {}),
+    ...(raw.leafBudget !== undefined ? { leafBudget: raw.leafBudget as number } : {}),
+    ...(raw.treeInputCap !== undefined ? { treeInputCap: raw.treeInputCap as number } : {}),
+    ...(typeof raw.treeClient === 'string' ? { treeClient: raw.treeClient } : {}),
+    ...(typeof raw.treeModel === 'string' ? { treeModel: raw.treeModel } : {}),
+    ...(raw.treeClients !== undefined ? { treeClients: raw.treeClients } : {}),
+    ...(raw.treeAuto && typeof raw.treeAuto === 'object' ? { treeAuto: raw.treeAuto } : {}),
+    ...(raw.treeConfirmedClients && typeof raw.treeConfirmedClients === 'object'
+      ? { treeConfirmedClients: raw.treeConfirmedClients }
+      : {}),
     ...(typeof raw.spacesMigrated === 'boolean' ? { spacesMigrated: raw.spacesMigrated } : {}),
   };
+}
+
+/**
+ * 10 FR-15: validates tree configuration values. Out-of-range budgets/caps, malformed
+ * user client definitions, or an unknown client name fail compile.
+ */
+export function validateTreeConfig(config: UserConfig): string[] {
+  const errors: string[] = [];
+
+  if (config.treeBudget !== undefined) {
+    if (
+      typeof config.treeBudget !== 'number' ||
+      !Number.isFinite(config.treeBudget) ||
+      config.treeBudget < MIN_TREE_BUDGET ||
+      config.treeBudget > MAX_TREE_BUDGET
+    ) {
+      errors.push(
+        `Configuration error: treeBudget (${String(config.treeBudget)}) must be between ${MIN_TREE_BUDGET} and ${MAX_TREE_BUDGET} (default ${DEFAULT_TREE_BUDGET}).`,
+      );
+    }
+  }
+
+  if (config.leafBudget !== undefined) {
+    if (
+      typeof config.leafBudget !== 'number' ||
+      !Number.isFinite(config.leafBudget) ||
+      config.leafBudget < MIN_LEAF_BUDGET ||
+      config.leafBudget > MAX_LEAF_BUDGET
+    ) {
+      errors.push(
+        `Configuration error: leafBudget (${String(config.leafBudget)}) must be between ${MIN_LEAF_BUDGET} and ${MAX_LEAF_BUDGET} (default ${DEFAULT_LEAF_BUDGET}).`,
+      );
+    }
+  }
+
+  if (config.treeInputCap !== undefined) {
+    if (
+      typeof config.treeInputCap !== 'number' ||
+      !Number.isFinite(config.treeInputCap) ||
+      config.treeInputCap < MIN_TREE_INPUT_CAP ||
+      config.treeInputCap > MAX_TREE_INPUT_CAP
+    ) {
+      errors.push(
+        `Configuration error: treeInputCap (${String(config.treeInputCap)}) must be between ${MIN_TREE_INPUT_CAP} and ${MAX_TREE_INPUT_CAP} (default ${DEFAULT_TREE_INPUT_CAP}).`,
+      );
+    }
+  }
+
+  const validUserClients = [];
+  if (config.treeClients !== undefined) {
+    if (!Array.isArray(config.treeClients)) {
+      errors.push('Configuration error: treeClients must be an array of client definitions.');
+    } else {
+      for (let i = 0; i < config.treeClients.length; i++) {
+        const defErrors = validateClientDefinition(config.treeClients[i], i);
+        if (defErrors.length > 0) {
+          errors.push(...defErrors.map((e) => `Configuration error: ${e}`));
+        } else {
+          validUserClients.push(config.treeClients[i]);
+        }
+      }
+    }
+  }
+
+  const chosenClient = config.treeClient ?? config.tree?.client;
+  if (chosenClient !== undefined && chosenClient !== '' && chosenClient !== 'none') {
+    const allDefs = mergeClientDefinitions(validUserClients);
+    if (!allDefs.some((d) => d.name === chosenClient)) {
+      errors.push(
+        `Configuration error: unknown treeClient "${chosenClient}". Supported clients: ${allDefs.map((d) => d.name).join(', ')}.`,
+      );
+    }
+  }
+
+  return errors;
 }
 
 export function syncLegacyRootsFromSpaces(config: UserConfig): void {

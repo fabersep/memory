@@ -85,6 +85,10 @@ export interface StatsReport {
     medianBm25LatencyMs: number | null;
     /** 11 FR-17 (SPC-88): memory_get lookups counted per space. */
     lookupsBySpace?: Record<string, number>;
+    /** 10 FR-13 (CTI-160): category opens and follow-up entry fetches. */
+    categoryOpens?: number;
+    categoryOpensFollowedByGet?: number;
+    categoryOpenFollowPct?: number;
   };
   entryTemperature: {
     hotEntries: { id: string; hits: number }[];
@@ -377,6 +381,28 @@ export function computeStats(options: {
     }
   }
 
+  // 10 FR-13 (CTI-160): category opens and how often an entry fetch followed
+  let categoryOpens = 0;
+  let categoryOpensFollowedByGet = 0;
+  let pendingCategoryOpenTs: number | null = null;
+  for (const ev of windowEvents) {
+    if (ev.type === 'category_open') {
+      categoryOpens++;
+      pendingCategoryOpenTs = Date.parse(ev.ts);
+    } else if (ev.type === 'get') {
+      const ge = ev as GetMetricEvent;
+      if (pendingCategoryOpenTs !== null && ge.found_count > 0) {
+        const dt = Date.parse(ge.ts) - pendingCategoryOpenTs;
+        if (dt >= 0 && dt <= 10 * 60 * 1000) {
+          categoryOpensFollowedByGet++;
+        }
+        pendingCategoryOpenTs = null;
+      }
+    }
+  }
+  const categoryOpenFollowPct =
+    categoryOpens > 0 ? round1((categoryOpensFollowedByGet / categoryOpens) * 100) : 0;
+
   const hotEntries = [...hitCounts.entries()]
     .sort((a, b) => (b[1] !== a[1] ? b[1] - a[1] : a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
     .slice(0, 10)
@@ -518,6 +544,9 @@ export function computeStats(options: {
       zeroResultPct,
       medianBm25LatencyMs,
       ...(Object.keys(lookupsBySpace).length > 0 ? { lookupsBySpace } : {}),
+      categoryOpens,
+      categoryOpensFollowedByGet,
+      categoryOpenFollowPct,
     },
     entryTemperature: {
       hotEntries,
@@ -752,6 +781,11 @@ export function formatStatsReport(report: StatsReport): string {
         .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
         .map(([sp, count]) => `${sp}=${count}`);
       lines.push(`  Lookups by space: ${parts.join(', ')}`);
+    }
+    if ((report.retrieval.categoryOpens || 0) > 0) {
+      lines.push(
+        `  Category opens: ${report.retrieval.categoryOpens} (${report.retrieval.categoryOpensFollowedByGet || 0} followed by entry fetch, ${report.retrieval.categoryOpenFollowPct || 0}%)`,
+      );
     }
   }
 

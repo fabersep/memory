@@ -21,6 +21,17 @@ import {
 } from './spaces.js';
 import { L0_CHURN_WARN_THRESHOLD } from './stats.js';
 import { loadScopeFromHead, loadSpaceFromHead, PROJECT_MEMORY_REL_DIR, resolveProjectRoot } from './store.js';
+import {
+  CATEGORY_ID_PREFIX,
+  entriesToTreeItems,
+  estimateTreeTokens,
+  getSpaceTreeStatus,
+  getTreeLimitsFromConfig,
+  loadSpaceTreeFromHead,
+  makeMemoryItemLineRenderer,
+  resolveTreeClient,
+} from './tree.js';
+import { renderTreeSection } from './summary-tree/index.js';
 import { MemoryEntry, UserConfig } from './types.js';
 import { c, hr } from './ui.js';
 
@@ -746,6 +757,116 @@ export function runDoctor(options: {
         status: spaceStatus,
         details: spaceDetails,
         ...(spaceHint ? { hint: spaceHint } : {}),
+      });
+    }
+
+    // 10 FR-13 (CTI-155..CTI-159): Category Tree health category
+    const treeDetails: string[] = [];
+    let treeStatus: DoctorStatus = 'PASS';
+    let treeHint: string | undefined;
+
+    const resolvedClient = resolveTreeClient(config);
+    if (resolvedClient.chosenExplicitly && !resolvedClient.disabled && resolvedClient.activeDef && !resolvedClient.installed) {
+      treeStatus = 'WARN';
+      treeDetails.push(
+        `Chosen tree model client "${resolvedClient.activeDef.name}" (${resolvedClient.activeDef.command}) is not installed on PATH.`,
+      );
+      treeHint = 'Install the client or run "faber-memory config set-tree-model <client> [model]".';
+    }
+
+    let hasAnyTree = false;
+    const limits = getTreeLimitsFromConfig(config);
+    for (const sp of getSpaces(config)) {
+      const loadedSp = loadSpaceFromHead(sp);
+      const loadedTree = loadSpaceTreeFromHead(sp, loadedSp.entries, config);
+      if (loadedTree.exists) hasAnyTree = true;
+      const st = getSpaceTreeStatus(config, sp, homeDir);
+
+      if (loadedTree.exists && !loadedTree.valid) {
+        treeStatus = 'FAIL';
+        treeDetails.push(
+          `Space "${sp.name}": invalid memory-tree.json (${loadedTree.errors.join('; ')}). Ignored during compile.`,
+        );
+        treeHint = `Run "faber-memory tree check ${sp.name}" or "faber-memory tree build ${sp.name}".`;
+        continue;
+      }
+
+      if (!loadedTree.exists) {
+        const listedTokens = loadedSp.entries
+          .filter((e) => e.status === 'active' && e.l0 === 'line')
+          .reduce((sum, e) => sum + estimateTokens(`- \`${e.id}\` (${e.type}): ${e.summary}`), 0);
+        if (listedTokens >= Math.ceil(config.tokenBudget * 0.8)) {
+          if (treeStatus !== 'FAIL') treeStatus = 'WARN';
+          const pct = Math.round((listedTokens / config.tokenBudget) * 100);
+          treeDetails.push(
+            `Space "${sp.name}": listed entries use ${pct}% of the flat budget (${listedTokens}/${config.tokenBudget} tokens) with no tree. Run "faber-memory tree build ${sp.name}".`,
+          );
+          treeHint = `Run "faber-memory tree build ${sp.name}" or use the web UI Tree page.`;
+        }
+        continue;
+      }
+
+      // Valid tree checks
+      if (st.unplacedCount > 0) {
+        if (treeStatus !== 'FAIL') treeStatus = 'WARN';
+        treeDetails.push(
+          `Space "${sp.name}": ${st.unplacedCount} unplaced listed entr${st.unplacedCount === 1 ? 'y' : 'ies'}.`,
+        );
+        if (!treeHint) treeHint = `Run "faber-memory tree update ${sp.name}".`;
+      }
+      if (st.staleCount > 0) {
+        if (treeStatus !== 'FAIL') treeStatus = 'WARN';
+        treeDetails.push(
+          `Space "${sp.name}": ${st.staleCount} stale categor${st.staleCount === 1 ? 'y' : 'ies'} (${st.staleSlugs.join(', ')}).`,
+        );
+        if (!treeHint) treeHint = `Run "faber-memory tree update ${sp.name}".`;
+      }
+      if (st.suggestFullBuild) {
+        if (treeStatus !== 'FAIL') treeStatus = 'WARN';
+        treeDetails.push(
+          `Space "${sp.name}": full build suggested (General: ${Math.round(st.generalShare * 100)}%, update-created leaves: ${Math.round(st.updateLeafShare * 100)}%).`,
+        );
+        if (!treeHint) treeHint = `Run "faber-memory tree build ${sp.name}".`;
+      }
+      for (const w of loadedTree.validation?.warnings || []) {
+        if (
+          w.code === 'high_avg_membership' ||
+          w.code === 'missing_member' ||
+          w.code === 'oversized_leaf' ||
+          w.code === 'oversized_branch'
+        ) {
+          if (treeStatus !== 'FAIL') treeStatus = 'WARN';
+          treeDetails.push(`Space "${sp.name}": ${w.message}`);
+        }
+      }
+      if (loadedTree.tree) {
+        const items = entriesToTreeItems(loadedSp.entries);
+        const rendered = renderTreeSection(loadedTree.tree, items, {
+          idPrefix: `${CATEGORY_ID_PREFIX}${sp.name}:`,
+          budget: limits.treeBudget,
+          renderItemLine: makeMemoryItemLineRenderer(loadedSp.entries),
+          estimateTokens: estimateTreeTokens,
+          limits,
+        });
+        if (rendered.anyDropped) {
+          if (treeStatus !== 'FAIL') treeStatus = 'WARN';
+          treeDetails.push(
+            `Space "${sp.name}": tree slice (${limits.treeBudget} tokens) drops content during compile.`,
+          );
+        }
+      }
+    }
+
+    if (hasAnyTree || treeDetails.length > 0) {
+      if (treeDetails.length === 0) {
+        treeDetails.push('No category tree issues detected.');
+      }
+      checks.push({
+        id: 'tree',
+        name: 'Category Tree',
+        status: treeStatus,
+        details: treeDetails,
+        ...(treeHint ? { hint: treeHint } : {}),
       });
     }
   }

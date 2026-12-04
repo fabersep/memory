@@ -42,13 +42,26 @@ import {
 import { FaberMemoryMcpServer } from './mcp.js';
 import {
   approveProposalsBatch,
+  approveTreeProposal,
   findProposalById,
   reconcileAwaitingCommitProposals,
   rejectProposal,
+  rejectTreeProposal,
   resolveProposalSpace,
   retargetProposal,
   saveProposal,
 } from './proposals.js';
+import {
+  findTreeProposalById,
+  formatTreeDiff,
+  listTreeProposals,
+  loadSpaceTreeFromHead,
+} from './tree.js';
+import {
+  runInitTreeQuestions,
+  runTreeCommand,
+  runTreeConfigCommand,
+} from './tree-command.js';
 import {
   removeAllRememberedProjectFiles,
   syncProjectIndexFilesForFolder,
@@ -65,6 +78,7 @@ import {
   detectProjectIdentity,
   disableSpaceInProject,
   enableSpaceInProject,
+  findSpaceByName,
   formatSpaceList,
   getDefaultSpace,
   getSpaceDisplayName,
@@ -82,7 +96,7 @@ import {
   formatStatsReport,
   validateDaysArg,
 } from './stats.js';
-import { loadAllScopes, resolveProjectRoot } from './store.js';
+import { loadAllScopes, loadSpaceFromHead, resolveProjectRoot } from './store.js';
 import { syncAllRoots } from './sync.js';
 import {
   addPersonalRemote,
@@ -116,6 +130,7 @@ import {
 // Flags that never take a value, so `init --preview ~/notes` keeps ~/notes as a positional.
 const BOOLEAN_FLAGS = new Set([
   'apply', 'undo', 'preview', 'dry-run', 'details', 'check', 'json', 'strict', 'cache', 'share', 'yes',
+  'y', 'force', 'allow-large',
   'all', 'approve', 'approve-all', 'split-headings', 'normalize-paths', 'project-hint',
   'include-personal-repo', 'clear', 'accept', 'help', 'allow-public', 'web', 'no-open', 'everywhere',
   'cancel',
@@ -271,6 +286,9 @@ async function main(): Promise<number> {
   }
 
   if (cmd === 'history' || cmd === 'restore') return runHistoryCommand(cmd, positional, flags, homeDir, promptLine);
+  if (cmd === 'tree') {
+    return runTreeCommand(positional, flags, homeDir, promptLine, isInteractive());
+  }
 
   if (cmd === 'serve') {
     const server = new FaberMemoryMcpServer({ homeDir, cwd: process.cwd() });
@@ -841,6 +859,9 @@ async function main(): Promise<number> {
       console.log(c.green(`Updated personal push mode to ${mode}`));
       return 0;
     }
+    const treeConfigCode = runTreeConfigCommand(sub, positional, config, homeDir);
+    if (treeConfigCode !== null) return treeConfigCode;
+
     if (sub === 'set-direct-save') {
       const value = positional[1];
       if (value !== 'on' && value !== 'off') {
@@ -952,7 +973,13 @@ async function main(): Promise<number> {
       return 1;
     }
     const proposals = [];
+    const treeProposals = [];
     for (const id of ids) {
+      const tp = findTreeProposalById(id, homeDir);
+      if (tp) {
+        treeProposals.push(tp);
+        continue;
+      }
       const p = findProposalById(id, homeDir);
       if (!p) {
         console.error(c.red(`Error: Proposal "${id}" not found.`));
@@ -962,16 +989,32 @@ async function main(): Promise<number> {
     }
     const modeOverride =
       flags.mode === 'pr' || flags.mode === 'auto' ? (flags.mode as TeamSubmitMode) : undefined;
-    const outcome = await approveProposalsBatch(config, proposals, {
-      homeDir,
-      teamSubmitModeOverride: modeOverride,
-    });
-    for (const m of outcome.messages) console.log(m);
-    if (!outcome.ok) {
-      for (const e of outcome.errors) printErrorWithHelp(e);
-      return 1;
+    let personalCommittedAny = false;
+    if (proposals.length > 0) {
+      const outcome = await approveProposalsBatch(config, proposals, {
+        homeDir,
+        teamSubmitModeOverride: modeOverride,
+      });
+      for (const m of outcome.messages) console.log(m);
+      if (!outcome.ok) {
+        for (const e of outcome.errors) printErrorWithHelp(e);
+        return 1;
+      }
+      if (outcome.personalCommitted) personalCommittedAny = true;
     }
-    if (outcome.personalCommitted) {
+    for (const tp of treeProposals) {
+      const outcome = await approveTreeProposal(config, tp, {
+        homeDir,
+        teamSubmitModeOverride: modeOverride,
+      });
+      for (const m of outcome.messages) console.log(m);
+      if (!outcome.ok) {
+        for (const e of outcome.errors) printErrorWithHelp(e);
+        return 1;
+      }
+      if (outcome.personalCommitted) personalCommittedAny = true;
+    }
+    if (personalCommittedAny) {
       const ask: Ask | undefined = isInteractive() && !flags.yes ? (q) => promptLine(q) : undefined;
       await afterPersonalCommit(config, homeDir, ask);
     }
@@ -1027,6 +1070,12 @@ async function main(): Promise<number> {
       return 1;
     }
     try {
+      const tp = findTreeProposalById(id, homeDir);
+      if (tp) {
+        const removed = rejectTreeProposal(id, homeDir);
+        console.log(c.green(`Rejected and removed tree proposal ${removed.id}.`));
+        return 0;
+      }
       const removed = rejectProposal(id, homeDir);
       console.log(c.green(`Rejected and removed proposal ${removed.id}.`));
       return 0;
@@ -1162,9 +1211,29 @@ async function main(): Promise<number> {
     const rawProposals = reconcileAwaitingCommitProposals(homeDir).filter(
       (p) => p.status !== 'awaiting_commit',
     );
-    if (rawProposals.length === 0) {
+    const pendingTreeProposals = listTreeProposals(homeDir);
+    if (rawProposals.length === 0 && pendingTreeProposals.length === 0) {
       console.log('No pending proposals to review.');
       return 0;
+    }
+    // 10 FR-10 / CTI-138: show pending tree proposals as readable diffs
+    if (pendingTreeProposals.length > 0) {
+      for (const tp of pendingTreeProposals) {
+        const sp = findSpaceByName(config, tp.space);
+        const loadedSp = sp ? loadSpaceFromHead(sp) : undefined;
+        const currentTree = sp && loadedSp ? loadSpaceTreeFromHead(sp, loadedSp.entries, config).tree : undefined;
+        console.log(`\n${c.dim(hr('═', 68))}`);
+        console.log(c.bold(c.cyan(`Tree Proposal ${tp.id} (${tp.source}) — space: ${tp.space}`)));
+        console.log(
+          formatTreeDiff(currentTree, tp.tree, loadedSp?.entries || [], tp.space, config),
+        );
+        console.log(
+          c.dim(`Approve: faber-memory approve ${tp.id}  |  Reject: faber-memory reject ${tp.id}`),
+        );
+      }
+      if (rawProposals.length === 0) {
+        return 0;
+      }
     }
     // FR-12 (SPC-59): group pending proposals by target space
     const proposals = [...rawProposals].sort((a, b) => {
@@ -1652,6 +1721,14 @@ async function main(): Promise<number> {
         } else if (!interactiveInit && !preview && !current && !config.roots.team && !chosenRemote) {
           console.log(c.dim(`Default space: ${getDefaultPersonalPath()} (no remote).`));
         }
+
+        // 10 FR-17 (CTI-184..CTI-191): Tree client/model and auto-update questions
+        await runInitTreeQuestions(config, homeDir, {
+          interactive: interactiveInit,
+          preview,
+          yes: Boolean(flags.yes),
+          ask: initPrompter ? (q) => initPrompter!.ask(q) : undefined,
+        });
       } finally {
         initPrompter?.close();
       }

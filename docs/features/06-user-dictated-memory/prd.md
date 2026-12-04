@@ -3,7 +3,7 @@ id: feature.user-dictated-memory.prd
 type: prd
 feature: user-dictated-memory
 status: approved
-last_updated: 2026-12-03
+last_updated: 2026-12-04
 ---
 
 # FaberSEP Memory: User-Dictated Memory — Product Requirements Document (PRD)
@@ -74,13 +74,14 @@ A `source: "user"` call is **saved directly** when all of these hold: scope is `
 7. Pushes per `pushMode` (`03` `FR-02`): `auto` pushes (a failure is recorded and shown by the unpushed reminder; the save stays); `ask` and `never` leave the commit local and the unpushed reminder shows it, because the MCP server cannot ask mid-session.
 8. Returns `status: "saved"`, `entry_id`, `scope`, `commit` (short SHA), `l0`, `push` (`pushed` / `local` / `push_failed`), the cache note (`FR-07`), and `tell_user`: one line the agent should relay, naming what was saved and the undo command.
 
-**L0 budget:** if the recompile would exceed the token budget, the commit is undone (the root is left as before the call), and the entry is staged in `pre-memory` instead (`FR-04`) with `staged_reason: "l0_budget"`, so the user can trim L0 and approve it.
+**L0 budget (amended by feature 10 OQ-3):** if pinned entries (`always` and `body`) alone would exceed the flat token budget, the commit is undone (the root is left as before the call), and the entry is staged in `pre-memory` instead (`FR-04`) with `staged_reason: "l0_budget"`, so the user can trim pinned entries and approve it. Listed (`line`) overflow does not block a direct save: the entry is saved directly and, when not printed in the startup index, the reply tells the user it is reachable through `memory_search` (and in tree mode, that `faber-memory tree update` may place it in a shown category).
 
 **Read-only host:** the call fails with the existing read-only message; nothing is staged.
 
 ### FR-03: User-dictated entries always reach L0
 
-- For `source: "user"` in `personal` or `team` scope, `l0: none` and a missing `l0` both become `line`; `body` is kept. The result names any change (`l0_note`).
+- For `source: "user"` in `personal` or `team` scope, `l0: none` and a missing `l0` both become `line`; `always` and `body` are kept. The result names any change (`l0_note`).
+- **Amendment (feature 10 OQ-3, approved 2026-12-04):** a user-dictated entry stays `l0: line` and is printed in the startup index, reachable through a shown category, or—when the index is full—reachable through `memory_search`.
 - This floor applies to direct saves and to user-dictated proposals that are staged.
 - `project` scope keeps its current default (`none`), since project entries are outside the global L0.
 - **Amendment (approved 2026-12-03): agent rules and preferences reach L0 too.** For `source: "agent"` in `personal` or `team` scope, a proposal with `type: rule` or `type: preference` and `l0: none` is staged with `l0: line`, and the result names the change (`l0_note`). It still goes to review, where the owner can lower it; the existing L0 token budget and its warning still apply. `decision`, `lesson` and `reference` keep the agent's choice, and `project` scope keeps `none`. Why: a rule the user states in passing (without "remember") comes in as an agent proposal; in the benchmark (`05-benchmark`, stage `s1-implicit`) the agent often chose `l0: none`, so after approval the rule was search-only and the next session never searched for it.

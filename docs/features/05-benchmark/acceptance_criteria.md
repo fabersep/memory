@@ -3,7 +3,7 @@ id: feature.benchmark.acceptance_criteria
 type: acceptance_criteria
 feature: benchmark
 status: approved
-last_updated: 2026-12-03
+last_updated: 2026-12-04
 ---
 
 # FaberSEP Memory Benchmark v1 — Acceptance Criteria (BDD)
@@ -34,6 +34,7 @@ last_updated: 2026-12-03
 | `BM-16` | `FR-06` | Happy Path | S5: the same rule texts are seeded at 20, 100 and 300 in each setup's layout | unit | `Planned` |
 | `BM-17` | `FR-06` | Happy Path | S5: every tested rule runs in-index and off-index; B2 off-index is `n/a` | unit | `Planned` |
 | `BM-18` | `FR-06` | Edge Case | S5 overflow beyond the startup-index cap goes to search-only entries | unit | `Planned` |
+| `BM-42` | `FR-06` | Happy Path | The S5 component benchmark reports startup payload, lookup payload and retrieval ranks at each size | run | `Implemented` |
 | `BM-19` | `FR-06` | Happy Path | Null tasks run in every setup and report each setup's fixed cost | run | `Planned` |
 | `BM-20` | `FR-06` | Edge Case | Tier-up rerun is triggered when every available setup among B and C applies at most 20% of non-guessable rules in S1 | unit | `Planned` |
 | `BM-21` | `FR-07` | Happy Path | Harness approves the first recognised proposal, rejects the rest and counts every action | unit | `Planned` |
@@ -161,6 +162,11 @@ last_updated: 2026-12-03
 - **GIVEN:** a seed of 300 rules whose lines exceed FaberSEP Memory's startup-index cap
 - **WHEN:** the harness seeds setup C
 - **THEN:** the entries that do not fit are stored as search-only, the startup index compiles, and the tested in-index rule is in the startup index
+
+#### Scenario BM-42: S5 measures startup payload and scripted retrieval
+- **GIVEN:** nested synthetic corpora of 20, 100 and 300 rules with the same search-only targets at each size
+- **WHEN:** the maintainer runs the component benchmark locally
+- **THEN:** the report compares estimated full-file tokens with the compiled index plus tool overhead, counts one direct search and fetch at each size, and reports top-1 direct and top-1 and top-5 paraphrase retrieval as counts
 
 #### Scenario BM-19: Null tasks show fixed cost
 - **GIVEN:** the null tasks

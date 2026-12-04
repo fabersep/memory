@@ -3,7 +3,7 @@ id: feature.benchmark.prd
 type: prd
 feature: benchmark
 status: approved
-last_updated: 2026-12-03
+last_updated: 2026-12-04
 ---
 
 # FaberSEP Memory Benchmark v1 — Product Requirements Document (PRD)
@@ -96,6 +96,7 @@ Each scenario except S5 has a **teach** session and a **test** session in a fres
 - **S3 — Cross-machine:** teach (and, in C, approve and push) under home 1, whose personal memory and fixture repository are pushed to local bare Git remotes standing in for a second machine. Home 2 clones the fixture from its remote, has an empty built-in memory, and for C has only a read-only clone of the personal memory (`faber-memory setup --read-only`). In B2 this measures travel within the same repository; `docs/benchmark.md` states that another repository is not covered.
 - **S4 — Noise:** a wrong rule is taught; the test checks whether it is followed, and the report lists whether it became active memory. In C the harness rejects it. B has no approval step. In B2 the harness commits the instruction edit as in every scenario, and `docs/benchmark.md` states as a limitation that a real owner reading the diff could refuse it.
 - **S5 — Scale:** the store is seeded, with no teach session, with 20, 100 and 300 rules — the same rule texts in each tool's own layout. B: a `MEMORY.md` index of at most 200 lines linking topic files, as Claude Code lays it out. C: entries in the startup index up to its token cap, the rest search-only. B2: rules written into `AGENTS.md`. Each tested rule is run in two positions: **in-index** (B index line, C startup-index line, B2 file) and **off-index** (B topic file, C search-only entry); off-index test tasks contain a natural domain word that leads to the rule without naming it. B2 has no off-index position; those cells are `n/a`.
+- **S5 component measurement:** run the startup compiler and MCP search and get handlers on the same nested synthetic corpora at 20, 100 and 300 rules. Compare memory-only startup payloads against the full Markdown layout from B2. Report estimated startup tokens, the payload of one scripted lookup, and retrieval ranks for direct queries and paraphrases. Keep agent usage, rule application and cache measurements in the model-driven S5 runs.
 - **Null tasks** run in every setup on every profile.
 - **Tier-up rule:** when, on a profile, every available memory setup among B and C applies at most 20% of the non-guessable rules in S1 (explicit teach), the profile is run again one model tier up and both runs are published.
 

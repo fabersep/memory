@@ -6,6 +6,9 @@ export const BLOCK_END = '<!-- faber-memory:end -->';
 export const TOOL_GUIDANCE_LINE =
   'Use the faber-memory MCP tools: memory_search and memory_get for the details behind these lines; when you learn a durable rule, decision, lesson or preference, call memory_propose (the user approves it later; never edit memory files directly). When the user explicitly asks you to remember something, call memory_propose with source "user" and their exact words in user_quote; it is saved at once.';
 export const PROJECT_HINT_LINE = 'Project memory: run npx @fabersep/memory init';
+/** 09 FR-06 / 11 FR-08: Codex has no additive project file, so its global block asks for the project index. */
+export const PROJECT_INDEX_LINE =
+  'When this session is inside a Git repository, call memory_get with id "index:project" once at the start to load the project index; outside a Git repository skip it.';
 
 export type EngineName = 'claude-code' | 'claude-desktop' | 'antigravity' | 'cursor' | 'codex';
 
@@ -17,11 +20,24 @@ export interface EngineSpec {
   instructionFile?: (userHome: string) => string;
   mcpConfigFile?: (userHome: string) => string;
   mcpFormat?: 'json' | 'toml';
-  renderBlock?: (compiledL0Path: string) => string;
+  /**
+   * 09 FR-06: the instruction file cannot import another file, so the managed block
+   * holds the compiled startup index text itself.
+   */
+  inlineIndex?: boolean;
+  /** 09 FR-06: known size limit of the engine's global instruction file, in bytes. */
+  instructionSizeLimit?: number;
+  /** 09 FR-07: the MCP configuration supports per-tool approval. */
+  perToolApproval?: boolean;
+  renderBlock?: (compiledL0Path: string, compiledL0Text: string) => string;
 }
 
-function renderReadInstructionBlock(l0Path: string): string {
-  return `${BLOCK_START}\nAt session start, read ${l0Path} (global L0 memory).\n${TOOL_GUIDANCE_LINE}\n${BLOCK_END}`;
+/** 09 FR-06: the managed block of an engine without file import. */
+export function renderInlineIndexBlock(compiledL0Text: string, projectIndexLine = false): string {
+  const lines = [BLOCK_START, compiledL0Text.trimEnd(), TOOL_GUIDANCE_LINE];
+  if (projectIndexLine) lines.push(PROJECT_INDEX_LINE);
+  lines.push(BLOCK_END);
+  return lines.join('\n');
 }
 
 export function getEngineSpecs(): Record<EngineName, EngineSpec> {
@@ -53,7 +69,10 @@ export function getEngineSpecs(): Record<EngineName, EngineSpec> {
       gap: false,
       instructionFile: (home) => path.join(home, '.gemini', 'GEMINI.md'),
       mcpConfigFile: (home) => path.join(home, '.gemini', 'config', 'mcp_config.json'),
-      renderBlock: renderReadInstructionBlock,
+      // Antigravity rules files are capped at 24,000 bytes (checked with Antigravity CLI 1.5.24).
+      inlineIndex: true,
+      instructionSizeLimit: 24000,
+      renderBlock: (_l0Path, l0Text) => renderInlineIndexBlock(l0Text),
     },
     cursor: {
       name: 'cursor',
@@ -63,8 +82,9 @@ export function getEngineSpecs(): Record<EngineName, EngineSpec> {
       mcpConfigFile: (home) => path.join(home, '.cursor', 'mcp.json'),
     },
     // Codex CLI and the Codex desktop app share ~/.codex: global AGENTS.md
-    // (no @-import, so an explicit read instruction like Antigravity) and
-    // MCP servers in config.toml.
+    // (no @-import, so the index is written into the block) and MCP servers in
+    // config.toml. The global AGENTS.md is read whole; project_doc_max_bytes caps
+    // only project files, which the tool never writes (codex-cli 0.173.0).
     codex: {
       name: 'codex',
       label: 'Codex',
@@ -73,11 +93,21 @@ export function getEngineSpecs(): Record<EngineName, EngineSpec> {
       instructionFile: (home) => path.join(home, '.codex', 'AGENTS.md'),
       mcpConfigFile: (home) => path.join(home, '.codex', 'config.toml'),
       mcpFormat: 'toml',
-      renderBlock: renderReadInstructionBlock,
+      inlineIndex: true,
+      perToolApproval: true,
+      renderBlock: (_l0Path, l0Text) => renderInlineIndexBlock(l0Text, true),
     },
   };
 }
 
 export function getUserHome(): string {
   return process.env.FABER_USER_HOME || os.homedir();
+}
+
+/** 09 FR-06: one plain warning when a written instruction file exceeds the engine's known limit. */
+export function instructionSizeWarning(spec: EngineSpec, filePath: string, content: string): string | undefined {
+  if (!spec.instructionSizeLimit) return undefined;
+  const bytes = Buffer.byteLength(content, 'utf8');
+  if (bytes <= spec.instructionSizeLimit) return undefined;
+  return `${spec.label}: ${filePath} is ${bytes.toLocaleString('en-US')} bytes, over ${spec.label}'s ${spec.instructionSizeLimit.toLocaleString('en-US')}-byte limit per rules file; ${spec.label} may not load all of it. Trim the startup index (fewer "line" entries) or the rest of the file.`;
 }

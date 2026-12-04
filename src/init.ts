@@ -6,7 +6,15 @@ import { compileGlobalL0 } from './compiler.js';
 import { c, hr, shouldUseColor } from './ui.js';
 import { UserConfig } from './types.js';
 
-import { BLOCK_START, BLOCK_END, getEngineSpecs, getUserHome, PROJECT_HINT_LINE, type EngineName } from './engines.js';
+import {
+  BLOCK_START,
+  BLOCK_END,
+  getEngineSpecs,
+  getUserHome,
+  instructionSizeWarning,
+  PROJECT_HINT_LINE,
+  type EngineName,
+} from './engines.js';
 export * from './engines.js';
 
 export type PlanAction = 'added' | 'updated' | 'unchanged' | 'removed';
@@ -27,6 +35,10 @@ export interface InitPlanResult {
   plans: FilePlan[];
   backups: string[];
   notes: string[];
+  /** 09 FR-06: instruction files over an engine's known size limit. */
+  warnings: string[];
+  /** 09 FR-07: read-only tools init pre-approves (or would). */
+  approvals: string[];
   projectHint?: string;
 }
 
@@ -143,12 +155,40 @@ function removeMcpJson(existingRaw: string): string {
 const TOML_FABER_TABLE = /^\s*\[\s*mcp_servers\s*\.\s*(?:faber-memory|"faber-memory"|'faber-memory')\s*(\]|\.)/;
 const TOML_ANY_TABLE = /^\s*\[/;
 
+/** 09 FR-07: the read-only tools pre-approved on a new Codex connection (never memory_propose). */
+export const PREAPPROVED_TOOLS = ['memory_search', 'memory_get'] as const;
+
+export function renderCodexApprovalLines(): string {
+  return PREAPPROVED_TOOLS.map(
+    (t) => `[mcp_servers.faber-memory.tools.${t}]\napproval_mode = "approve"`,
+  ).join('\n\n');
+}
+
 export function renderCodexTomlTable(): string {
   return [
     '[mcp_servers.faber-memory]',
     `command = ${JSON.stringify(MCP_COMMAND)}`,
     `args = [${MCP_ARGS.map((a) => JSON.stringify(a)).join(', ')}]`,
+    '',
+    renderCodexApprovalLines(),
   ].join('\n');
+}
+
+/** 09 FR-07: the pre-approved read tools that an existing faber-memory table lacks. */
+export function missingCodexApprovals(raw: string | null): string[] {
+  if (!raw || !hasCodexTomlEntry(raw)) return [];
+  const lines = raw.split('\n');
+  return PREAPPROVED_TOOLS.filter((tool) => {
+    const header = new RegExp(
+      `^\\s*\\[\\s*mcp_servers\\s*\\.\\s*(?:faber-memory|"faber-memory"|'faber-memory')\\s*\\.\\s*tools\\s*\\.\\s*(?:${tool}|"${tool}")\\s*\\]`,
+    );
+    const idx = lines.findIndex((l) => header.test(l));
+    if (idx === -1) return true;
+    for (let i = idx + 1; i < lines.length && !TOML_ANY_TABLE.test(lines[i]); i++) {
+      if (/^\s*approval_mode\s*=\s*["']approve["']/.test(lines[i])) return false;
+    }
+    return true;
+  });
 }
 
 export function hasCodexTomlEntry(raw: string | null): boolean {
@@ -210,16 +250,26 @@ export function planOrApplyInit(
   const engines = detectTargetEngines(userHome, options.engines);
   const compiledL0Path = getCompiledL0Path(homeDir);
   const notes: string[] = [];
+  const warnings: string[] = [];
+  const approvals: string[] = [];
   const plans: FilePlan[] = [];
   const originalInstructions = new Map<FilePlan, Buffer | null>();
   const backups: string[] = [];
 
+  // 09 FR-06: engines without file import get the compiled index text in their block.
+  let compiledL0Text = '';
   if (options.apply && !options.undo) {
-    // Always compile L0 BEFORE writing any user-level pointer (AC-19b1)
-    const comp = compileGlobalL0(config, { homeDir, trigger: 'init' });
+    // Always compile L0 BEFORE writing any user-level pointer (AC-19b1); a failed
+    // compile writes no block (09 FR-06).
+    const comp = compileGlobalL0(config, { homeDir, trigger: 'init', refreshEngineBlocks: false });
     if (!comp.ok) {
       throw new Error(`L0 compilation failed before init:\n${comp.errors.join('\n')}`);
     }
+    compiledL0Text = comp.output ?? '';
+  } else if (!options.undo) {
+    const comp = compileGlobalL0(config, { homeDir, checkOnly: true });
+    compiledL0Text =
+      comp.output ?? (fs.existsSync(compiledL0Path) ? fs.readFileSync(compiledL0Path, 'utf8') : '');
   }
 
   for (const engineName of engines) {
@@ -240,7 +290,11 @@ export function planOrApplyInit(
         ? before !== null
           ? removeManagedBlock(before)
           : ''
-        : upsertManagedBlock(before || '', spec.renderBlock(compiledL0Path));
+        : upsertManagedBlock(before || '', spec.renderBlock(compiledL0Path, compiledL0Text));
+      if (!options.undo) {
+        const sizeWarning = instructionSizeWarning(spec, filePath, after);
+        if (sizeWarning) warnings.push(sizeWarning);
+      }
       const changed = (before ?? '') !== after;
       const plan: FilePlan = {
         filePath,
@@ -275,6 +329,11 @@ export function planOrApplyInit(
           : upsertMcpJson(before);
       const changed = (before ?? '') !== after;
       const hadEntry = toml ? hasCodexTomlEntry(before) : getJsonMcpEntry(before) !== undefined;
+      if (!options.undo && spec.perToolApproval && toml && !hadEntry) {
+        approvals.push(
+          `${spec.label}: pre-approves the read-only tools ${PREAPPROVED_TOOLS.join(' and ')} in ${filePath}, so lookups never wait for permission (memory_propose still asks).`,
+        );
+      }
       const plan: FilePlan = {
         filePath,
         kind: 'mcp-config',
@@ -354,6 +413,8 @@ export function planOrApplyInit(
     plans,
     backups,
     notes,
+    warnings,
+    approvals,
     projectHint: options.projectHint ? PROJECT_HINT_LINE : undefined,
   };
 }

@@ -19,3 +19,5 @@ export * from './doctor.js';
 export * from './personal-remote.js';
 export * from './web.js';
 export * from './direct-save.js';
+export * from './aliases.js';
+export * from './engine-blocks.js';

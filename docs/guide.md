@@ -77,12 +77,23 @@ npx @fabersep/memory init --engine claude-desktop   # Claude Desktop is not auto
 | Engine | Instruction file | MCP config | Notes |
 | :--- | :--- | :--- | :--- |
 | **Claude Code** | `~/.claude/CLAUDE.md` (`@path` include) | `~/.claude.json` | L0 include, tool guidance line and MCP tools |
-| **Antigravity** | `~/.gemini/GEMINI.md` (read-at-start rule) | `~/.gemini/config/mcp_config.json` | Reads L0 at start, tool guidance line and MCP tools |
+| **Antigravity** | `~/.gemini/GEMINI.md` (index inlined in the block) | `~/.gemini/config/mcp_config.json` | L0 text in the block, tool guidance line and MCP tools |
 | **Claude Desktop** | none | `claude_desktop_config.json` | MCP tools only (`--engine claude-desktop`) |
 | **Cursor** | none (gap) | `~/.cursor/mcp.json` | MCP tools only |
-| **Codex** (CLI and desktop app) | `~/.codex/AGENTS.md` (read-at-start rule) | `~/.codex/config.toml` (`[mcp_servers.faber-memory]`) | Reads L0 at start, tool guidance line and MCP tools |
+| **Codex** (CLI and desktop app) | `~/.codex/AGENTS.md` (index inlined in the block) | `~/.codex/config.toml` (`[mcp_servers.faber-memory]`, read tools pre-approved) | L0 text in the block, tool guidance line, project-index line and MCP tools |
 
 The instruction block includes one fixed line that tells the agent to use `memory_search` / `memory_get` for details, to call `memory_propose` when it learns a durable rule, decision, lesson or preference, and to pass `source: "user"` with your exact words when you explicitly ask it to remember something. The line never changes between sessions, so it does not hurt prompt caching. Run `init` again after an upgrade to refresh it.
+
+### The inlined startup index (Antigravity, Codex)
+
+Claude Code imports the startup index file with `@path`, so its block stays one line. Antigravity and Codex cannot import a file from their instruction file, so for them the managed block holds the compiled startup index text itself, followed by the tool guidance line. The agent starts every session with the index already in context instead of spending a turn reading `MEMORY.md`. Codex's block adds one more line: inside a Git repository, call `memory_get` with `index:project` once at the start (the project index; empty until project spaces exist).
+
+- **Kept current:** `compile`, `sync`, `approve` and a direct save rewrite the block whenever it differs from the block they would write, even if `MEMORY.md` did not change. They only update a file that already holds a FaberSEP block; they never create the file or add a block (that is `init`'s job). Text outside the block is kept byte for byte, and a symlinked file stays a symlink. `compile --check` never writes it.
+- **Stale block:** if the file cannot be written (read-only, locked), `MEMORY.md` is still updated and the command prints a warning naming the engine. `doctor` reports a block that differs from the compiled index. Fix the file, then run `faber-memory compile` to repair it.
+- **Size:** the block costs about as many tokens as the startup index (the `tokenBudget`, 1,500 estimated tokens by default). `doctor` shows each inlined block's size in bytes and estimated tokens. Antigravity caps each rules file at 24,000 bytes, so `init`, `compile` and `doctor` warn when `~/.gemini/GEMINI.md` grows past it. Codex reads its global `~/.codex/AGENTS.md` whole; its `project_doc_max_bytes` cap (32 KiB by default, cut silently from the end) applies only to project `AGENTS.md` files, which this tool never writes, so Codex gets no size warning.
+- **Markers:** an entry listed in the index may not contain the `<!-- faber-memory:start -->` or `<!-- faber-memory:end -->` markers; compile fails with a hygiene error naming the entry.
+
+On a new Codex connection, `init` also pre-approves the two read-only tools (`memory_search`, `memory_get`) in `config.toml`, so lookups never wait for permission; `memory_propose` still asks. An existing `[mcp_servers.faber-memory]` table is left as it is, and `doctor` prints the lines to add.
 
 `init` never changes your engine's own settings. If you use Claude Code and don't want two memory systems at once, see [disabling Claude auto-memory](troubleshooting.md#claude-auto-memory).
 
@@ -208,6 +219,14 @@ Always stop only the specific PID or background task you started.
 
 Valid `type` values: `rule`, `decision`, `lesson`, `preference`, `reference`. Commit the file with Git, then run `npx @fabersep/memory compile`.
 
+Optional `aliases` list other ways a user may ask for the same thing, so search finds the entry when the words differ: at most 5 phrases, each at most 60 characters, plain words (no quotes or line breaks). They are scanned for secrets and machine paths like the body.
+
+```markdown
+aliases:
+  - "requests taking too long"
+  - "slow billing calls"
+```
+
 ## Health and usage (`doctor`, `stats`)
 
 **`doctor`** is a read-only checklist (`PASS` / `WARN` / `FAIL`, each with a fix hint) of: config and Git roots, the compiled L0 (missing, stale or over budget), schema, IDs and hygiene, engine wiring, the `pre-memory` queue (stale or failed proposals), and L0 stability (how often it changed in the last 7 days). It exits `1` on any `FAIL`, or on any `WARN` with `--strict`. `--json` prints the report as JSON.
@@ -295,7 +314,7 @@ The server exposes exactly three tools (a few hundred tokens of schema in total)
 
 | Tool | Purpose |
 | :--- | :--- |
-| `memory_search` | BM25 search over active `team`, `personal` and `project` entries; returns compact L1 summaries. An empty query lists entries. Reindexes when Git `HEAD` changes. |
+| `memory_search` | Field-weighted BM25 search over active `team`, `personal` and `project` entries (identifier, summary, tags and aliases weigh more than the body; plural and `-ed`/`-ing` forms match; filler words are ignored). Returns up to 8 compact summaries (`limit` 1-50 changes it) and `total_matches`; the best match carries its body when it is at most 250 estimated tokens, and so does the second when it scores within 90% of the first. An empty query lists up to 50 entries without bodies. Reindexes when Git `HEAD` changes. |
 | `memory_get` | Full L2 Markdown body, frontmatter and links for one or more IDs. |
 | `memory_propose` | Stage a `create`, `update` or `supersede` proposal in `pre-memory` for human approval. With `source: "user"` and `user_quote` (only when the user asked), a personal memory is saved directly instead; see [Memories you dictate](#memories-you-dictate). |
 
@@ -309,6 +328,7 @@ This repository follows the [FaberSEP Spec](https://github.com/fabersep/spec) st
 - [03 Personal remote](features/03-personal-remote/prd.md) and its [acceptance criteria](features/03-personal-remote/acceptance_criteria.md)
 - [06 User-dictated memory](features/06-user-dictated-memory/prd.md) and its [acceptance criteria](features/06-user-dictated-memory/acceptance_criteria.md)
 - [07 Instruction-file history](features/07-instruction-file-history/prd.md) and its [acceptance criteria](features/07-instruction-file-history/acceptance_criteria.md)
+- [09 Search and lookup efficiency](features/09-search-and-lookup-efficiency/prd.md) and its [acceptance criteria](features/09-search-and-lookup-efficiency/acceptance_criteria.md)
 
 ## Recover global instruction files
 

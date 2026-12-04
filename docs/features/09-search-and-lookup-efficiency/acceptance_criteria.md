@@ -16,66 +16,66 @@ last_updated: 2026-12-04
 
 | Scenario ID | Requirement | Group | Summary | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| `SLE-01` | `FR-01` | Happy Path | A proposal with aliases is stored with them after approval | `Pending` |
-| `SLE-02` | `FR-01` | Error Handling | More than 5 aliases is rejected | `Pending` |
-| `SLE-03` | `FR-01` | Error Handling | An alias over 60 characters is rejected | `Pending` |
-| `SLE-04` | `FR-01` | Error Handling | An alias with a secret fails hygiene | `Pending` |
-| `SLE-05` | `FR-01` | Edge Case | A store without aliases compiles without error | `Pending` |
-| `SLE-05b` | `FR-01` | Edge Case | An entry without aliases is still found by its identifier | `Pending` |
-| `SLE-06` | `FR-01`, `FR-02` | Happy Path | A paraphrase matching an alias ranks the entry first among same-system entries | `Pending` |
-| `SLE-07` | `FR-02` | Happy Path | A tag match outranks a body-only match | `Pending` |
-| `SLE-08` | `FR-02` | Edge Case | Adding aliases does not lower an entry's score for a summary-word query | `Pending` |
-| `SLE-09` | `FR-03` | Happy Path | A plural query finds a singular-only entry | `Pending` |
-| `SLE-09b` | `FR-03` | Happy Path | A past-tense query finds an entry written in the present | `Pending` |
-| `SLE-10` | `FR-03`, `FR-04` | Edge Case | A filler-only query lists entries like an empty query | `Pending` |
-| `SLE-11` | `FR-02`, `FR-03` | Edge Case | Same query, same committed store, same order | `Pending` |
-| `SLE-12` | `FR-04` | Happy Path | A broad query returns 8 results | `Pending` |
-| `SLE-12b` | `FR-04` | Happy Path | The answer's `total_matches` counts all matches | `Pending` |
-| `SLE-13` | `FR-04` | Happy Path | The limit argument changes the number of results | `Pending` |
-| `SLE-14` | `FR-04` | Error Handling | Limit 0 is rejected | `Pending` |
-| `SLE-14b` | `FR-04` | Error Handling | Limit 51 is rejected | `Pending` |
-| `SLE-14c` | `FR-04` | Error Handling | A fractional limit is rejected | `Pending` |
-| `SLE-15` | `FR-04` | Edge Case | An empty query lists up to 50 entries | `Pending` |
-| `SLE-16` | `FR-04` | Happy Path | The search answer is unindented JSON | `Pending` |
-| `SLE-17` | `FR-05` | Happy Path | A short top body is inlined | `Pending` |
-| `SLE-18` | `FR-05` | Edge Case | A top body over 250 estimated tokens is not inlined | `Pending` |
-| `SLE-19` | `FR-05` | Edge Case | A second result within 90% of the top score gets its short body | `Pending` |
-| `SLE-20` | `FR-05` | Edge Case | A second result below 90% gets no body | `Pending` |
-| `SLE-21` | `FR-05` | Edge Case | An empty-query listing has no bodies | `Pending` |
-| `SLE-21b` | `FR-05` | Edge Case | A pending proposal in results carries no body | `Pending` |
-| `SLE-40` | `FR-05` | Edge Case | A leading pending proposal does not take a body slot | `Pending` |
-| `SLE-41` | `FR-05` | Edge Case | A body of exactly 250 estimated tokens is inlined | `Pending` |
-| `SLE-42` | `FR-05` | Edge Case | A body of 251 estimated tokens is not inlined | `Pending` |
-| `SLE-22` | `FR-06` | Happy Path | Init writes the compiled index into the inlined block | `Pending` |
-| `SLE-22b` | `FR-06` | Happy Path | Both engines without file import get the inlined block; Claude Code keeps its import | `Pending` |
-| `SLE-23` | `FR-06` | Happy Path | Compile updates the inlined block when the index changes | `Pending` |
-| `SLE-24` | `FR-06` | Edge Case | Compile leaves an up-to-date inlined block untouched | `Pending` |
-| `SLE-24b` | `FR-06` | Happy Path | Compile repairs a stale inlined block when the index file is unchanged | `Pending` |
-| `SLE-24c` | `FR-06` | Happy Path | Compile replaces an older read-instruction block with the index | `Pending` |
-| `SLE-24d` | `FR-06` | Edge Case | `compile --check` never writes the instruction file | `Pending` |
-| `SLE-25` | `FR-06` | Edge Case | Compile does not add a block to an instruction file without one | `Pending` |
-| `SLE-25b` | `FR-06` | Edge Case | Compile does not create a missing instruction file | `Pending` |
-| `SLE-26` | `FR-06` | Edge Case | Text outside the block is kept byte for byte | `Pending` |
-| `SLE-27` | `FR-06` | Edge Case | A symlinked instruction file stays a symlink | `Pending` |
-| `SLE-28` | `FR-06` | Error Handling | An unwritable instruction file gives a stale warning, not a failure | `Pending` |
-| `SLE-29` | `FR-06` | Error Handling | An entry holding the start marker fails compile | `Pending` |
-| `SLE-29b` | `FR-06` | Error Handling | An entry holding the end marker fails compile | `Pending` |
-| `SLE-30` | `FR-06` | Error Handling | Doctor reports a stale inlined block | `Pending` |
-| `SLE-31` | `FR-06` | Happy Path | Doctor reports the inlined block size | `Pending` |
-| `SLE-31b` | `FR-06` | Edge Case | A large Codex global file gives no size warning | `Pending` |
-| `SLE-31c` | `FR-06` | Error Handling | Init with a failing compile writes no inlined block | `Pending` |
-| `SLE-32` | `FR-06` | Edge Case | A direct save updates the inlined block | `Pending` |
-| `SLE-32b` | `FR-06` | Edge Case | Approving a proposal updates the inlined block | `Pending` |
-| `SLE-32c` | `FR-06` | Edge Case | A sync that brings a new listed entry updates the inlined block | `Pending` |
-| `SLE-33` | `FR-06` | Edge Case | Antigravity warns near its file limit | `Pending` |
-| `SLE-34` | `FR-07` | Happy Path | A new connection pre-approves the two read tools only | `Pending` |
-| `SLE-35` | `FR-07` | Happy Path | Init preview lists the approval lines | `Pending` |
-| `SLE-36` | `FR-07` | Edge Case | Init leaves an existing server table unchanged | `Pending` |
-| `SLE-36b` | `FR-07` | Edge Case | Doctor prints the missing approval lines for an existing table | `Pending` |
-| `SLE-37` | `FR-08` | Happy Path | The search tool description asks for a retry in other words | `Pending` |
-| `SLE-38` | `FR-01` | Error Handling | An over-limit alias list in a committed entry fails compile | `Pending` |
-| `SLE-39` | `FR-06` | Happy Path | The guide explains the inlined block and its size limit | `Pending` |
-| `SLE-43` | `FR-06` | Happy Path | The Codex block carries the project-index instruction | `Pending` |
+| `SLE-01` | `FR-01` | Happy Path | A proposal with aliases is stored with them after approval | `Passed` |
+| `SLE-02` | `FR-01` | Error Handling | More than 5 aliases is rejected | `Passed` |
+| `SLE-03` | `FR-01` | Error Handling | An alias over 60 characters is rejected | `Passed` |
+| `SLE-04` | `FR-01` | Error Handling | An alias with a secret fails hygiene | `Passed` |
+| `SLE-05` | `FR-01` | Edge Case | A store without aliases compiles without error | `Passed` |
+| `SLE-05b` | `FR-01` | Edge Case | An entry without aliases is still found by its identifier | `Passed` |
+| `SLE-06` | `FR-01`, `FR-02` | Happy Path | A paraphrase matching an alias ranks the entry first among same-system entries | `Passed` |
+| `SLE-07` | `FR-02` | Happy Path | A tag match outranks a body-only match | `Passed` |
+| `SLE-08` | `FR-02` | Edge Case | Adding aliases does not lower an entry's score for a summary-word query | `Passed` |
+| `SLE-09` | `FR-03` | Happy Path | A plural query finds a singular-only entry | `Passed` |
+| `SLE-09b` | `FR-03` | Happy Path | A past-tense query finds an entry written in the present | `Passed` |
+| `SLE-10` | `FR-03`, `FR-04` | Edge Case | A filler-only query lists entries like an empty query | `Passed` |
+| `SLE-11` | `FR-02`, `FR-03` | Edge Case | Same query, same committed store, same order | `Passed` |
+| `SLE-12` | `FR-04` | Happy Path | A broad query returns 8 results | `Passed` |
+| `SLE-12b` | `FR-04` | Happy Path | The answer's `total_matches` counts all matches | `Passed` |
+| `SLE-13` | `FR-04` | Happy Path | The limit argument changes the number of results | `Passed` |
+| `SLE-14` | `FR-04` | Error Handling | Limit 0 is rejected | `Passed` |
+| `SLE-14b` | `FR-04` | Error Handling | Limit 51 is rejected | `Passed` |
+| `SLE-14c` | `FR-04` | Error Handling | A fractional limit is rejected | `Passed` |
+| `SLE-15` | `FR-04` | Edge Case | An empty query lists up to 50 entries | `Passed` |
+| `SLE-16` | `FR-04` | Happy Path | The search answer is unindented JSON | `Passed` |
+| `SLE-17` | `FR-05` | Happy Path | A short top body is inlined | `Passed` |
+| `SLE-18` | `FR-05` | Edge Case | A top body over 250 estimated tokens is not inlined | `Passed` |
+| `SLE-19` | `FR-05` | Edge Case | A second result within 90% of the top score gets its short body | `Passed` |
+| `SLE-20` | `FR-05` | Edge Case | A second result below 90% gets no body | `Passed` |
+| `SLE-21` | `FR-05` | Edge Case | An empty-query listing has no bodies | `Passed` |
+| `SLE-21b` | `FR-05` | Edge Case | A pending proposal in results carries no body | `Passed` |
+| `SLE-40` | `FR-05` | Edge Case | A leading pending proposal does not take a body slot | `Passed` |
+| `SLE-41` | `FR-05` | Edge Case | A body of exactly 250 estimated tokens is inlined | `Passed` |
+| `SLE-42` | `FR-05` | Edge Case | A body of 251 estimated tokens is not inlined | `Passed` |
+| `SLE-22` | `FR-06` | Happy Path | Init writes the compiled index into the inlined block | `Passed` |
+| `SLE-22b` | `FR-06` | Happy Path | Both engines without file import get the inlined block; Claude Code keeps its import | `Passed` |
+| `SLE-23` | `FR-06` | Happy Path | Compile updates the inlined block when the index changes | `Passed` |
+| `SLE-24` | `FR-06` | Edge Case | Compile leaves an up-to-date inlined block untouched | `Passed` |
+| `SLE-24b` | `FR-06` | Happy Path | Compile repairs a stale inlined block when the index file is unchanged | `Passed` |
+| `SLE-24c` | `FR-06` | Happy Path | Compile replaces an older read-instruction block with the index | `Passed` |
+| `SLE-24d` | `FR-06` | Edge Case | `compile --check` never writes the instruction file | `Passed` |
+| `SLE-25` | `FR-06` | Edge Case | Compile does not add a block to an instruction file without one | `Passed` |
+| `SLE-25b` | `FR-06` | Edge Case | Compile does not create a missing instruction file | `Passed` |
+| `SLE-26` | `FR-06` | Edge Case | Text outside the block is kept byte for byte | `Passed` |
+| `SLE-27` | `FR-06` | Edge Case | A symlinked instruction file stays a symlink | `Passed` |
+| `SLE-28` | `FR-06` | Error Handling | An unwritable instruction file gives a stale warning, not a failure | `Passed` |
+| `SLE-29` | `FR-06` | Error Handling | An entry holding the start marker fails compile | `Passed` |
+| `SLE-29b` | `FR-06` | Error Handling | An entry holding the end marker fails compile | `Passed` |
+| `SLE-30` | `FR-06` | Error Handling | Doctor reports a stale inlined block | `Passed` |
+| `SLE-31` | `FR-06` | Happy Path | Doctor reports the inlined block size | `Passed` |
+| `SLE-31b` | `FR-06` | Edge Case | A large Codex global file gives no size warning | `Passed` |
+| `SLE-31c` | `FR-06` | Error Handling | Init with a failing compile writes no inlined block | `Passed` |
+| `SLE-32` | `FR-06` | Edge Case | A direct save updates the inlined block | `Passed` |
+| `SLE-32b` | `FR-06` | Edge Case | Approving a proposal updates the inlined block | `Passed` |
+| `SLE-32c` | `FR-06` | Edge Case | A sync that brings a new listed entry updates the inlined block | `Passed` |
+| `SLE-33` | `FR-06` | Edge Case | Antigravity warns near its file limit | `Passed` |
+| `SLE-34` | `FR-07` | Happy Path | A new connection pre-approves the two read tools only | `Passed` |
+| `SLE-35` | `FR-07` | Happy Path | Init preview lists the approval lines | `Passed` |
+| `SLE-36` | `FR-07` | Edge Case | Init leaves an existing server table unchanged | `Passed` |
+| `SLE-36b` | `FR-07` | Edge Case | Doctor prints the missing approval lines for an existing table | `Passed` |
+| `SLE-37` | `FR-08` | Happy Path | The search tool description asks for a retry in other words | `Passed` |
+| `SLE-38` | `FR-01` | Error Handling | An over-limit alias list in a committed entry fails compile | `Passed` |
+| `SLE-39` | `FR-06` | Happy Path | The guide explains the inlined block and its size limit | `Passed` |
+| `SLE-43` | `FR-06` | Happy Path | The Codex block carries the project-index instruction | `Passed` |
 
 ---
 

@@ -123,7 +123,7 @@ function measureSize(size: number) {
     };
     const baseline = estimateTokens(renderFullScaleInstructions(entries));
     // Use a stable example path so the count doesn't depend on the host's temp directory.
-    const instructions = getEngineSpecs()['claude-code'].renderBlock!('~/.config/faber-memory/state/MEMORY.md');
+    const instructions = getEngineSpecs()['claude-code'].renderBlock!('~/.config/faber-memory/state/MEMORY.md', '');
     const startup = compiled.estimatedTokens + estimateTokens(instructions) + estimateTokens(JSON.stringify(server.listTools()));
     const ranks = queries.map(({ direct, paraphrase }) => {
       const target = direct.replace(' ', '-');

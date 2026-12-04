@@ -140,14 +140,15 @@ function prepareLayout(root: string, layout: Layout, entries: MemoryEntry[]) {
     const indexPath = getCompiledL0Path(memoryHome);
     fs.mkdirSync(path.dirname(indexPath), { recursive: true });
     fs.writeFileSync(indexPath, compiled.output);
-    const instructions = getEngineSpecs().codex.renderBlock!(indexPath);
+    const instructions = getEngineSpecs().codex.renderBlock!(indexPath, compiled.output ?? '');
     fs.writeFileSync(path.join(codexHome, rulesFile), instructions);
     const server = new FaberMemoryMcpServer({ homeDir: memoryHome, cwd: workspace });
     const enabledTools = ['memory_search', 'memory_get'];
     const tools = server.listTools().filter(({ name }) => enabledTools.includes(name));
     if (tools.length !== enabledTools.length) throw new Error('Codex retrieval tools are unavailable');
     startup = {
-      instructions: estimateTokens(getEngineSpecs().codex.renderBlock!('~/.config/faber-memory/state/MEMORY.md')),
+      // The index is inlined in the block (09 FR-06); count it once, under index.
+      instructions: estimateTokens(getEngineSpecs().codex.renderBlock!('~/.config/faber-memory/state/MEMORY.md', '')),
       index: compiled.estimatedTokens,
       tools: estimateTokens(JSON.stringify(tools)),
     };

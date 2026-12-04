@@ -80,6 +80,8 @@ export interface EntryFrontmatter {
   superseded_by?: string;
   l0: L0Mode;
   last_verified?: string;
+  /** 09 FR-01: alternative phrasings a user might search with. */
+  aliases?: string[];
 }
 
 export interface MemoryEntry extends EntryFrontmatter {
@@ -116,6 +118,8 @@ export interface Proposal {
   summary: string;
   type: EntryType;
   tags: string[];
+  /** 09 FR-01: alternative phrasings. */
+  aliases?: string[];
   l0?: L0Mode;
   body: string;
   forceNew?: boolean;
@@ -149,4 +153,6 @@ export interface SearchResultItem {
   proposal_id?: string;
   shadowed?: boolean;
   shadow_warning?: string;
+  /** 09 FR-05: short body inlined for the top results. */
+  body?: string;
 }

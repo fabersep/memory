@@ -758,6 +758,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
             summary: nextSummary,
             type: nextType,
             tags: nextTags,
+            aliases: existing.aliases,
             status: nextStatus,
             superseded_by: existing.superseded_by,
             l0: nextL0,

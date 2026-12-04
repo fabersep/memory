@@ -1,3 +1,4 @@
+import { validateAliases } from './aliases.js';
 import {
   EntryFrontmatter,
   EntryStatus,
@@ -164,6 +165,18 @@ export function validateFrontmatter(
       ? raw.last_verified.trim()
       : undefined;
 
+  let aliases: string[] | undefined;
+  if (raw.aliases !== undefined && raw.aliases !== '') {
+    const list = Array.isArray(raw.aliases)
+      ? raw.aliases
+      : typeof raw.aliases === 'string'
+        ? raw.aliases.split(',')
+        : raw.aliases;
+    const checked = validateAliases(list);
+    if (checked.error) errors.push(`invalid "aliases": ${checked.error}`);
+    else if (checked.aliases && checked.aliases.length > 0) aliases = checked.aliases;
+  }
+
   if (errors.length > 0) {
     return { errors };
   }
@@ -177,6 +190,7 @@ export function validateFrontmatter(
       superseded_by,
       l0: rawL0 as L0Mode,
       last_verified,
+      ...(aliases ? { aliases } : {}),
     },
     errors: [],
   };
@@ -198,6 +212,7 @@ export function serializeEntryMarkdown(
     superseded_by?: string;
     l0?: L0Mode;
     last_verified?: string;
+    aliases?: string[];
   },
   body: string,
 ): string {
@@ -206,6 +221,11 @@ export function serializeEntryMarkdown(
   lines.push(`type: ${fm.type}`);
   if (fm.tags && fm.tags.length > 0) {
     lines.push(`tags: [${fm.tags.map((t) => quoteIfNeeded(t)).join(', ')}]`);
+  }
+  if (fm.aliases && fm.aliases.length > 0) {
+    // Block list, one quoted phrase per line (09 FR-01).
+    lines.push('aliases:');
+    for (const a of fm.aliases) lines.push(`  - ${JSON.stringify(a)}`);
   }
   if (fm.status && fm.status !== 'active') {
     lines.push(`status: ${fm.status}`);

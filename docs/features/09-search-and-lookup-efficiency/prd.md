@@ -16,12 +16,12 @@ last_updated: 2026-12-04
 
 | Capability | Target Release | Priority | Primary User / Caller | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| **Alternative phrasings (aliases) on entries and proposals** | `v0.7` | `P0 (Must Have)` | AI coding agent, maintainer | `Planned` |
-| **Field-weighted ranking and word-form matching** | `v0.7` | `P0 (Must Have)` | AI coding agent | `Planned` |
-| **Bounded search results with inlined short bodies** | `v0.7` | `P0 (Must Have)` | AI coding agent | `Planned` |
-| **Startup index written into the instruction file of engines without file import** | `v0.7` | `P0 (Must Have)` | User of an engine without file import (Antigravity, Codex) | `Planned` |
-| **Read-only tools pre-approved where the engine supports per-tool approval** | `v0.7` | `P1 (Should Have)` | User of such an engine (Codex today) | `Planned` |
-| **Search guidance for query rewriting** | `v0.7` | `P1 (Should Have)` | AI coding agent | `Planned` |
+| **Alternative phrasings (aliases) on entries and proposals** | `v0.7` | `P0 (Must Have)` | AI coding agent, maintainer | `Built` |
+| **Field-weighted ranking and word-form matching** | `v0.7` | `P0 (Must Have)` | AI coding agent | `Built` |
+| **Bounded search results with inlined short bodies** | `v0.7` | `P0 (Must Have)` | AI coding agent | `Built` |
+| **Startup index written into the instruction file of engines without file import** | `v0.7` | `P0 (Must Have)` | User of an engine without file import (Antigravity, Codex) | `Built` |
+| **Read-only tools pre-approved where the engine supports per-tool approval** | `v0.7` | `P1 (Should Have)` | User of such an engine (Codex today) | `Built` |
+| **Search guidance for query rewriting** | `v0.7` | `P1 (Should Have)` | AI coding agent | `Built` |
 
 ---
 

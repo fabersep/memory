@@ -127,6 +127,7 @@ export async function runHistoryCommand(
 
   const h = read();
   if (cmd === 'restore') {
+    if (!h.rows.length) throw new Error('No stored versions of ' + h.file + '. Nothing to restore.');
     const target = flags.version === undefined ? h.baseline : h.rows[versionNumber(flags.version) - 1];
     if (!target || target.hash === null)
       throw new Error('No restorable content at this version. Select a stored file with --version <n>.');

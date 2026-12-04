@@ -121,7 +121,7 @@ function interceptCli(f: Fixture, injection: string, ...args: string[]) {
   });
 }
 
-test('session capture, damage delivery on first error, read-only inspection and manual repair', (t) => {
+test('IFH-01/02/03/06/10/11/12/16/17/19/20/21/22/23/40/46/54/55: session capture, damage delivery on first error, read-only inspection and manual repair', (t) => {
   const f = fixture(t);
   for (const file of [f.file, f.gemini]) fs.writeFileSync(file, healthy);
   assert.equal(f.start().instructions, undefined);
@@ -153,7 +153,7 @@ test('session capture, damage delivery on first error, read-only inspection and 
   assert.equal(f.start().instructions, undefined);
 });
 
-test('retention pins healthy bytes through sticky size drops, restore keeps replaced bytes', (t) => {
+test('IFH-08/09/13/15/26/27/49/65: retention pins healthy bytes through sticky size drops, restore keeps replaced bytes', (t) => {
   const f = fixture(t);
   f.config(1);
   fs.writeFileSync(f.file, healthy);
@@ -176,7 +176,7 @@ test('retention pins healthy bytes through sticky size drops, restore keeps repl
   assert.equal(rows[0].trigger, 'restore');
 });
 
-test('rebuild preserves accepted deletion, empty versions and read-only commands', (t) => {
+test('IFH-18/24/28/33/37/47/52/56/60: rebuild preserves accepted deletion, empty versions and read-only commands', (t) => {
   const f = fixture(t);
   fs.writeFileSync(f.file, healthy);
   f.start();
@@ -206,7 +206,7 @@ test('rebuild preserves accepted deletion, empty versions and read-only commands
     assert.equal(fs.statSync(path.join(f.dir, name)).mode & 0o777, 0o600);
 });
 
-test('oversize accept and restore leave the live file, baseline and damage intact', (t) => {
+test('IFH-32/35/51/64: oversize accept and restore leave the live file, baseline and damage intact', (t) => {
   const f = fixture(t);
   fs.writeFileSync(f.file, healthy);
   f.config(0);
@@ -219,7 +219,7 @@ test('oversize accept and restore leave the live file, baseline and damage intac
   assert.equal(fs.statSync(f.file).size, 1024 * 1024 + 1);
 });
 
-test('init, undo, clear, restore symlink and no silent confirmation', (t) => {
+test('IFH-04/05/29/31/43/44/48/57/58/66: init, undo, clear, restore symlink and no silent confirmation', (t) => {
   const f = fixture(t);
   const target = path.join(f.root, 'dotfile');
   fs.writeFileSync(target, 'original');
@@ -242,7 +242,7 @@ test('init, undo, clear, restore symlink and no silent confirmation', (t) => {
   assert.match(f.ok('history', '--help'), /only the later/);
 });
 
-test('concurrent server starts deduplicate and confirmed reset clears history', async (t) => {
+test('IFH-36/38: concurrent server starts deduplicate and confirmed reset clears history', async (t) => {
   const f = fixture(t);
   fs.writeFileSync(f.file, 'new');
   await Promise.all(
@@ -266,7 +266,7 @@ test('concurrent server starts deduplicate and confirmed reset clears history', 
   assert.equal(f.list().length, 1);
 });
 
-test('restore rechecks file bytes, history revision and symlink destination after confirmation', async (t) => {
+test('IFH-53/61: restore rechecks file bytes, history revision and symlink destination after confirmation', async (t) => {
   const f = fixture(t);
   const other = path.join(f.root, 'other-target');
   fs.writeFileSync(other, 'damaged');
@@ -312,7 +312,7 @@ test('restore rechecks file bytes, history revision and symlink destination afte
   assert.equal(fs.readFileSync(other, 'utf8'), 'damaged');
 });
 
-test('missing marker fallback favors full managed block, default retention and intermediate writes', (t) => {
+test('IFH-07/25/33/63: missing marker fallback favors full managed block, default retention and intermediate writes', (t) => {
   const f = fixture(t);
   fs.writeFileSync(f.file, healthy);
   f.start();
@@ -331,7 +331,7 @@ test('missing marker fallback favors full managed block, default retention and i
   assert.equal(fs.readFileSync(f.file, 'utf8'), healthy + '11');
 });
 
-test('reset waits for a snapshot which has already read the live file', async (t) => {
+test('IFH-67: reset waits for a snapshot which has already read the live file', async (t) => {
   const f = fixture(t);
   fs.writeFileSync(f.file, 'pre-reset');
   const resume = await pauseCapture(t, f);
@@ -345,7 +345,7 @@ test('reset waits for a snapshot which has already read the live file', async (t
   assert.equal(f.list().length, 1);
 });
 
-test('failed history publication leaves the restore destination intact and startup operational', (t) => {
+test('IFH-34/50/64: failed history publication leaves the restore destination intact and startup operational', (t) => {
   const f = fixture(t);
   fs.writeFileSync(f.file, healthy);
   f.start();
@@ -498,6 +498,29 @@ for (const edited of [false, true]) {
   });
 }
 
+test('IFH-71: an unreadable pending promotion is discarded and capture, accept and restore keep working', (t) => {
+  const f = fixture(t);
+  fs.writeFileSync(f.file, healthy);
+  f.start();
+  fs.writeFileSync(path.join(f.dir, 'pending-restore'), '{not json');
+  fs.writeFileSync(f.file, 'broken');
+  const server = f.start();
+  assert.match(server.instructions, /managed block missing/);
+  assert.match(server.stderr, /Discarding unreadable pending/);
+  assert.equal(fs.existsSync(path.join(f.dir, 'pending-restore')), false);
+  const rows = f.list();
+  assert.equal(rows.length, 2, 'The damaged file is still captured');
+  assert.ok(rows[1].baseline);
+  fs.writeFileSync(path.join(f.dir, 'pending-restore'), '{not json');
+  f.ok('restore', engine, '--yes');
+  assert.equal(fs.readFileSync(f.file, 'utf8'), healthy);
+  fs.writeFileSync(path.join(f.dir, 'pending-restore'), '{not json');
+  fs.writeFileSync(f.file, 'accepted');
+  f.ok('history', engine, '--accept');
+  assert.ok(f.list()[0].baseline);
+  assert.equal(f.start().instructions, undefined);
+});
+
 test('IFH-72: a reused PID cannot keep a previous process ticket alive', (t) => {
   const f = fixture(t);
   fs.writeFileSync(f.file, 'first');
@@ -549,7 +572,7 @@ test('IFH-30: no stored history leaves existing live bytes unchanged on a failed
   fs.writeFileSync(f.file, 'original');
   const result = f.cli('restore', engine, '--yes');
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /No restorable content/);
+  assert.match(result.stderr, /No stored versions of .*Nothing to restore/);
   assert.equal(fs.readFileSync(f.file, 'utf8'), 'original');
   assert.deepEqual(f.list(), []);
 });
@@ -594,4 +617,34 @@ test('IFH-66: preview and no-op init keep the damaged instruction file and its b
   assert.deepEqual(f.list(), before);
   assert.match(f.start().instructions, /size drop.*restore claude-code/);
   assert.equal(f.list().find((row) => row.baseline)?.size, Buffer.byteLength(wired + 'extension'.repeat(400)));
+});
+
+test('IFH-59/62: project files, the live file mode and .bak stay outside history writes', (t) => {
+  const f = fixture(t);
+  const project = path.join(f.root, 'project');
+  fs.mkdirSync(project);
+  fs.writeFileSync(path.join(project, 'CLAUDE.md'), 'project rules');
+  fs.writeFileSync(f.file, healthy);
+  fs.chmodSync(f.file, 0o644);
+  fs.writeFileSync(f.file + '.bak', 'backup');
+  f.start();
+  assert.equal(fs.statSync(f.file).mode & 0o777, 0o644);
+  fs.writeFileSync(f.file, 'broken');
+  f.start();
+  assert.equal(fs.readFileSync(f.file, 'utf8'), 'broken');
+  assert.doesNotMatch(f.ok('history'), /project/);
+  f.ok('restore', engine, '--yes');
+  assert.equal(fs.readFileSync(f.file, 'utf8'), healthy);
+  assert.equal(fs.readFileSync(f.file + '.bak', 'utf8'), 'backup');
+  assert.equal(fs.statSync(f.file).mode & 0o777, 0o644);
+});
+
+test('IFH-41/42: README story and guide section describe recovery', () => {
+  const read = (name: string) => fs.readFileSync(new URL('../../' + name, import.meta.url), 'utf8');
+  assert.match(read('README.md'), /faber-memory restore claude-code/);
+  assert.match(read('README.md'), /Recover an overwritten instruction file/);
+  const guide = read('docs/guide.md');
+  assert.match(guide, /## Recover global instruction files/);
+  assert.match(guide, /only the later one is kept/);
+  assert.match(guide, /"history": \{"keep": 10\}/);
 });

@@ -308,6 +308,7 @@ This repository follows the [FaberSEP Spec](https://github.com/fabersep/spec) st
 - [02 Metrics and stats](features/02-metrics-and-stats/prd.md) and its [acceptance criteria](features/02-metrics-and-stats/acceptance_criteria.md)
 - [03 Personal remote](features/03-personal-remote/prd.md) and its [acceptance criteria](features/03-personal-remote/acceptance_criteria.md)
 - [06 User-dictated memory](features/06-user-dictated-memory/prd.md) and its [acceptance criteria](features/06-user-dictated-memory/acceptance_criteria.md)
+- [07 Instruction-file history](features/07-instruction-file-history/prd.md) and its [acceptance criteria](features/07-instruction-file-history/acceptance_criteria.md)
 
 ## Recover global instruction files
 
@@ -338,3 +339,11 @@ restore or clear, pass `--yes`. Reset removes both engines’ local histories.
 
 Set `"history": {"keep": 10}` in `config.json` to change retention. Valid values
 are integers from 1 to 100. The baseline is kept even when older than that window.
+
+History writers take turns through a small lock directory next to the memory
+configuration directory, for example `~/.config/faber-memory.instruction-history-locks`.
+It sits outside that directory so `reset` can hold the lock while it deletes the
+configuration directory, and it stays after `reset`. It holds only empty ticket
+files. The parent directory must be writable: if the lock cannot be created,
+session start still warns about damage but saves no version, and `restore`,
+`--accept` and `--clear` fail until it can.

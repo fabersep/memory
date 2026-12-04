@@ -424,10 +424,17 @@ export class InstructionHistory {
   recoverRestore(live: Live): boolean {
     const text = this.readPendingRestore();
     if (text === undefined) return false;
-    const pending = restorePromotion(text);
-    const target = this.rows.find((row) => row.id === pending.id);
+    let pending: RestorePromotion | undefined;
+    try {
+      pending = restorePromotion(text);
+    } catch {
+      // An unreadable promotion cannot be matched to a version. Drop it so
+      // capture, accept and restore keep working with normal damage checks.
+      console.error('Discarding unreadable pending instruction history promotion for ' + this.engine);
+    }
+    const target = pending && this.rows.find((row) => row.id === pending.id);
     if (
-      target && live.bytes !== null && target.hash === live.hash &&
+      pending && target && live.bytes !== null && target.hash === live.hash &&
       pending.destinationHash === hash(live.destination) && this.bytes(target.id)?.equals(live.bytes)
     ) {
       this.publishRestore(target);

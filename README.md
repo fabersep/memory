@@ -28,11 +28,23 @@ FaberSEP Memory started from a common setup: several AI tools on a workstation, 
 | **History and undo** | Usually none | Every change is a Git commit |
 | **Recover an overwritten instruction file** | Depends on the tool | Restore a saved local version with one command |
 | **Team use** | Not shareable | Optional private team repo |
-| **Context cost** | Grows with the file | A fixed-size index (max ~1,500 tokens); details fetched on demand |
+| **Context loading** | Depends on the agent and its memory layout | A startup index capped at ~1,500 tokens by default, with details fetched on demand |
 
 If you use one tool on one machine and are happy with its memory, you don't need this.
 
 Suppose an agent overwrites your global Claude instructions. At the next session, FaberSEP Memory tells the agent to let you know. It kept the earlier file on your machine. Run `faber-memory restore claude-code`, review the changes, and confirm to bring it back.
+
+## How memory scales
+
+A local test compared loading every rule from one Markdown file with loading FaberSEP's startup index and tools. Counts are estimated memory tokens.
+
+| Stored rules | Full Markdown | FaberSEP at startup | FaberSEP with one lookup |
+| ---: | ---: | ---: | ---: |
+| 20 | 1,376 | 977 | 2,261 |
+| 100 | 6,926 | 2,156 | 3,666 |
+| 300 | 20,876 | 2,156 | 4,233 |
+
+At 300 rules, FaberSEP used about **90% less at startup** and **80% less with one lookup**. At 20 rules, loading the full file used fewer tokens than starting FaberSEP and doing one lookup. Direct keyword queries found the right rule first in all five cases at every size. At 300 rules, none of the five paraphrases found it in the top five. [Method and benchmark results](docs/benchmark.md)
 
 ## What `init` changes, and how your agent finds it
 

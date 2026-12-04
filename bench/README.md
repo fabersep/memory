@@ -30,3 +30,32 @@ node dist/bench/run.js --dry           # list the cells that would run
 | `run.ts` | Runner: homes, fixture, sessions, owner steps, resume |
 | `guard.ts` | Real-home guard: snapshot, restore, deny rules |
 | `fixture/` | The small project every session works on |
+
+## Measure memory payload as the rule store grows
+
+```bash
+npm run build
+node dist/bench/scale.js
+```
+
+The component benchmark compiles temporary Git stores at 20, 100 and 300 rules, calls the production MCP handlers and prints a Markdown table. It compares full-file startup payload with FaberSEP's index and tool overhead, and reports search ranks and estimated payload for one lookup. It runs without a model account. See the [recorded results](../docs/benchmark.md).
+
+## Check the Codex scale pilot offline
+
+```bash
+npm run build
+node dist/bench/codex-pilot.js
+node dist/bench/codex-pilot.js --wire-check
+```
+
+The preflight builds isolated Codex homes and workspaces for A, B2 and C at 20 and 300 rules. It checks task scoring, rule placement, available CLI configuration, retrieval from the synthetic FaberSEP store, and startup payload estimates. The optional wire check captures Codex's first prepared request on a loopback-only endpoint. It records the model and effort, verifies instruction placement and records whether the request exposes the FaberSEP tools. Neither command contacts a model provider.
+
+The B layout is unavailable until its native memory can be seeded and verified. Follow the [benchmark evidence requirements](../docs/features/08-benchmark-evidence/prd.md) for the live pilot and report pilot results separately from confirmation.
+
+For an authorized pilot on an existing ChatGPT subscription with paid credits and automatic reload disabled, run:
+
+```bash
+node dist/bench/codex-pilot.js --live-included --confirm-no-paid-credits-or-auto-reload
+```
+
+The runner uses 18 reserved session slots and a 15-minute deadline, counts interrupted attempts against the reservation, limits each session to 45 seconds, and stops on provider limits. It starts with complete task comparisons at 300 rules. It stages the CLI's file-based ChatGPT login inside each temporary Codex home and restricts agent filesystem access to the synthetic workspace, store, and required runtime files. Raw events and artifacts stay in the private results directory printed by the runner.

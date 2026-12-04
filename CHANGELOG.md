@@ -2,6 +2,13 @@
 
 All notable changes to `@fabersep/memory`. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.6.0](https://github.com/fabersep/memory/compare/v0.5.2...v0.6.0) (2026-12-04)
+
+
+### Features
+
+* keep and restore local instruction file history ([#27](https://github.com/fabersep/memory/issues/27)) ([f9b39da](https://github.com/fabersep/memory/commit/f9b39dafd79c90a2217ac4d1121b59f2056dc827))
+
 ## [0.5.2](https://github.com/fabersep/memory/compare/v0.5.1...v0.5.2) (2026-12-03)
 
 

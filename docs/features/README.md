@@ -12,3 +12,4 @@
 | `08` | Benchmark evidence: model-driven scale, cache, cost and portability | [prd.md](08-benchmark-evidence/prd.md) | [acceptance_criteria.md](08-benchmark-evidence/acceptance_criteria.md) | `Approved` |
 | `09` | Search and lookup efficiency: aliases, weighted ranking, bounded results, inline index for engines without file import | [prd.md](09-search-and-lookup-efficiency/prd.md) | [acceptance_criteria.md](09-search-and-lookup-efficiency/acceptance_criteria.md) | `Draft` |
 | `10` | Category tree index: every listed entry reachable from the startup index at any store size, reusable summary tree library | [prd.md](10-category-tree-index/prd.md) | [acceptance_criteria.md](10-category-tree-index/acceptance_criteria.md) | `Draft` |
+| `11` | Spaces: default space plus named spaces on everywhere or per project, write target, precedence, move, settings export/import | [prd.md](11-spaces/prd.md) | [acceptance_criteria.md](11-spaces/acceptance_criteria.md) | `Draft` |

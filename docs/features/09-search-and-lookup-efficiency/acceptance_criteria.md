@@ -43,6 +43,9 @@ last_updated: 2026-12-04
 | `SLE-20` | `FR-05` | Edge Case | A second result below 90% gets no body | `Pending` |
 | `SLE-21` | `FR-05` | Edge Case | An empty-query listing has no bodies | `Pending` |
 | `SLE-21b` | `FR-05` | Edge Case | A pending proposal in results carries no body | `Pending` |
+| `SLE-40` | `FR-05` | Edge Case | A leading pending proposal does not take a body slot | `Pending` |
+| `SLE-41` | `FR-05` | Edge Case | A body of exactly 250 estimated tokens is inlined | `Pending` |
+| `SLE-42` | `FR-05` | Edge Case | A body of 251 estimated tokens is not inlined | `Pending` |
 | `SLE-22` | `FR-06` | Happy Path | Init writes the compiled index into the inlined block | `Pending` |
 | `SLE-22b` | `FR-06` | Happy Path | Both engines without file import get the inlined block; Claude Code keeps its import | `Pending` |
 | `SLE-23` | `FR-06` | Happy Path | Compile updates the inlined block when the index changes | `Pending` |
@@ -64,7 +67,7 @@ last_updated: 2026-12-04
 | `SLE-32` | `FR-06` | Edge Case | A direct save updates the inlined block | `Pending` |
 | `SLE-32b` | `FR-06` | Edge Case | Approving a proposal updates the inlined block | `Pending` |
 | `SLE-32c` | `FR-06` | Edge Case | A sync that brings a new listed entry updates the inlined block | `Pending` |
-| `SLE-33` | `FR-06` | Edge Case | Antigravity keeps its read block | `Pending` |
+| `SLE-33` | `FR-06` | Edge Case | Antigravity warns near its file limit | `Pending` |
 | `SLE-34` | `FR-07` | Happy Path | A new connection pre-approves the two read tools only | `Pending` |
 | `SLE-35` | `FR-07` | Happy Path | Init preview lists the approval lines | `Pending` |
 | `SLE-36` | `FR-07` | Edge Case | Init leaves an existing server table unchanged | `Pending` |
@@ -72,6 +75,7 @@ last_updated: 2026-12-04
 | `SLE-37` | `FR-08` | Happy Path | The search tool description asks for a retry in other words | `Pending` |
 | `SLE-38` | `FR-01` | Error Handling | An over-limit alias list in a committed entry fails compile | `Pending` |
 | `SLE-39` | `FR-06` | Happy Path | The guide explains the inlined block and its size limit | `Pending` |
+| `SLE-43` | `FR-06` | Happy Path | The Codex block carries the project-index instruction | `Pending` |
 
 ---
 
@@ -228,6 +232,21 @@ last_updated: 2026-12-04
 - **WHEN:** an agent searches that query with pending proposals included
 - **THEN:** the proposal's result has no body
 
+#### Scenario SLE-40: A leading pending proposal does not take a body slot
+- **GIVEN:** a pending proposal ranked first and two active entries ranked next with equal scores and short bodies
+- **WHEN:** an agent searches with pending proposals included
+- **THEN:** both active entries include their bodies and the proposal has none
+
+#### Scenario SLE-41: A body of exactly 250 estimated tokens is inlined
+- **GIVEN:** a top result whose body is exactly 1,000 bytes
+- **WHEN:** an agent searches for it
+- **THEN:** the result includes the body
+
+#### Scenario SLE-42: A body of 251 estimated tokens is not inlined
+- **GIVEN:** a top result whose body is exactly 1,001 bytes
+- **WHEN:** an agent searches for it
+- **THEN:** the result has no body
+
 ### Group E: Inlined startup index (FR-06)
 
 Unless a scenario names an engine, it holds for every engine without file import (Antigravity and Codex today), and "the instruction file" is that engine's global instruction file.
@@ -313,12 +332,12 @@ Unless a scenario names an engine, it holds for every engine without file import
 - **THEN:** the output shows the Codex block size in bytes and estimated tokens
 
 #### Scenario SLE-31b: A large Codex global file gives no size warning
-- **GIVEN:** a Codex global instruction file that grows to 17,000 bytes when compile writes the new block
+- **GIVEN:** a Codex global instruction file that grows to 36,000 bytes when compile writes the new block
 - **WHEN:** the user runs `faber-memory compile`
 - **THEN:** compile exits 0, the block holds the whole index, and no size warning is printed for Codex
 
 #### Scenario SLE-31c: Init with a failing compile writes no inlined block
-- **GIVEN:** a store whose listed entries exceed the index budget and an instruction file without a block
+- **GIVEN:** a committed entry whose text holds the managed-block markers, and an instruction file without a block
 - **WHEN:** the user runs `faber-memory init` for that engine
 - **THEN:** init reports the compile error and the instruction file is unchanged
 
@@ -337,10 +356,15 @@ Unless a scenario names an engine, it holds for every engine without file import
 - **WHEN:** the user runs `faber-memory sync`
 - **THEN:** the inlined block contains the new entry's index line
 
-#### Scenario SLE-33: Antigravity keeps its read block
-- **GIVEN:** an Antigravity connection
-- **WHEN:** the user runs `faber-memory init` and then `faber-memory compile`
-- **THEN:** the Antigravity managed block still tells the agent to read the index file and holds no index text
+#### Scenario SLE-33: Antigravity warns near its file limit
+- **GIVEN:** an Antigravity global instruction file that grows to 25,000 bytes when compile writes the new block
+- **WHEN:** the user runs `faber-memory compile`
+- **THEN:** compile exits 0 and prints a size warning naming Antigravity and its 24,000-byte limit
+
+#### Scenario SLE-43: The Codex block carries the project-index instruction
+- **GIVEN:** Codex initialised
+- **WHEN:** the user runs `faber-memory compile`
+- **THEN:** the Codex block holds the compiled index and the instruction to fetch `index:project` once inside a Git repository
 
 ### Group F: Read-tool pre-approval (FR-07)
 

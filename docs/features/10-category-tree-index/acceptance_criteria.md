@@ -25,7 +25,7 @@ last_updated: 2026-12-04
 | `CTI-007` | `FR-01` | Edge Case | The feature 06 floor keeps always | `Pending` |
 | `CTI-008` | `FR-01` | Edge Case | The feature 06 floor still raises agent rules | `Pending` |
 | `CTI-009` | `FR-01` | Edge Case | Existing entries keep their meaning | `Pending` |
-| `CTI-010` | `FR-02` | Happy Path | A store that fits compiles to the same bytes as before | `Pending` |
+| `CTI-010` | `FR-02` | Happy Path | A store that fits compiles to the same bytes as feature 11's flat output | `Pending` |
 | `CTI-011` | `FR-02` | Happy Path | Overflow without a tree does not fail compile | `Pending` |
 | `CTI-012` | `FR-02` | Happy Path | Overflow writes the closing line | `Pending` |
 | `CTI-013` | `FR-02` | Edge Case | Overflow keeps the identifier order and fills the budget | `Pending` |
@@ -38,6 +38,7 @@ last_updated: 2026-12-04
 | `CTI-020` | `FR-02` | Happy Path | A direct save is not held back by listed overflow | `Pending` |
 | `CTI-021` | `FR-02` | Error Handling | A direct save is staged when pinned entries would overflow | `Pending` |
 | `CTI-192` | `FR-02` | Edge Case | Three flat spaces share the flat budget | `Pending` |
+| `CTI-204` | `FR-02` | Edge Case | Pinned entries that fill the budget exactly still get the closing line | `Pending` |
 | `CTI-022` | `FR-03` | Happy Path | The tree is read from the committed state | `Pending` |
 | `CTI-023` | `FR-03` | Error Handling | An invalid category slug makes the tree invalid | `Pending` |
 | `CTI-024` | `FR-03` | Error Handling | Duplicate category identifiers make the tree invalid | `Pending` |
@@ -85,6 +86,8 @@ last_updated: 2026-12-04
 | `CTI-065` | `FR-05` | Error Handling | An unknown category is reported, the rest returned | `Pending` |
 | `CTI-066` | `FR-05` | Happy Path | Tool descriptions explain category identifiers | `Pending` |
 | `CTI-067` | `FR-05` | Happy Path | Category opens are recorded | `Pending` |
+| `CTI-194` | `FR-05` | Edge Case | A member held by two active spaces is space-qualified | `Pending` |
+| `CTI-195` | `FR-05` | Error Handling | A category of an inactive space is not found | `Pending` |
 | `CTI-068` | `FR-06` | Happy Path | A category matches a search | `Pending` |
 | `CTI-069` | `FR-06` | Edge Case | At most 3 categories, outside the entry limit | `Pending` |
 | `CTI-070` | `FR-06` | Edge Case | Categories never take inlined-body slots | `Pending` |
@@ -129,6 +132,10 @@ last_updated: 2026-12-04
 | `CTI-109` | `FR-08` | Error Handling | A secret in a description is rejected | `Pending` |
 | `CTI-110` | `FR-08` | Error Handling | An interrupted build leaves nothing | `Pending` |
 | `CTI-111` | `FR-08` | Happy Path | A successful build creates a proposal and a summary | `Pending` |
+| `CTI-196` | `FR-08` | Happy Path | Spaces that overflow together need a tree | `Pending` |
+| `CTI-197` | `FR-08` | Error Handling | A merge round without progress stops the build | `Pending` |
+| `CTI-198` | `FR-08` | Edge Case | An oversized leaf after two passes is accepted with a warning | `Pending` |
+| `CTI-199` | `FR-08` | Error Handling | A user client without access settings needs confirmation | `Pending` |
 | `CTI-112` | `FR-09` | Happy Path | Approving an entry places it in the same commit | `Pending` |
 | `CTI-113` | `FR-09` | Happy Path | An entry that fits nowhere goes to General | `Pending` |
 | `CTI-114` | `FR-09` | Happy Path | General splits like any leaf | `Pending` |
@@ -149,11 +156,17 @@ last_updated: 2026-12-04
 | `CTI-129` | `FR-09` | Happy Path | A large General suggests a full build | `Pending` |
 | `CTI-130` | `FR-09` | Happy Path | Many update-created leaves suggest a full build | `Pending` |
 | `CTI-131` | `FR-09` | Happy Path | Team pull request mode keeps entry pull requests free of tree changes | `Pending` |
-| `CTI-132` | `FR-09` | Happy Path | In team pull request mode tree update opens its own pull request | `Pending` |
+| `CTI-132` | `FR-09` | Happy Path | In pull request mode the tree goes on its own branch | `Pending` |
 | `CTI-133` | `FR-09` | Error Handling | A fallback to a pull request branch drops the tree change | `Pending` |
 | `CTI-134` | `FR-09` | Happy Path | Team direct push carries the tree change with the entry | `Pending` |
 | `CTI-135` | `FR-09` | Error Handling | A team push rejected over the tree file pushes the entry alone | `Pending` |
 | `CTI-136` | `FR-09` | Happy Path | Auto-update defaults depend on the store | `Pending` |
+| `CTI-200` | `FR-09` | Edge Case | A dictated save left out of the index says so | `Pending` |
+| `CTI-201` | `FR-09` | Edge Case | Auto-update over the input cap is skipped | `Pending` |
+| `CTI-202` | `FR-09` | Error Handling | No client means no automatic placement | `Pending` |
+| `CTI-205` | `FR-09` | Edge Case | A flat-mode dictated save left out of the index says so | `Pending` |
+| `CTI-206` | `FR-09` | Edge Case | An update can place an entry in a category that is still dropped | `Pending` |
+| `CTI-208` | `FR-09` | Edge Case | An approve run that reaches the input cap during repair stops | `Pending` |
 | `CTI-137` | `FR-10` | Happy Path | A build does not change the active store | `Pending` |
 | `CTI-138` | `FR-10` | Happy Path | Review shows a readable tree change | `Pending` |
 | `CTI-139` | `FR-10` | Happy Path | Approving a personal tree proposal commits it | `Pending` |
@@ -163,6 +176,8 @@ last_updated: 2026-12-04
 | `CTI-143` | `FR-10` | Edge Case | Entries added since the build stay unplaced | `Pending` |
 | `CTI-144` | `FR-10` | Error Handling | A proposal that no longer passes the checks is refused | `Pending` |
 | `CTI-145` | `FR-10` | Edge Case | Only one tree proposal per scope | `Pending` |
+| `CTI-203` | `FR-10` | Error Handling | A tree proposal built on an older tree is refused | `Pending` |
+| `CTI-207` | `FR-10` | Edge Case | An oversized leaf is approved with a warning and opens whole | `Pending` |
 | `CTI-146` | `FR-11` | Happy Path | Creating a category in the web UI makes a proposal | `Pending` |
 | `CTI-147` | `FR-11` | Happy Path | Moving an entry in the web UI makes a proposal | `Pending` |
 | `CTI-148` | `FR-11` | Happy Path | The page shows the rendered section and size while editing | `Pending` |
@@ -200,6 +215,9 @@ last_updated: 2026-12-04
 | `CTI-180` | `FR-07` | Happy Path | A user client definition is detected and used | `Pending` |
 | `CTI-181` | `FR-07` | Happy Path | A user definition replaces a built-in one of the same name | `Pending` |
 | `CTI-182` | `FR-07` | Happy Path | Detection follows the default order | `Pending` |
+| `CTI-209` | `FR-07` | Error Handling | --yes does not confirm an unrestricted user client | `Pending` |
+| `CTI-210` | `FR-07` | Error Handling | A changed user client is confirmed again | `Pending` |
+| `CTI-211` | `FR-07` | Error Handling | A prompt failing hygiene is not sent | `Pending` |
 | `CTI-183` | `FR-15` | Error Handling | A malformed user client definition fails compile | `Pending` |
 | `CTI-184` | `FR-17` | Happy Path | Init asks for the tree client and model as a numbered list | `Pending` |
 | `CTI-185` | `FR-17` | Happy Path | Init asks for auto-update per store | `Pending` |
@@ -273,9 +291,9 @@ last_updated: 2026-12-04
 
 ### Group B: Flat mode and safeguards (FR-02)
 
-#### Scenario CTI-010: A store that fits compiles to the same bytes as before
+#### Scenario CTI-010: A store that fits compiles to the same bytes as feature 11's flat output
 - **GIVEN:** a store whose pinned and listed lines fit the flat budget
-- **WHEN:** the user runs `faber-memory compile` with this version and with the previous version
+- **WHEN:** the user runs `faber-memory compile` with and without this feature
 - **THEN:** the two index files are byte-identical
 
 #### Scenario CTI-011: Overflow without a tree does not fail compile
@@ -291,7 +309,7 @@ last_updated: 2026-12-04
 #### Scenario CTI-013: Overflow keeps the identifier order and fills the budget
 - **GIVEN:** a scope with no tree whose listed lines exceed the flat budget
 - **WHEN:** the user runs `faber-memory compile`
-- **THEN:** the printed lines are the first ones in identifier order and the index with the closing line stays within the flat budget
+- **THEN:** the printed lines are the first ones in identifier order, the pinned and listed lines stay within the flat budget, and the closing line follows them
 
 #### Scenario CTI-014: Two overflowing flat scopes share the flat budget
 - **GIVEN:** both scopes without trees, each with listed lines larger than half of what the pinned entries leave
@@ -334,10 +352,14 @@ last_updated: 2026-12-04
 - **THEN:** the memory is staged with the reason that pinned entries are full
 
 #### Scenario CTI-192: Three flat spaces share the flat budget
-- **GIVEN:** the default space and spaces alpha and beta on everywhere, all flat and overflowing, with 900 tokens of flat budget left after pinned entries
+- **GIVEN:** the default space and spaces alpha and beta on everywhere, all flat and overflowing, with 1,000 tokens of flat budget left after pinned entries and each needing more than 400
 - **WHEN:** the global index is compiled
-- **THEN:** each space shows listed lines worth at most 300 tokens and the closing line is written once
+- **THEN:** the first space in section order gets a 334-token share, the other two 333 each, and the closing line is written once
 
+#### Scenario CTI-204: Pinned entries that fill the budget exactly still get the closing line
+- **GIVEN:** pinned entries that use exactly the flat budget and one listed entry
+- **WHEN:** the index is compiled
+- **THEN:** compile succeeds, the listed line is left out and the closing line is written after the budget
 
 ### Group C: Tree file (FR-03)
 
@@ -582,6 +604,15 @@ last_updated: 2026-12-04
 - **WHEN:** the agent opens a category
 - **THEN:** the local metrics ledger has a category-open record
 
+#### Scenario CTI-194: A member held by two active spaces is space-qualified
+- **GIVEN:** a leaf in space acme whose member `deploy-rule` also exists in the default space, both active
+- **WHEN:** the agent calls `memory_get` with that leaf
+- **THEN:** the member line reads `acme:deploy-rule`
+
+#### Scenario CTI-195: A category of an inactive space is not found
+- **GIVEN:** space acme enabled only in project A, with leaf `cat:acme:billing`
+- **WHEN:** an agent in project B calls `memory_get` with `cat:acme:billing`
+- **THEN:** it is reported as not found
 
 ### Group F: Categories in search (FR-06)
 
@@ -698,6 +729,20 @@ last_updated: 2026-12-04
 - **WHEN:** the user runs `faber-memory tree status`
 - **THEN:** Codex with its cheapest known model is shown as the client to be used
 
+#### Scenario CTI-209: --yes does not confirm an unrestricted user client
+- **GIVEN:** a user client definition without access settings, never confirmed
+- **WHEN:** the user runs `faber-memory tree build --yes`
+- **THEN:** no model is called and the output asks for an interactive confirmation
+
+#### Scenario CTI-210: A changed user client is confirmed again
+- **GIVEN:** a confirmed user client definition whose command was then changed
+- **WHEN:** the user runs `faber-memory tree build` on an interactive terminal
+- **THEN:** the warning and confirmation are shown again before any call
+
+#### Scenario CTI-211: A prompt failing hygiene is not sent
+- **GIVEN:** a stand-in client and an entry summary that holds a machine-specific path
+- **WHEN:** the user runs `faber-memory tree build --yes`
+- **THEN:** the build stops naming the hygiene problem and the client receives nothing
 
 ### Group H: Full build (FR-08)
 
@@ -826,6 +871,25 @@ last_updated: 2026-12-04
 - **WHEN:** the user runs `faber-memory tree build --yes`
 - **THEN:** a pending tree proposal exists and the output gives the number of categories, levels and the largest leaves
 
+#### Scenario CTI-196: Spaces that overflow together need a tree
+- **GIVEN:** three spaces on everywhere that each fit the flat budget alone but overflow it together
+- **WHEN:** the user runs `faber-memory tree build acme`
+- **THEN:** the build goes ahead without `--force`
+
+#### Scenario CTI-197: A merge round without progress stops the build
+- **GIVEN:** a stand-in client whose merge answer keeps every group separate, and group titles and descriptions that exceed one batch
+- **WHEN:** the user runs a build that needs a second merge round
+- **THEN:** the build stops with a message after that round and nothing changes on disk or in Git
+
+#### Scenario CTI-198: An oversized leaf after two passes is accepted with a warning
+- **GIVEN:** a stand-in client whose splits leave one leaf over the leaf limit
+- **WHEN:** the build finishes
+- **THEN:** the tree proposal is created and the output reports that leaf
+
+#### Scenario CTI-199: A user client without access settings needs confirmation
+- **GIVEN:** a user client definition that does not say how file access is turned off
+- **WHEN:** the user runs `faber-memory tree build`
+- **THEN:** a warning says the client may read local files and nothing is sent until the user confirms
 
 ### Group I: Update (FR-09)
 
@@ -929,10 +993,10 @@ last_updated: 2026-12-04
 - **WHEN:** the user approves a new team entry
 - **THEN:** the pull request contains only the entry, no model call was made, and the entry is unplaced
 
-#### Scenario CTI-132: In team pull request mode tree update opens its own pull request
-- **GIVEN:** a team scope in pull request mode with unplaced entries and a stand-in client
+#### Scenario CTI-132: In pull request mode the tree goes on its own branch
+- **GIVEN:** a space in `pr` mode on a plain Git server, with unplaced entries and a stand-in client
 - **WHEN:** the user runs `faber-memory tree update --yes` and approves the tree proposal
-- **THEN:** a separate pull request with only the tree change is opened
+- **THEN:** a proposal branch whose only change is the tree file is pushed, and the remote and branch name are printed
 
 #### Scenario CTI-133: A fallback to a pull request branch drops the tree change
 - **GIVEN:** a team scope in submit mode `auto` whose push is refused by branch protection, a tree and a stand-in client
@@ -954,6 +1018,35 @@ last_updated: 2026-12-04
 - **WHEN:** the user runs `faber-memory tree status`
 - **THEN:** auto-update shows on for personal and off for the team store
 
+#### Scenario CTI-200: A dictated save left out of the index says so
+- **GIVEN:** a full index in tree mode whose unplaced lines no longer fit, and direct save on
+- **WHEN:** the user dictates a rule
+- **THEN:** it is saved, the reply says it is not in the startup index now, is reachable through search, and that `faber-memory tree update` may place it in a shown category, and compile warns
+
+#### Scenario CTI-201: Auto-update over the input cap is skipped
+- **GIVEN:** auto-update on and an approve run whose placement input exceeds the input cap
+- **WHEN:** the user approves
+- **THEN:** the entries are approved and unplaced, no model is called, and the output names `faber-memory tree update`
+
+#### Scenario CTI-202: No client means no automatic placement
+- **GIVEN:** "none for now" chosen at init, a detected client on the path, an existing tree and auto-update on
+- **WHEN:** the user approves a new listed entry, and later runs `faber-memory tree update --yes`
+- **THEN:** no model is called in either case and the entry stays unplaced
+
+#### Scenario CTI-205: A flat-mode dictated save left out of the index says so
+- **GIVEN:** a flat index whose listed lines fill the flat budget, no tree, and direct save on
+- **WHEN:** the user dictates a rule
+- **THEN:** it is saved and the reply says it is not in the startup index now and is reachable through search
+
+#### Scenario CTI-206: An update can place an entry in a category that is still dropped
+- **GIVEN:** a tree whose slice already drops the last category, and a dictated entry that belongs there
+- **WHEN:** the user runs `faber-memory tree update` and approves it
+- **THEN:** the entry is a member of that category, the category is still not shown, and compile warns
+
+#### Scenario CTI-208: An approve run that reaches the input cap during repair stops
+- **GIVEN:** auto-update on, an input cap of 10,000, placement calls of 6,000 estimated tokens in total, and a leaf split whose call would bring the run to 12,000
+- **WHEN:** the user approves
+- **THEN:** the split call never reaches the client, the entries are approved and unplaced, no tree change is committed, and the output names `faber-memory tree update`
 
 ### Group J: Tree proposals (FR-10)
 
@@ -975,7 +1068,7 @@ last_updated: 2026-12-04
 #### Scenario CTI-140: Approving a team tree proposal follows the submit mode
 - **GIVEN:** a pending team tree proposal and submit mode `pr`
 - **WHEN:** the user approves it
-- **THEN:** a pull request with the tree change is opened and the index is unchanged until it merges
+- **THEN:** a proposal branch holding only the tree change is pushed, its pull request link is printed, and the index is unchanged until it merges
 
 #### Scenario CTI-141: Rejecting discards it
 - **GIVEN:** a pending tree proposal
@@ -993,7 +1086,7 @@ last_updated: 2026-12-04
 - **THEN:** the new entry is unplaced in the committed tree
 
 #### Scenario CTI-144: A proposal that no longer passes the checks is refused
-- **GIVEN:** a pending tree proposal whose leaf would exceed the limit after later changes
+- **GIVEN:** a pending tree proposal one of whose members was renamed to an identifier that another member already uses after later changes
 - **WHEN:** the user approves it
 - **THEN:** the approve fails, tells the user to run `faber-memory tree update`, and nothing is committed
 
@@ -1002,6 +1095,15 @@ last_updated: 2026-12-04
 - **WHEN:** the user runs `faber-memory tree build` again and confirms the replacement
 - **THEN:** exactly one tree proposal is pending, the new one
 
+#### Scenario CTI-203: A tree proposal built on an older tree is refused
+- **GIVEN:** a pending tree proposal built from tree T, and a tree change built from T by another maintainer approved and pulled in by sync
+- **WHEN:** the user approves the pending proposal
+- **THEN:** the approval is refused and the message says to build or update again
+
+#### Scenario CTI-207: An oversized leaf is approved with a warning and opens whole
+- **GIVEN:** the tree proposal of CTI-198 with one leaf over the leaf limit
+- **WHEN:** the user approves it and an agent opens that leaf with `memory_get`
+- **THEN:** the approve warns naming the leaf, and the answer lists all its member lines
 
 ### Group K: Manual editing (FR-11)
 
@@ -1236,4 +1338,4 @@ last_updated: 2026-12-04
 #### Scenario CTI-191: Init "none for now" stores no client
 - **GIVEN:** an interactive terminal and Codex on the path
 - **WHEN:** the user runs `faber-memory init` and picks "none for now"
-- **THEN:** no tree client or model is stored and `faber-memory tree status` shows Codex as the client that would be used by default
+- **THEN:** no tree client or model is stored and `faber-memory tree status` shows that no model is used

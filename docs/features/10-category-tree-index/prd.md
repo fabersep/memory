@@ -2,13 +2,13 @@
 id: feature.category-tree-index.prd
 type: prd
 feature: category-tree-index
-status: draft
+status: approved
 last_updated: 2026-12-04
 ---
 
 # FaberSEP Memory: Category Tree Index — Product Requirements Document (PRD)
 
-> **Purpose:** Keeps every listed memory entry reachable from the startup index (L0) however large the store grows. When the entries no longer fit as one line each, they are grouped into a small tree of described categories that a model proposes and the user approves; the startup index shows the categories and the agent opens the one it needs (**WHAT** and **WHY**). The grouping logic is a separate, reusable library inside this repository. Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md) (`CTI-` prefix). Stores are **spaces** as defined by [feature 11](../11-spaces/prd.md): the default space (`personal`) and any named space; each startup index (the global one and each project index) renders its own spaces with the rules below. Search changes live in [feature 09](../09-search-and-lookup-efficiency/prd.md); measurement lives in [feature 08](../08-benchmark-evidence/prd.md).
+> **Approved 2026-12-04.** Keeps every listed memory entry reachable from the startup index (L0) however large the store grows. When the entries no longer fit as one line each, they are grouped into a small tree of described categories that a model proposes and the user approves; the startup index shows the categories and the agent opens the one it needs (**WHAT** and **WHY**). The grouping logic is a separate, reusable library inside this repository. Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md) (`CTI-` prefix). Stores are **spaces** as defined by [feature 11](../11-spaces/prd.md): the default space (`personal`) and any named space; each startup index (the global one and each project index) renders its own spaces with the rules below. Search changes live in [feature 09](../09-search-and-lookup-efficiency/prd.md); measurement lives in [feature 08](../08-benchmark-evidence/prd.md).
 
 ---
 

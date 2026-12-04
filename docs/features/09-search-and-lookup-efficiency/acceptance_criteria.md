@@ -2,7 +2,7 @@
 id: feature.search-and-lookup-efficiency.acceptance_criteria
 type: acceptance_criteria
 feature: search-and-lookup-efficiency
-status: draft
+status: approved
 last_updated: 2026-12-04
 ---
 

@@ -2,7 +2,7 @@
 id: feature.category-tree-index.acceptance_criteria
 type: acceptance_criteria
 feature: category-tree-index
-status: draft
+status: approved
 last_updated: 2026-12-04
 ---
 

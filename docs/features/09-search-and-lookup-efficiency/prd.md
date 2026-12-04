@@ -2,13 +2,13 @@
 id: feature.search-and-lookup-efficiency.prd
 type: prd
 feature: search-and-lookup-efficiency
-status: draft
+status: approved
 last_updated: 2026-12-04
 ---
 
 # FaberSEP Memory: Search and Lookup Efficiency — Product Requirements Document (PRD)
 
-> **Purpose:** Makes `memory_search` find rules written in other words, and makes a lookup cost fewer model turns and fewer tokens, without adding runtime dependencies (**WHAT** and **WHY**). Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md) (`SLE-` prefix). How the startup index stays complete as the store grows (category tree) is a separate feature ([10](../10-category-tree-index/prd.md)). Benchmark method stays in [feature 08](../08-benchmark-evidence/prd.md).
+> **Approved 2026-12-04.** Makes `memory_search` find rules written in other words, and makes a lookup cost fewer model turns and fewer tokens, without adding runtime dependencies (**WHAT** and **WHY**). Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md) (`SLE-` prefix). How the startup index stays complete as the store grows (category tree) is a separate feature ([10](../10-category-tree-index/prd.md)). Benchmark method stays in [feature 08](../08-benchmark-evidence/prd.md).
 
 ---
 
@@ -143,7 +143,7 @@ flowchart TD
 
 | ID | Question / Dependency | Impact | Status |
 | :--- | :--- | :--- | :--- |
-| **OQ-1** | Pre-approve the two read-only tools by default on new installs of an engine that supports per-tool approval, with existing installs only reported by `doctor` (FR-07)? Recommended: yes. | Permissions | `Open (owner)` |
+| **OQ-1** | Pre-approve the two read-only tools by default on new installs of an engine that supports per-tool approval, with existing installs only reported by `doctor` (FR-07)? Answered by the owner (2026-12-04): yes, so users are not asked for permission on every lookup. | Permissions | `Closed` |
 | **OQ-2** | Should an opt-in "all bodies in the startup index" mode for small stores exist? Answered by the owner (2026-12-04): no; feature 10 keeps every listed entry reachable through the category tree instead. | Scope | `Closed` |
 | **OQ-5** | May `compile`, `sync`, `approve` and direct saves update an existing managed block in an engine instruction file (FR-06)? Answered by the owner (2026-12-04): yes, with the FR-06 guards. | File-write boundary | `Closed` |
 | **DEP-01** | Per-tool approval settings: Codex's, as used by the benchmark harness, confirmed against the current Codex CLI before release; Antigravity's and other engines' checked and added when they exist. | Compatibility | `Open` |

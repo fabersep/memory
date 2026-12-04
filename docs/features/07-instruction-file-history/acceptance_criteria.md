@@ -3,12 +3,12 @@ id: feature.instruction-file-history.acceptance_criteria
 type: acceptance_criteria
 feature: instruction-file-history
 status: approved
-last_updated: 2026-12-03
+last_updated: 2026-12-04
 ---
 
 # FaberSEP Memory: Instruction-File History — Acceptance Criteria (BDD)
 
-> **Approved 2026-12-03.** Defines the testable behavioural contract for `07-instruction-file-history` ([prd.md](prd.md)) using atomic **GIVEN / WHEN / THEN** scenarios. Scenario IDs use the prefix `IFH-`.
+> **Approved 2026-12-04.** Defines the testable behavioural contract for `07-instruction-file-history` ([prd.md](prd.md)) using atomic **GIVEN / WHEN / THEN** scenarios. Scenario IDs use the prefix `IFH-`.
 
 ---
 
@@ -83,6 +83,13 @@ last_updated: 2026-12-03
 | `IFH-65` | `FR-03`, `FR-06` | Edge Case | `restore --version` with small `history.keep` keeps the restored baseline and the pre-restore snapshot | `Planned` |
 | `IFH-66` | `FR-04` | Edge Case | `init --engine cursor` (or a preview/no-op `init`) leaves an unrelated engine's damage warning and baseline intact | `Planned` |
 | `IFH-67` | `FR-03` | Edge Case | `reset` coordinates with an in-flight snapshot so no pre-reset version survives, while a later session captures normally | `Planned` |
+| `IFH-68` | `FR-04` | Error Handling | Damage remains visible during contention | `Planned` |
+| `IFH-69` | `FR-02` | Error Handling | A stale init plan preserves the user's edit | `Planned` |
+| `IFH-70` | `FR-06` | Error Handling | Restore rejects unavailable baseline publication | `Planned` |
+| `IFH-71` | `FR-06` | Error Handling | An interrupted promotion can be recovered | `Planned` |
+| `IFH-72` | `FR-03` | Error Handling | Abandoned coordination recovers after PID reuse | `Planned` |
+| `IFH-73` | `FR-03` | Error Handling | Aliases coordinate one history | `Planned` |
+| `IFH-74` | `FR-03` | Error Handling | A waiting session cannot displace a live writer | `Planned` |
 
 ---
 
@@ -436,3 +443,38 @@ last_updated: 2026-12-03
 - **GIVEN:** a tracked `~/.claude/CLAUDE.md` whose MCP server startup snapshot has read the pre-reset bytes and is paused before storing them
 - **WHEN:** confirmed `faber-memory reset` runs and the overlapping startup finishes, and later a new independent MCP server session starts
 - **THEN:** after `reset` and the overlapping startup complete, no pre-reset version survives in history; after the later independent session starts, the current file is captured normally
+
+#### Scenario IFH-68: Damage remains visible during contention
+- **GIVEN:** a readable baseline holding the managed block and a live file missing it
+- **WHEN:** startup cannot acquire history coordination while both versions remain readable
+- **THEN:** the initialize instructions name the damaged file and its restore command
+
+#### Scenario IFH-69: A stale init plan preserves the user's edit
+- **GIVEN:** init has read the original instruction file
+- **WHEN:** the user saves new text while init waits and history coordination times out
+- **THEN:** the live file still contains the user's saved text
+
+#### Scenario IFH-70: Restore rejects unavailable baseline publication
+- **GIVEN:** two stored content versions, live bytes matching the newest version and a read-only history directory
+- **WHEN:** the user restores the older version with confirmation
+- **THEN:** the live file still contains the newer version
+
+#### Scenario IFH-71: An interrupted promotion can be recovered
+- **GIVEN:** only one tracked file exists; a confirmed restore wrote an older version lacking the managed block while the prior baseline held it, then stopped before promotion, with no later edit
+- **WHEN:** history storage is available and the next server session starts
+- **THEN:** history marks that exact older stored version as the baseline
+
+#### Scenario IFH-72: Abandoned coordination recovers after PID reuse
+- **GIVEN:** a previous writer exited and its process identifier now belongs to an unrelated live process
+- **WHEN:** a later session captures a changed file without other history writers
+- **THEN:** the changed file appears in history
+
+#### Scenario IFH-73: Aliases coordinate one history
+- **GIVEN:** two paths lead to the same existing history home
+- **WHEN:** two sessions using those paths concurrently capture identical new bytes
+- **THEN:** the history contains exactly one new version of those bytes
+
+#### Scenario IFH-74: A waiting session cannot displace a live writer
+- **GIVEN:** a live writer is paused after reading the instruction file and the user then saves distinct bytes B
+- **WHEN:** a second server starts and its wait limit expires while the first writer is still paused
+- **THEN:** before the first writer resumes, no version containing B has appeared in history

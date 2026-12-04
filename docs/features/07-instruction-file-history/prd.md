@@ -3,12 +3,12 @@ id: feature.instruction-file-history.prd
 type: prd
 feature: instruction-file-history
 status: approved
-last_updated: 2026-12-03
+last_updated: 2026-12-04
 ---
 
 # FaberSEP Memory: Instruction-File History — Product Requirements Document (PRD)
 
-> **Approved 2026-12-03.** **Purpose:** Keeps the last versions of every global instruction file FaberSEP Memory wires into an engine (`~/.claude/CLAUDE.md`, `~/.gemini/GEMINI.md`), warns when such a file is damaged, and restores any kept version with one command (**WHAT** and **WHY**). Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md) (`IFH-` prefix).
+> **Approved 2026-12-04.** **Purpose:** Keeps the last versions of every global instruction file FaberSEP Memory wires into an engine (`~/.claude/CLAUDE.md`, `~/.gemini/GEMINI.md`), warns when such a file is damaged, and restores any kept version with one command (**WHAT** and **WHY**). Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md) (`IFH-` prefix).
 >
 > This feature amends `01-core-memory` (MCP server start and `initialize` response), `02-metrics-and-stats` (`doctor` wiring check), and `init` / `init --undo` / `reset`. Where this document and those specs differ, this document wins for the cases it names.
 
@@ -42,7 +42,7 @@ last_updated: 2026-12-03
 
 ## 3. Explicit Non-Goals
 
-- **NG-01: Preventing the write.** No file locks, permission changes or hooks into an engine's tools; this feature detects and recovers.
+- **NG-01: Preventing the write.** No locks on the live instruction file, permission changes or hooks into an engine's tools; this feature detects and recovers.
 - **NG-02: Continuous watching.** No file watcher or background process ("keep it thin"); versions are taken only at the moments `FR-02` names.
 - **NG-03: Project files.** Repository `AGENTS.md` / `CLAUDE.md` are under the project's own Git and are not tracked.
 - **NG-04: Automatic restore.** A changed file is never rewritten without the user's command; the change may be the user's own.
@@ -65,6 +65,7 @@ last_updated: 2026-12-03
 - A version is stored only when the file differs from the newest stored version (content hash). A file that is missing while the newest stored version has content is stored once as a **deletion** record; repeated starts while it stays missing store nothing more.
 - Taking versions adds no wait beyond the server's existing startup budget; for `server-start`, `init`, and `init --undo`, a failure to read or store a version is logged once and never stops the server or the command. `history --accept` (`FR-05`) and `restore` (`FR-06`) fail non-zero when they cannot store the required version.
 - Files larger than 1 MB are not stored; one warning names the file.
+- A delayed init must preserve any user edit made after it prepared its changes, including when history coordination fails.
 
 ### FR-03: Where and how many
 - Versions live in the state directory under `state/history/<engine>/`, one file per version, with filenames that preserve monotonic order and distinguish deletion markers from existing empty files, alongside a small per-engine list of time, size, content hash, managed-block present yes/no, trigger (`server-start`, `init`, `init-undo`, `restore`, `accept`), and a separate small baseline marker recording which version is the active baseline (so baseline identity — including an accepted deletion — survives an unreadable list).
@@ -73,6 +74,7 @@ last_updated: 2026-12-03
 - Concurrent writers never lose a version or corrupt the list: all history mutations (`server-start`, `init`, `init --undo`, `restore`, `accept`, `--clear`, and `reset`) are serialized per engine, and pruning a file that is already gone is not an error. Coordinating `reset` with in-flight mutations ensures a snapshot that read bytes before `reset` cannot repopulate history after `reset` completes; a later, independently started session captures normally.
 - On POSIX systems version files are user-only (0600) and the directory 0700; on Windows default permissions apply.
 - Reset (`faber-memory reset`) deletes `state/history/` together with the rest of the state it already deletes.
+- All paths to the same history home coordinate as one. A dead writer must not indefinitely block later sessions after its PID is reused. A live writer keeps exclusive access.
 
 ### FR-04: Damage detection and warning
 - Each tracked file has one pinned **baseline** version. When the first non-deletion version is stored, it becomes the baseline. `restore` and `history <engine> --accept` make the state they leave on disk the baseline; `init` and `init --undo` do so **only** for a tracked file that the command actually rewired or unwired and whose resulting state it recorded (never for other engines, preview/dry-run runs, or unchanged files), so intended wiring, unwiring, and accepted deletions never count as damage without silently clearing unrelated damage.
@@ -82,7 +84,8 @@ last_updated: 2026-12-03
 - When rebuilding an unreadable version list without a readable baseline marker (`FR-03`), the fallback baseline is chosen in order: (1) the newest non-deletion version holding the managed block that is not less than half the size of an earlier version of at least 200 bytes; (2) if all block-holding versions fail that size test, the newest non-deletion version holding the managed block; (3) without any block-holding version, the oldest non-deletion version; (4) if only deletion records exist, the newest deletion record.
 - When one or more files are damaged at server start, the `initialize` response carries server instructions that name every damaged file, what happened (block missing / size drop / deleted) and its `faber-memory restore <engine>` command, and ask the agent to tell the user in one line. Without damage the `initialize` response is unchanged. The same text is also returned once with the **first tool response** of the session — including tool error responses (such as invalid arguments) — and is not repeated on later tool calls.
 - `doctor`'s wiring check reports a damaged file with the same restore command, as `FAIL` (`OQ-6`).
-- Warnings, `doctor` output and `stats` never include the content of a stored version; they name the file, the version number and the size only.
+- Warnings, `doctor` output and `stats` never include the content of a stored version; they may report metadata, damage reasons and recovery commands.
+- When startup cannot acquire history coordination, it still checks readable live files against readable baselines and delivers the usual warnings.
 
 ### FR-05: `faber-memory history`
 - `faber-memory history` with no engine prints one line per tracked file: engine, path, number of versions, damaged yes/no.
@@ -98,6 +101,7 @@ last_updated: 2026-12-03
 - Before writing, the current file (or its absence) must be preserved in history: it is stored with trigger `restore` unless it already equals the newest stored version. If `restore` cannot store the current file (for example, unwritable history directory or live file larger than 1 MB), it exits non-zero and leaves the live file untouched (`OQ-8`). The selected target version is protected from pruning until after the write succeeds and it is promoted to the active baseline; pruning runs only after the restore succeeds.
 - When the tracked path is a symlink, `restore` follows the symlink and writes the target so the link is preserved (matching `init`, `OQ-11`). When the file is missing, `restore` recreates it and any missing parent directory.
 - The restored version becomes the baseline. The command prints the restored path and that the change applies from the next session.
+- If baseline publication is unavailable before restore, the command fails before replacing the live file. If interrupted after replacement, the next startup reconciles the exact selected version before evaluating damage when storage is writable and live bytes still match. If live bytes have changed, discard the pending promotion and use normal damage detection without rewriting the live file.
 
 ### FR-07: README and guide
 - `README.md` gains a short plain-language story: an agent overwrote your global instruction file; FaberSEP Memory kept the earlier versions, told you at the next session, and one command brought the file back. The comparison table gets a row for recovering an overwritten instruction file.
@@ -119,7 +123,7 @@ flowchart TD
     E --> F["Agent tells the user"]
     F --> G{"User's choice"}
     G -->|"restore"| H["Current file kept as a version, baseline written back"]
-    G -->|"history --accept"| I["Newest version becomes the baseline"]
+    G -->|"history --accept"| I["Current file becomes the baseline"]
 ```
 
 ---

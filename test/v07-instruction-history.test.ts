@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { CLI_BIN, makeTempDir, runCli } from './helpers.js';
+import { CLI_BIN, git, makeTempDir, runCli } from './helpers.js';
 import { BLOCK_START, BLOCK_END } from '../src/init.js';
+import { createProposal, loadConfig } from '../src/index.js';
 
 const healthy = [BLOCK_START, 'SECRET-MARKER'.repeat(70), BLOCK_END, ''].join('\n');
 const engine = 'claude-code';
@@ -16,6 +18,7 @@ function fixture(t: TestContext) {
   const file = path.join(userHome, '.claude', 'CLAUDE.md'),
     gemini = path.join(userHome, '.gemini', 'GEMINI.md');
   const dir = path.join(homeDir, 'state', 'history', engine);
+  const locks = path.join(fs.realpathSync.native(root), 'state-home.instruction-history-locks');
   fs.mkdirSync(homeDir);
   for (const f of [file, gemini]) fs.mkdirSync(path.dirname(f), { recursive: true });
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -25,7 +28,7 @@ function fixture(t: TestContext) {
     assert.equal(result.status, 0, result.stderr);
     return result.stdout;
   };
-  function start() {
+  function start(historyHome = homeDir) {
     const requests = [
       { method: 'initialize' },
       { method: 'tools/list' },
@@ -33,7 +36,7 @@ function fixture(t: TestContext) {
       { method: 'tools/call', params: { name: 'memory_search', arguments: { query: 'test' } } },
     ];
     const r = runCli(['serve'], {
-      homeDir,
+      homeDir: historyHome,
       userHome,
       input: requests.map((v, id) => JSON.stringify({ ...v, id, jsonrpc: '2.0' })).join('\n') + '\n',
     });
@@ -62,7 +65,60 @@ function fixture(t: TestContext) {
     }[];
   const config = (keep: number) =>
     fs.writeFileSync(path.join(homeDir, 'config.json'), JSON.stringify({ history: { keep } }));
-  return { root, homeDir, userHome, file, gemini, dir, start, list, cli, ok, config };
+  const env = { ...process.env, FABER_USER_HOME: userHome, FABER_MEMORY_HOME: homeDir };
+  return { root, homeDir, userHome, file, gemini, dir, locks, env, start, list, cli, ok, config };
+}
+
+type Fixture = ReturnType<typeof fixture>;
+
+async function pauseCapture(t: TestContext, f: Fixture) {
+  const moduleUrl = new URL('../src/instruction-history.js', import.meta.url).href;
+  const script = `
+    import {withHistoryLock, InstructionHistory} from ${JSON.stringify(moduleUrl)};
+    import fs from 'node:fs';
+    const home = process.env.FABER_MEMORY_HOME;
+    withHistoryLock(home, () => {
+      const history = new InstructionHistory(home, 'claude-code');
+      const live = history.live();
+      process.stdout.write('ready');
+      if (fs.readSync(0, Buffer.alloc(1))) history.finish(history.record(live, 'server-start'), 10);
+    });
+  `;
+  const writer = spawn(process.execPath, ['--input-type=module', '-e', script], { env: f.env });
+  const done = new Promise((resolve) => writer.on('close', resolve));
+  t.after(() => writer.stdin.end());
+  await Promise.race([
+    new Promise((resolve) => writer.stdout.once('data', resolve)),
+    done.then((code) => assert.fail('Capture exited before reaching the pause: ' + code)),
+  ]);
+  return async () => {
+    writer.stdin.end('x');
+    assert.equal(await done, 0);
+  };
+}
+
+async function waitForQueuedWriter(f: Fixture) {
+  const deadline = Date.now() + 4000;
+  while (fs.readdirSync(f.locks).length < 2 && Date.now() < deadline)
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(fs.readdirSync(f.locks).length, 2, 'Expected a second writer in the same lock directory');
+}
+
+function interceptCli(f: Fixture, injection: string, ...args: string[]) {
+  const moduleUrl = new URL('../src/cli.js', import.meta.url).href;
+  const script = `
+    import fs from 'node:fs';
+    import {syncBuiltinESMExports} from 'node:module';
+    ${injection}
+    syncBuiltinESMExports();
+    process.argv.splice(1, 0, 'cli');
+    await import(${JSON.stringify(moduleUrl)});
+  `;
+  return spawnSync(process.execPath, ['--input-type=module', '-e', script, ...args], {
+    encoding: 'utf8',
+    env: f.env,
+    timeout: 10000,
+  });
 }
 
 test('session capture, damage delivery on first error, read-only inspection and manual repair', (t) => {
@@ -278,34 +334,11 @@ test('missing marker fallback favors full managed block, default retention and i
 test('reset waits for a snapshot which has already read the live file', async (t) => {
   const f = fixture(t);
   fs.writeFileSync(f.file, 'pre-reset');
-  const module = new URL('../src/instruction-history.js', import.meta.url).href;
-  const script = `
-    import {withHistoryLock, InstructionHistory} from ${JSON.stringify(module)};
-    import fs from 'node:fs';
-    const home = process.env.FABER_MEMORY_HOME;
-    withHistoryLock(home, () => {
-      const history = new InstructionHistory(home,'claude-code');
-      const live = history.live();
-      process.stdout.write('ready');
-      fs.readSync(0, Buffer.alloc(1));
-      history.finish(history.record(live, 'server-start'), 10);
-    });
-  `;
-  const env = { ...process.env, FABER_USER_HOME: f.userHome, FABER_MEMORY_HOME: f.homeDir };
-  const writer = spawn(process.execPath, ['--input-type=module', '-e', script], { env });
-  t.after(() => {
-    writer.stdin.destroy();
-  });
-  await new Promise((resolve) => writer.stdout.once('data', resolve));
-  const reset = spawn(process.execPath, [CLI_BIN, 'reset', '--yes'], { env });
+  const resume = await pauseCapture(t, f);
+  const reset = spawn(process.execPath, [CLI_BIN, 'reset', '--yes'], { env: f.env });
   const done = new Promise((resolve) => reset.on('close', resolve));
-  // Wait until reset has issued its own ticket and is queued behind the snapshot.
-  const deadline = Date.now() + 4000;
-  while (fs.readdirSync(f.homeDir + '.instruction-history-locks').length < 2 && Date.now() < deadline)
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  const queued = fs.readdirSync(f.homeDir + '.instruction-history-locks').length;
-  writer.stdin.end('x');
-  assert.equal(queued, 2);
+  await waitForQueuedWriter(f);
+  await resume();
   assert.equal(await done, 0);
   assert.deepEqual(f.list(), []);
   f.start();
@@ -330,4 +363,235 @@ test('failed history publication leaves the restore destination intact and start
   assert.equal(result.tools.length, 3);
   assert.match(result.instructions, /managed block missing/);
   assert.match(result.stderr, /Instruction history:/);
+});
+
+test('IFH-68/74: damage reaches initialize and first tool while a live writer holds the lock past the deadline', async (t) => {
+  const f = fixture(t);
+  fs.writeFileSync(f.file, healthy);
+  f.start();
+  const resume = await pauseCapture(t, f);
+  fs.writeFileSync(f.file, 'new damaged bytes');
+  const server = f.start();
+  assert.match(server.stderr, /history is busy/i);
+  assert.ok(server.instructions.includes(f.file));
+  assert.match(server.instructions, /managed block missing.*restore claude-code/);
+  assert.match(JSON.stringify(server.first), /restore claude-code/);
+  assert.doesNotMatch(JSON.stringify(server.second), /restore claude-code/);
+  assert.equal(f.list().length, 1);
+  assert.equal(fs.readdirSync(f.locks).length, 1);
+  await resume();
+  f.start();
+  assert.equal(f.ok('history', engine, '--show', '1'), 'new damaged bytes');
+});
+
+test('IFH-69: init times out without replacing edits made while it waited', async (t) => {
+  const f = fixture(t);
+  fs.writeFileSync(f.file, 'original');
+  const resume = await pauseCapture(t, f);
+  const init = spawn(process.execPath, [CLI_BIN, 'init', path.join(f.root, 'personal'), '--engine', engine], { env: f.env });
+  let stderr = '';
+  init.stderr.on('data', (chunk) => (stderr += chunk));
+  const done = new Promise((resolve) => init.on('close', resolve));
+  await waitForQueuedWriter(f);
+  fs.writeFileSync(f.file, 'saved during init');
+  assert.equal(await done, 1);
+  assert.match(stderr, /changed.*Re-run init/i);
+  assert.equal(fs.readFileSync(f.file, 'utf8'), 'saved during init');
+  assert.equal(fs.existsSync(f.file + '.bak'), false);
+  await resume();
+});
+
+test('IFH-69: an unchanged init plan is still applied on an ordinary history storage failure', (t) => {
+  const f = fixture(t);
+  fs.writeFileSync(f.file, 'original');
+  fs.writeFileSync(f.locks, 'obstruct history coordination directory');
+  const result = f.cli('init', path.join(f.root, 'personal'), '--engine', engine);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /Instruction history:/);
+  assert.match(fs.readFileSync(f.file, 'utf8'), /original/);
+  assert.ok(fs.readFileSync(f.file, 'utf8').includes(BLOCK_START));
+});
+
+test('IFH-70: restoring older bytes fails safely when the live file already matches the newest snapshot', (t) => {
+  const f = fixture(t);
+  fs.writeFileSync(f.file, 'older');
+  f.start();
+  fs.writeFileSync(f.file, healthy);
+  f.start();
+  const before = f.list();
+  fs.chmodSync(f.dir, 0o500);
+  try {
+    // Root can write through mode restrictions. Inject the same EACCES in
+    // that environment so the inaccessible-publication path is exercised.
+    const result = process.getuid?.() === 0 || process.platform === 'win32'
+      ? interceptCli(f, `
+          const write = fs.writeFileSync;
+          fs.writeFileSync = (file, ...args) => {
+            if (String(file).startsWith(${JSON.stringify(f.dir + path.sep)}))
+              throw Object.assign(new Error('history is read-only'), { code: 'EACCES' });
+            return write(file, ...args);
+          };
+        `, 'restore', engine, '--version', '2', '--yes')
+      : f.cli('restore', engine, '--version', '2', '--yes');
+    assert.equal(result.status, 1, result.stderr);
+    assert.equal(fs.readFileSync(f.file, 'utf8'), healthy);
+    assert.deepEqual(f.list(), before);
+  } finally {
+    fs.chmodSync(f.dir, 0o700);
+  }
+});
+
+test('IFH-70: a baseline marker that cannot be replaced stops restore before the live write', (t) => {
+  const f = fixture(t);
+  fs.writeFileSync(f.file, 'older');
+  f.start();
+  fs.writeFileSync(f.file, healthy);
+  f.start();
+  const before = f.list();
+  const marker = path.join(f.dir, 'baseline');
+  const result = interceptCli(f, `
+    const rename = fs.renameSync;
+    fs.renameSync = (source, destination) => {
+      if (destination === ${JSON.stringify(marker)}) throw new Error('Baseline replacement denied');
+      rename(source, destination);
+    };
+  `, 'restore', engine, '--version', '2', '--yes');
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Baseline replacement denied/);
+  assert.equal(fs.readFileSync(f.file, 'utf8'), healthy);
+  assert.deepEqual(f.list(), before);
+});
+
+for (const edited of [false, true]) {
+  test('IFH-71: interrupted restore ' + (edited ? 'preserves a later edit' : 'promotes the exact selected version'), (t) => {
+    const f = fixture(t);
+    fs.writeFileSync(f.file, 'older without block');
+    f.start();
+    fs.writeFileSync(f.file, healthy);
+    f.start();
+    f.config(1);
+    const destination = fs.realpathSync.native(f.file);
+    const interrupted = interceptCli(f, `
+      const rename = fs.renameSync;
+      fs.renameSync = (source, destination) => {
+        rename(source, destination);
+        if (destination === ${JSON.stringify(destination)}) process.exit(77);
+      };
+    `, 'restore', engine, '--version', '2', '--yes');
+    assert.equal(interrupted.status, 77, interrupted.stderr);
+    assert.equal(fs.readFileSync(f.file, 'utf8'), 'older without block');
+    assert.ok(f.list()[0].baseline, 'The interrupted process did not publish its selected baseline');
+    if (edited) fs.writeFileSync(f.file, 'edited after interruption');
+    const server = f.start();
+    const rows = f.list();
+    if (edited) {
+      assert.match(server.instructions, /managed block missing/);
+      assert.ok(rows[1].baseline);
+      assert.equal(fs.readFileSync(f.file, 'utf8'), 'edited after interruption');
+    } else {
+      assert.equal(server.instructions, undefined);
+      assert.equal(rows.length, 2);
+      assert.ok(rows[1].baseline, 'The original older version, not a new capture, is the baseline');
+      assert.equal(f.ok('history', engine, '--show', '1'), healthy);
+    }
+    assert.equal(fs.existsSync(path.join(f.dir, 'pending-restore')), false);
+  });
+}
+
+test('IFH-72: a reused PID cannot keep a previous process ticket alive', (t) => {
+  const f = fixture(t);
+  fs.writeFileSync(f.file, 'first');
+  f.start();
+  const abandoned = path.join(f.locks, '000000000001.' + process.pid + '-' + randomUUID() + '.' + '0'.repeat(32));
+  fs.writeFileSync(abandoned, '');
+  fs.writeFileSync(f.file, 'after PID reuse');
+  assert.doesNotMatch(f.start().stderr, /history is busy/i);
+  assert.equal(f.ok('history', engine, '--show', '1'), 'after PID reuse');
+  assert.equal(fs.existsSync(abandoned), false);
+});
+
+test('IFH-73: a symlinked history home queues behind the same writer and deduplicates its capture', async (t) => {
+  const f = fixture(t);
+  const alias = path.join(f.root, 'alias');
+  fs.symlinkSync(f.homeDir, alias, 'junction');
+  fs.writeFileSync(f.file, 'original');
+  f.start();
+  fs.writeFileSync(f.file, 'same changed bytes');
+  const resume = await pauseCapture(t, f);
+  const server = spawn(process.execPath, [CLI_BIN, 'serve'], { env: { ...f.env, FABER_MEMORY_HOME: alias } });
+  const done = new Promise((resolve) => server.on('close', resolve));
+  server.stdin.end('{"id":1,"method":"initialize"}\n');
+  await waitForQueuedWriter(f);
+  await resume();
+  assert.equal(await done, 0);
+  assert.equal(f.list().length, 2);
+  assert.equal(f.ok('history', engine, '--show', '1'), 'same changed bytes');
+});
+
+test('IFH-14/45: size damage uses the 200-byte cutoff and advances a healthy unwired baseline', (t) => {
+  const f = fixture(t);
+  fs.writeFileSync(f.file, 'a'.repeat(199));
+  f.start();
+  fs.writeFileSync(f.file, 'b');
+  assert.equal(f.start().instructions, undefined);
+  fs.writeFileSync(f.file, 'c'.repeat(400));
+  assert.equal(f.start().instructions, undefined);
+  fs.writeFileSync(f.file, 'd'.repeat(600));
+  assert.equal(f.start().instructions, undefined);
+  fs.writeFileSync(f.file, 'e'.repeat(250));
+  assert.match(f.start().instructions, /size drop/);
+  const base = f.list().find((row) => row.baseline);
+  assert.equal(base?.size, 600);
+});
+
+test('IFH-30: no stored history leaves existing live bytes unchanged on a failed restore', (t) => {
+  const f = fixture(t);
+  fs.writeFileSync(f.file, 'original');
+  const result = f.cli('restore', engine, '--yes');
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /No restorable content/);
+  assert.equal(fs.readFileSync(f.file, 'utf8'), 'original');
+  assert.deepEqual(f.list(), []);
+});
+
+test('IFH-39: approving and pushing personal memory keeps history outside Git', (t) => {
+  const f = fixture(t);
+  const personal = path.join(f.root, 'personal');
+  const remote = path.join(f.root, 'remote.git');
+  git(['init', '--bare', '-b', 'main', remote]);
+  f.ok('setup', personal);
+  git(['-C', personal, 'config', 'user.name', 'Test User']);
+  git(['-C', personal, 'config', 'user.email', 'test@example.com']);
+  f.ok('remote', 'add', remote);
+  f.ok('config', 'set-push-mode', 'auto');
+  fs.writeFileSync(f.file, healthy);
+  f.start();
+  const proposal = createProposal(loadConfig(f.homeDir), {
+    scope: 'personal', action: 'create', entryId: 'example-rule', summary: 'Example rule',
+    type: 'rule', body: 'An example memory entry.',
+  }, f.homeDir);
+  f.ok('approve', proposal.id);
+  assert.equal(git(['-C', personal, 'rev-parse', 'HEAD']), git(['--git-dir', remote, 'rev-parse', 'main']));
+  assert.doesNotMatch(git(['-C', personal, 'ls-files']), /(?:^|\/)history\//m);
+  for (const repoArgs of [['-C', personal], ['--git-dir', remote]]) {
+    assert.doesNotMatch(git([...repoArgs, 'rev-list', '--objects', '--all']), /(?:^|[ /])history\//m);
+  }
+  assert.equal(f.ok('history', engine, '--show', '1'), healthy);
+});
+
+test('IFH-66: preview and no-op init keep the damaged instruction file and its baseline', (t) => {
+  const f = fixture(t);
+  f.ok('init', path.join(f.root, 'personal'), '--engine', engine);
+  const wired = fs.readFileSync(f.file, 'utf8');
+  fs.writeFileSync(f.file, wired + 'extension'.repeat(400));
+  f.start();
+  fs.writeFileSync(f.file, 'preview damage');
+  f.ok('init', '--preview', '--engine', engine);
+  assert.equal(fs.readFileSync(f.file, 'utf8'), 'preview damage');
+  fs.writeFileSync(f.file, wired);
+  const before = f.list();
+  f.ok('init', '--engine', engine);
+  assert.deepEqual(f.list(), before);
+  assert.match(f.start().instructions, /size drop.*restore claude-code/);
+  assert.equal(f.list().find((row) => row.baseline)?.size, Buffer.byteLength(wired + 'extension'.repeat(400)));
 });

@@ -117,7 +117,9 @@ export async function runHistoryCommand(
   if (flags.accept) {
     withHistoryLock(home, () => {
       const h = read();
-      if (!h.rows.length && h.live().hash === null) throw new Error('No instruction file to accept.');
+      const live = h.live();
+      if (!h.rows.length && live.hash === null) throw new Error('No instruction file to accept.');
+      h.recoverRestore(live);
       h.snapshot('accept', historyKeep(loadConfig(home)), true);
     });
     return 0;
@@ -145,13 +147,8 @@ export async function runHistoryCommand(
         !current.bytes(target.id)?.equals(bytes)
       )
         throw new Error('Instruction file or history changed. Re-run restore.');
-      const keep = historyKeep(loadConfig(home));
-      const previous = current.record(live, 'restore');
-      // Publish the recovery copy before replacing the live file. Keep all
-      // versions until the selected target has become the baseline.
-      current.finish(current.baseline ?? previous, Infinity);
-      current.restoreBytes(live, bytes);
-      current.finish(target, keep);
+      current.recoverRestore(live);
+      current.restore(target, live, bytes, historyKeep(loadConfig(home)));
     });
     console.log('Restored ' + h.file + '. Applies from the next session.');
     return 0;

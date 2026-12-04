@@ -1,6 +1,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { performance } from 'node:perf_hooks';
 import { getStateDir } from './config.js';
 import { BLOCK_END, BLOCK_START, getEngineSpecs, getUserHome } from './engines.js';
 import type { UserConfig } from './types.js';
@@ -18,40 +20,78 @@ export function historyKeep(config: UserConfig): number {
   return 10;
 }
 
+function processIdentity(pid: number): string | undefined {
+  let started: string | undefined;
+  if (process.platform === 'linux') {
+    try {
+      const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+      // The name in parentheses can itself contain spaces and parentheses.
+      const ticks = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19];
+      const boot = fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim();
+      if (ticks) started = boot + ':' + ticks;
+    } catch (e) {
+      if (!hasCode(e, 'ENOENT') && !hasCode(e, 'EACCES') && !hasCode(e, 'EPERM')) throw e;
+    }
+  } else {
+    const command = process.platform === 'win32'
+      ? ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command',
+         `(Get-Process -Id ${pid} -ErrorAction Stop).StartTime.ToFileTimeUtc()`]
+      : ['/bin/ps', '-p', String(pid), '-o', 'lstart='];
+    const result = spawnSync(command[0], command.slice(1), {
+      encoding: 'utf8', timeout: 750, env: { ...process.env, LC_ALL: 'C' }, windowsHide: true,
+    });
+    if (result.status === 0) started = result.stdout.trim();
+  }
+  return started ? hash(started).slice(0, 32) : undefined;
+}
+
+const ticketName = /^(choosing|[0-9]{12})\.([1-9]\d{0,8})-[a-f0-9-]{36}(?:\.([a-f0-9]{32}))?$/;
+
+function liveTicket(locks: string, name: string): boolean {
+  const match = ticketName.exec(name);
+  if (!match) return false;
+  const pid = Number(match[2]);
+  let dead = false;
+  try {
+    process.kill(pid, 0);
+  } catch (e) {
+    dead = hasCode(e, 'ESRCH');
+  }
+  if (!dead && match[3]) {
+    const identity = processIdentity(pid);
+    dead = identity !== undefined && identity !== match[3];
+  }
+  if (dead) fs.rmSync(path.join(locks, name), { force: true });
+  return !dead;
+}
+
 // The lock lives outside the reset tree. Hold it from before reading live bytes
 // through publication, including across both engines during startup and reset.
 export function withHistoryLock<T>(home: string, work: () => T): T {
-  const locks = path.resolve(home) + '.instruction-history-locks';
+  const locks = destination(path.resolve(home)) + '.instruction-history-locks';
   fs.mkdirSync(locks, { recursive: true, mode: 0o700 });
   // Publish intent before choosing a ticket. Concurrent equal tickets are
   // ordered by owner ID. A dead owner's unique ticket can be removed safely.
-  const owner = process.pid + '-' + randomUUID();
+  const identity = processIdentity(process.pid);
+  const owner = process.pid + '-' + randomUUID() + (identity ? '.' + identity : '');
   let ticket = path.join(locks, 'choosing.' + owner);
   fs.writeFileSync(ticket, '', { flag: 'wx', mode: 0o600 });
   try {
-    const contenders = () =>
-      fs.readdirSync(locks).filter((name) => {
-        const match = /^(choosing|[0-9]+)\.(\d+)-[a-f0-9-]+$/.exec(name);
-        if (!match) return false;
-        try {
-          process.kill(Number(match[2]), 0);
-        } catch (e) {
-          if (hasCode(e, 'ESRCH')) {
-            fs.rmSync(path.join(locks, name), { force: true });
-            return false;
-          }
-        }
-        return true;
-      });
-    const sequence = contenders().reduce((max, name) => Math.max(max, parseInt(name, 10) || 0), 0) + 1;
+    const sequence = fs.readdirSync(locks).reduce((max, name) => {
+      const number = Number(ticketName.exec(name)?.[1]);
+      return Number.isNaN(number) ? max : Math.max(max, number);
+    }, 0) + 1;
     const name = String(sequence).padStart(12, '0') + '.' + owner;
     const published = path.join(locks, name);
     fs.renameSync(ticket, published);
     ticket = published;
-    const deadline = Date.now() + 5000;
-    while (contenders().some((other) => other.startsWith('choosing.') || other < name)) {
-      if (Date.now() >= deadline) throw new Error('Instruction history is busy. Re-run the command.');
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    const deadline = performance.now() + 5000;
+    const waitBuffer = new Int32Array(new SharedArrayBuffer(4));
+    while (fs.readdirSync(locks).some((other) =>
+      (other.startsWith('choosing.') || other < name) && liveTicket(locks, other),
+    )) {
+      if (performance.now() >= deadline) throw new Error('Instruction history is busy. Re-run the command.');
+      Atomics.wait(waitBuffer, 0, 0, 50);
     }
     return work();
   } finally {
@@ -90,7 +130,7 @@ export interface Live extends Metadata {
 
 function destination(file: string, depth = 0): string {
   try {
-    return fs.realpathSync(file);
+    return fs.realpathSync.native(file);
   } catch (e) {
     if (!hasCode(e, 'ENOENT') || depth > 40) throw e;
     try {
@@ -108,9 +148,13 @@ function metadata(bytes: Buffer | null): Metadata {
   const start = bytes.indexOf(BLOCK_START);
   return {
     size: bytes.length,
-    hash: createHash('sha256').update(bytes).digest('hex'),
+    hash: hash(bytes),
     block: start >= 0 && bytes.indexOf(BLOCK_END, start + BLOCK_START.length) >= 0,
   };
+}
+
+function hash(value: string | Buffer): string {
+  return createHash('sha256').update(value).digest('hex');
 }
 
 function readLive(file: string): Live {
@@ -149,7 +193,7 @@ function readLive(file: string): Live {
   return { ...metadata(bytes), bytes, destination: dest };
 }
 
-function damage(base: Version | undefined, live: Metadata): string | undefined {
+function damage(base: Metadata | undefined, live: Metadata): string | undefined {
   if (!base || base.hash === null) return;
   if (live.hash === null) return 'deleted';
   if (base.block && !live.block) return 'managed block missing';
@@ -167,6 +211,62 @@ function fallback(rows: Version[]): Version | undefined {
 }
 
 const versionName = /^\d{16}-[a-f0-9-]{36}\.(md|deleted)$/;
+
+interface RestorePromotion {
+  id: string;
+  destinationHash: string;
+}
+
+function restorePromotion(text: string): RestorePromotion {
+  const value: unknown = JSON.parse(text);
+  if (
+    typeof value !== 'object' || value === null ||
+    !('id' in value) || typeof value.id !== 'string' || !versionName.test(value.id) ||
+    !('destinationHash' in value) || typeof value.destinationHash !== 'string' ||
+    !/^[a-f0-9]{64}$/.test(value.destinationHash)
+  ) throw new Error('Invalid pending instruction history promotion.');
+  return { id: value.id, destinationHash: value.destinationHash };
+}
+
+function baselineId(marker: string): string {
+  if (versionName.test(marker)) return marker;
+  try {
+    return restorePromotion(marker).id;
+  } catch {
+    return '';
+  }
+}
+
+function readBaselineId(dir: string): string {
+  try {
+    return baselineId(fs.readFileSync(path.join(dir, 'baseline'), 'utf8'));
+  } catch (e) {
+    if (hasCode(e, 'ENOENT') || hasCode(e, 'EACCES') || hasCode(e, 'EISDIR')) return '';
+    throw e;
+  }
+}
+
+function damageWarning(file: string, engine: HistoryEngine, reason: string | undefined): string | undefined {
+  if (reason) return file + ': ' + reason + '. Run faber-memory restore ' + engine + '.';
+}
+
+function readDamageWarning(home: string, engine: HistoryEngine): string | undefined {
+  const dir = path.join(getStateDir(home), 'history', engine);
+  const file = getEngineSpecs()[engine].instructionFile!(getUserHome());
+  // Read the published baseline directly. A writer may be changing or pruning
+  // other rows between our reads, so the full index is only a fallback.
+  const id = readBaselineId(dir);
+  if (id) {
+    try {
+      const bytes = id.endsWith('.deleted') ? null : fs.readFileSync(path.join(dir, id));
+      return damageWarning(file, engine, damage(metadata(bytes), readLive(file)));
+    } catch (e) {
+      if (!hasCode(e, 'ENOENT')) throw e;
+    }
+  }
+  const history = new InstructionHistory(home, engine);
+  return history.warning(history.live());
+}
 
 export class InstructionHistory {
   readonly file: string;
@@ -221,12 +321,8 @@ export class InstructionHistory {
         trigger: 'unknown',
       }));
     }
-    try {
-      const marker = fs.readFileSync(path.join(this.dir, 'baseline'), 'utf8');
-      this.baseline = this.rows.find((r) => r.id === marker);
-    } catch (e) {
-      if (!hasCode(e, 'ENOENT') && !hasCode(e, 'EACCES') && !hasCode(e, 'EISDIR')) throw e;
-    }
+    const id = readBaselineId(this.dir);
+    this.baseline = this.rows.find((r) => r.id === id);
     if (!this.baseline) {
       this.baseline = fallback(this.rows);
       this.rebuild = true;
@@ -240,14 +336,13 @@ export class InstructionHistory {
     return damage(this.baseline, live);
   }
   warning(live: Live): string | undefined {
-    const reason = this.reason(live);
-    if (reason) return this.file + ': ' + reason + '. Run faber-memory restore ' + this.engine + '.';
+    return damageWarning(this.file, this.engine, this.reason(live));
   }
   bytes(id: string): Buffer | null {
     return id.endsWith('.deleted') ? null : fs.readFileSync(path.join(this.dir, id));
   }
   revision(): string {
-    return JSON.stringify([this.rows, this.baseline?.id]);
+    return JSON.stringify([this.rows, this.baseline?.id, this.readPendingRestore()]);
   }
   record(live: Live, trigger: Trigger): Version | undefined {
     if (live.size > maxBytes) throw new Error(this.file + ' exceeds 1 MB. Version was not stored.');
@@ -285,10 +380,61 @@ export class InstructionHistory {
     return warning;
   }
 
-  restoreBytes(live: Live, bytes: Buffer): void {
+  private restoreBytes(live: Live, bytes: Buffer): void {
     fs.mkdirSync(path.dirname(live.destination), { recursive: true });
     const mode = live.hash === null ? 0o600 : fs.statSync(live.destination).mode & 0o777;
     atomicWrite(live.destination, bytes, mode);
+  }
+
+  private get pendingRestorePath(): string {
+    return path.join(this.dir, 'pending-restore');
+  }
+
+  private readPendingRestore(): string | undefined {
+    try {
+      return fs.readFileSync(this.pendingRestorePath, 'utf8');
+    } catch (e) {
+      if (!hasCode(e, 'ENOENT')) throw e;
+    }
+  }
+
+  private publishRestore(target: Version): void {
+    fs.renameSync(this.pendingRestorePath, path.join(this.dir, 'baseline'));
+    this.baseline = target;
+  }
+
+  restore(target: Version, live: Live, bytes: Buffer, keep: number): void {
+    const previous = this.record(live, 'restore');
+    // Keep both versions until replacement and baseline publication succeed.
+    this.finish(this.baseline ?? previous, Infinity);
+    const marker = path.join(this.dir, 'baseline');
+    if (!fs.lstatSync(marker).isFile()) throw new Error('Cannot publish the instruction history baseline.');
+    // Check the actual destination as well as the directory. An existing
+    // marker can have replacement restrictions that staging alone misses.
+    atomicWrite(marker, fs.readFileSync(marker));
+    const pending: RestorePromotion = { id: target.id, destinationHash: hash(live.destination) };
+    // Prepare the actual replacement marker on the same filesystem before
+    // touching the live file. A later rename needs no new marker contents.
+    atomicWrite(this.pendingRestorePath, JSON.stringify(pending));
+    this.restoreBytes(live, bytes);
+    this.publishRestore(target);
+    this.finish(target, keep);
+  }
+
+  recoverRestore(live: Live): boolean {
+    const text = this.readPendingRestore();
+    if (text === undefined) return false;
+    const pending = restorePromotion(text);
+    const target = this.rows.find((row) => row.id === pending.id);
+    if (
+      target && live.bytes !== null && target.hash === live.hash &&
+      pending.destinationHash === hash(live.destination) && this.bytes(target.id)?.equals(live.bytes)
+    ) {
+      this.publishRestore(target);
+      return true;
+    }
+    fs.rmSync(this.pendingRestorePath, { force: true });
+    return false;
   }
 }
 
@@ -296,23 +442,43 @@ export function startupHistory(home: string, config: UserConfig): string | undef
   const warnings: string[] = [],
     errors = new Set<string>();
   const keep = historyKeep(config);
-  try {
-    withHistoryLock(home, () => {
-      for (const engine of engines) {
-        try {
-          const history = new InstructionHistory(home, engine);
-          const live = history.live();
-          const warning = history.warning(live);
+  const check = (capture: boolean) => {
+    for (const engine of engines) {
+      try {
+        if (!capture) {
+          const warning = readDamageWarning(home, engine);
           if (warning) warnings.push(warning);
-          const row = history.record(live, 'server-start');
-          history.finish(warning ? history.baseline : row, keep);
+          continue;
+        }
+        const history = new InstructionHistory(home, engine);
+        const live = history.live();
+        let recovered = false;
+        try {
+          recovered = history.recoverRestore(live);
         } catch (e) {
           errors.add(String(e));
+          const warning = history.warning(live);
+          if (warning) warnings.push(warning);
+          continue;
         }
+        const warning = history.warning(live);
+        if (warning) warnings.push(warning);
+        const row = recovered ? history.baseline : history.record(live, 'server-start');
+        history.finish(warning ? history.baseline : row, keep);
+      } catch (e) {
+        errors.add(String(e));
       }
+    }
+  };
+  let entered = false;
+  try {
+    withHistoryLock(home, () => {
+      entered = true;
+      check(true);
     });
   } catch (e) {
     errors.add(String(e));
+    if (!entered) check(false);
   }
   if (errors.size) console.error('Instruction history: ' + [...errors].join('\n'));
   return warnings.length ? 'Tell the user in one line: ' + warnings.join(' ') : undefined;

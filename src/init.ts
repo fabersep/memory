@@ -30,6 +30,15 @@ export interface InitPlanResult {
   projectHint?: string;
 }
 
+function instructionBytes(filePath: string): Buffer | null {
+  try {
+    return fs.readFileSync(filePath);
+  } catch (e) {
+    if (e instanceof Error && 'code' in e && e.code === 'ENOENT') return null;
+    throw e;
+  }
+}
+
 export function upsertManagedBlock(existing: string, block: string): string {
   const escapedStart = escapeRegex(BLOCK_START);
   const escapedEnd = escapeRegex(BLOCK_END);
@@ -202,6 +211,7 @@ export function planOrApplyInit(
   const compiledL0Path = getCompiledL0Path(homeDir);
   const notes: string[] = [];
   const plans: FilePlan[] = [];
+  const originalInstructions = new Map<FilePlan, Buffer | null>();
   const backups: string[] = [];
 
   if (options.apply && !options.undo) {
@@ -224,8 +234,8 @@ export function planOrApplyInit(
 
     if (spec.instructionFile && spec.renderBlock && !spec.gap) {
       const filePath = spec.instructionFile(userHome);
-      const exists = fs.existsSync(filePath);
-      const before = exists ? fs.readFileSync(filePath, 'utf8') : null;
+      const original = instructionBytes(filePath);
+      const before = original?.toString('utf8') ?? null;
       const after = options.undo
         ? before !== null
           ? removeManagedBlock(before)
@@ -245,6 +255,7 @@ export function planOrApplyInit(
         plan.backupPath = `${filePath}.bak`;
         backups.push(`${filePath}.bak`);
       }
+      originalInstructions.set(plan, original);
       plans.push(plan);
     }
 
@@ -305,6 +316,12 @@ export function planOrApplyInit(
         continue;
       }
       const trigger = options.undo ? 'init-undo' : 'init';
+      const original = originalInstructions.get(p) ?? null;
+      const verifyPlan = () => {
+        const current = instructionBytes(p.filePath);
+        if (original !== current && (original === null || current === null || !original.equals(current)))
+          throw new Error('Instruction file changed. Re-run init: ' + p.filePath);
+      };
       let entered = false;
       try {
         withHistoryLock(homeDir, () => {
@@ -312,18 +329,21 @@ export function planOrApplyInit(
           const keep = retention ??= historyKeep(config);
           const snapshot = (promote: boolean) => {
             try {
-              new InstructionHistory(homeDir, engine, userHome).snapshot(trigger, keep, promote);
+              const history = new InstructionHistory(homeDir, engine, userHome);
+              if (!promote) history.recoverRestore(history.live());
+              history.snapshot(trigger, keep, promote);
             } catch (e) { historyErrors.add(String(e)); }
           };
-          const current = fs.existsSync(p.filePath) ? fs.readFileSync(p.filePath, 'utf8') : null;
-          if (current !== p.before) throw new Error('Instruction file changed. Re-run init: ' + p.filePath);
+          verifyPlan();
           snapshot(false);
+          verifyPlan();
           write();
           snapshot(true);
         });
       } catch (e) {
         if (entered) throw e;
         historyErrors.add(String(e));
+        verifyPlan();
         write();
       }
     }

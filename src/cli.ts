@@ -1873,6 +1873,8 @@ Commands:
   remote add <git-url> [--allow-public] | remote remove
   push
   config export [file] | config import <file> [--yes]
+  tree [status [<space>] | check [<file>] | build [<space>] | update [<space>]] [--yes] [--force] [--allow-large]
+  config set-tree-auto <on|off> [<space>]
   config [set-path <personal|team> <new-path> | set-submit-mode <auto|pr> | set-push-mode <ask|auto|never> | set-direct-save <on|off> | unset <personal|team>]
   init [folder] [--remote <git-url>] [--preview | --undo] [--details] [--engine claude-code,antigravity,claude-desktop,cursor,codex] [--project-hint]
   compile [--check] [--repo <dir>]

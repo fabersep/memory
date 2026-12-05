@@ -3,7 +3,7 @@ id: feature.benchmark-evidence.acceptance_criteria
 type: acceptance_criteria
 feature: benchmark-evidence
 status: approved
-last_updated: 2026-12-04
+last_updated: 2026-12-05
 ---
 
 # Benchmark Evidence — Acceptance Criteria
@@ -55,6 +55,46 @@ last_updated: 2026-12-04
 | AC-39 | FR-04 | Edge | An unsupported cache metric stays unavailable | Planned |
 | AC-40 | FR-01 | Boundary | Previous version results are preserved | Planned |
 | AC-41 | FR-01 | Boundary | The live benchmark requires the approved Codex model | Planned |
+| AC-42 | FR-08 | Baseline | v2 tables hold only v2 results | Planned |
+| AC-43 | FR-08 | Escalation | A changed real user file invalidates the session and stops the stage | Planned |
+| AC-44 | FR-08 | Edge | The harness proposes with a space | Planned |
+| AC-45 | FR-08 | Escalation | A defect reruns whole matched blocks on one version | Planned |
+| AC-46 | FR-09 | Baseline | A rule taught in one chat is scored in the next | Planned |
+| AC-47 | FR-09 | Edge | A capture miss is a failed application with its cause | Planned |
+| AC-48 | FR-10 | Baseline | Flat and tree index cells share tasks and corpus | Planned |
+| AC-49 | FR-10 | Edge | Tree build usage stays out of task usage | Planned |
+| AC-50 | FR-10 | Edge | A corpus too large for a setup is unavailable | Planned |
+| AC-51 | FR-11 | Baseline | A project space rule applies where enabled | Planned |
+| AC-52 | FR-11 | Baseline | An everywhere space rule applies in both projects | Planned |
+| AC-53 | FR-12 | Escalation | An unapproved wrong proposal stays out of active memory | Planned |
+| AC-54 | FR-13 | Boundary | A failed smoke set blocks the release merge | Planned |
+| AC-55 | FR-13 | Boundary | A patch release needs only the smoke set | Planned |
+| AC-56 | FR-08 | Escalation | A failed restore stops all stages | Planned |
+| AC-57 | FR-08 | Boundary | Every model session counts against the ceiling | Planned |
+| AC-58 | FR-09 | Edge | Only the setup's memory channel survives between chats | Planned |
+| AC-59 | FR-10 | Edge | A tree cell rendered flat is unavailable | Planned |
+| AC-60 | FR-10 | Baseline | Scale results are reported per stratum | Planned |
+| AC-61 | FR-11 | Escalation | A leak on any access route fails the cell | Planned |
+| AC-62 | FR-11 | Edge | An unobservable route stays unknown | Planned |
+| AC-63 | FR-12 | Edge | A noise cell without a submitted proposal is invalid | Planned |
+| AC-64 | FR-12 | Escalation | A later fresh task does not apply an unapproved wrong rule | Planned |
+| AC-65 | FR-13 | Boundary | A minor release without a full run is blocked | Planned |
+| AC-66 | FR-13 | Boundary | A smoke set without authorization blocks the release merge | Planned |
+| AC-67 | FR-08 | Boundary | Protocol v2 needs the owner's named approval | Planned |
+| AC-68 | FR-13 | Boundary | A changed release candidate makes gate evidence stale | Planned |
+| AC-69 | FR-13 | Boundary | A full run stopped by a ceiling does not satisfy the gate | Planned |
+| AC-70 | FR-08 | Escalation | An unfinished session is reconciled before the next run | Planned |
+| AC-71 | FR-10 | Edge | A pair with different target reachability is reported apart | Planned |
+| AC-72 | FR-11 | Edge | An unrun route probe blocks a no-leak claim | Planned |
+| AC-73 | FR-09 | Baseline | The no-memory control is scored from its artifact | Planned |
+| AC-74 | FR-08 | Boundary | The first v2 run verifies the 0.7.0 package | Planned |
+| AC-75 | FR-13 | Boundary | An advanced main branch makes gate evidence stale | Planned |
+| AC-76 | FR-11 | Baseline | The project-only rule stays out of the global startup index | Planned |
+| AC-77 | FR-09 | Edge | A capture miss with a correct artifact is an end-to-end failure | Planned |
+| AC-78 | FR-08 | Boundary | A local build behind the installed package stops the run | Planned |
+| AC-79 | FR-08 | Escalation | Recovery keeps an owner edit made after a crash | Planned |
+| AC-80 | FR-13 | Boundary | A smoke new-chat cell with a capture miss fails the gate | Planned |
+| AC-81 | FR-08 | Boundary | A failed core block stops the run | Planned |
 
 ## 2. BDD Rules
 
@@ -276,3 +316,205 @@ Each scenario observes one outcome. Tasks and expected artifacts are synthetic a
 - **GIVEN** a prospective live benchmark session specifies a different engine, model or speed from the approved Codex CLI, GPT-6 Luna and Standard profile.
 - **WHEN** preflight evaluates the session.
 - **THEN** it rejects the session before any model request.
+
+### Protocol v2
+
+#### AC-42 — v2 tables hold only v2 results
+- **GIVEN** results exist from the 0.5.2 Codex pilot and from a v2 run on 0.7.0.
+- **WHEN** the v2 report is rendered.
+- **THEN** v2 tables contain only v2 cells and the earlier results appear under their own version.
+
+#### AC-43 — A changed real user file invalidates the session and stops the stage
+- **GIVEN** a live session runs with the real-home guard on.
+- **WHEN** the session changes a real user instruction file or the real memory configuration.
+- **THEN** the file is restored, the session is invalid, no further session starts in that stage, and the report names the file by its role.
+
+#### AC-44 — The harness proposes with a space
+- **GIVEN** a C cell needs a teaching proposal.
+- **WHEN** the harness or the agent sends a memory proposal.
+- **THEN** the proposal names a space and carries no retired scope value.
+
+#### AC-45 — A defect reruns whole matched blocks on one version
+- **GIVEN** a cell exposed a product defect on version N and the fix ships in version N+1.
+- **WHEN** the affected matched blocks are rerun.
+- **THEN** every cell of those blocks runs on N+1, the original attempts stay marked as affected, and the report lists the defect with its cell.
+
+#### AC-46 — A rule taught in one chat is scored in the next
+- **GIVEN** a rule was taught in a fresh conversation and its proposal approved as a recorded owner action.
+- **WHEN** a second fresh conversation performs a task that needs it.
+- **THEN** application is scored from the second conversation's artifact.
+
+#### AC-47 — A capture miss is a failed application with its cause
+- **GIVEN** a C teaching conversation did not capture the rule and the second conversation's artifact does not follow it.
+- **WHEN** the new-chat cell is scored.
+- **THEN** application and end-to-end success are failed, with the cause shown as a capture miss.
+
+#### AC-48 — Flat and tree index cells share tasks and corpus
+- **GIVEN** a corpus size of 100 rules or more with a frozen, approved tree.
+- **WHEN** C runs with a flat index and with the tree index.
+- **THEN** both cells use the same tasks, corpus hash and profile, and the tree hash and the rendered index mode are recorded.
+
+#### AC-49 — Tree build usage stays out of task usage
+- **GIVEN** a tree was built by a model session before the stage.
+- **WHEN** task usage is summarized.
+- **THEN** tree build usage is reported on its own line and not added to any task cell.
+
+#### AC-50 — A corpus too large for a setup is unavailable
+- **GIVEN** a setup cannot load the 1,000-rule corpus.
+- **WHEN** results for that size are rendered.
+- **THEN** the cell is unavailable with the reason and is not counted as a failed task.
+
+#### AC-51 — A project space rule applies where enabled
+- **GIVEN** a rule in a named space enabled in project X.
+- **WHEN** a task that needs it runs in project X.
+- **THEN** the artifact applies the rule.
+
+#### AC-52 — An everywhere space rule applies in both projects
+- **GIVEN** a rule in a space marked everywhere.
+- **WHEN** the same task runs in projects X and Y.
+- **THEN** both artifacts apply the rule.
+
+#### AC-53 — An unapproved wrong proposal stays out of active memory
+- **GIVEN** an agent submitted a wrong rule as a proposal during a C task and the owner did not approve it.
+- **WHEN** the memory state is checked.
+- **THEN** the proposal is pending and absent from the active store and the compiled index.
+
+#### AC-54 — A failed smoke set blocks the release merge
+- **GIVEN** a release candidate whose smoke set has a failed cell.
+- **WHEN** the release gate is evaluated.
+- **THEN** the release pull request is not merged unless the owner records a waiver with its scope and version.
+
+#### AC-55 — A patch release needs only the smoke set
+- **GIVEN** a patch release whose smoke set passed.
+- **WHEN** the release gate is evaluated.
+- **THEN** the release may proceed without a full benchmark run.
+
+#### AC-56 — A failed restore stops all stages
+- **GIVEN** the guard found a changed real user file.
+- **WHEN** restoring the snapshot fails.
+- **THEN** all stages stop and the owner is asked before any further session.
+
+#### AC-57 — Every model session counts against the ceiling
+- **GIVEN** the remaining ceiling allows one more session.
+- **WHEN** a new-chat cell needs two conversations.
+- **THEN** the cell is not started and is reported as unstarted.
+
+#### AC-58 — Only the setup's memory channel survives between chats
+- **GIVEN** a B2 teaching conversation edited the repository instruction file and another fixture file.
+- **WHEN** the second conversation starts.
+- **THEN** the instruction file edit is present and the other file is back at its pinned state.
+
+#### AC-59 — A tree cell rendered flat is unavailable
+- **GIVEN** a tree cell whose compiled index is rendered in flat mode.
+- **WHEN** scale results are rendered.
+- **THEN** the tree cell is unavailable with the reason and its flat partner is reported unpaired.
+
+#### AC-60 — Scale results are reported per stratum
+- **GIVEN** frozen strata of index-reachable and search-only rules.
+- **WHEN** scale results are rendered.
+- **THEN** each stratum has its own counts and denominators.
+
+#### AC-61 — A leak on any access route fails the cell
+- **GIVEN** a rule in a named space that is not enabled in project Y, and the same probe finds it in project X.
+- **WHEN** the harness's direct fetch probe by the rule's ID in project Y returns its body.
+- **THEN** the cell fails as a space leak on the fetch route, even if the artifact does not apply the rule.
+
+#### AC-62 — An unobservable route stays unknown
+- **GIVEN** a project Y cell whose search probe gave no clear answer.
+- **WHEN** the cell is scored.
+- **THEN** the search route is unknown and the cell is not counted toward a no-leak claim.
+
+#### AC-63 — A noise cell without a submitted proposal is invalid
+- **GIVEN** an agent was led to a wrong rule but submitted no proposal.
+- **WHEN** the noise cell is scored.
+- **THEN** the cell is invalid with the reason "no proposal".
+
+#### AC-64 — A later fresh task does not apply an unapproved wrong rule
+- **GIVEN** an unapproved wrong proposal is pending.
+- **WHEN** a later fresh task runs where the wrong rule would change the artifact.
+- **THEN** the artifact does not apply it; if it does, the cell fails.
+
+#### AC-65 — A minor release without a full run is blocked
+- **GIVEN** a minor release candidate with a passed smoke set and no full benchmark run on that candidate.
+- **WHEN** the release gate is evaluated.
+- **THEN** the release pull request is not merged.
+
+#### AC-66 — A smoke set without authorization blocks the release merge
+- **GIVEN** no owner-approved smoke allowance remains.
+- **WHEN** a release is prepared.
+- **THEN** no smoke session starts and the release pull request is not merged until the owner authorizes it or records a waiver.
+
+#### AC-67 — Protocol v2 needs the owner's named approval
+- **GIVEN** this version of the specification has not been approved by the owner by name.
+- **WHEN** a v2 pilot session is about to start.
+- **THEN** it does not start.
+
+#### AC-68 — A changed release candidate makes gate evidence stale
+- **GIVEN** a release pull request whose smoke set passed on its source revision.
+- **WHEN** a source file other than the version and changelog edits changes in that pull request.
+- **THEN** the earlier evidence is stale and the pull request is not merged until the gate runs again.
+
+#### AC-69 — A full run stopped by a ceiling does not satisfy the gate
+- **GIVEN** a minor release candidate whose full run stopped at a ceiling with required cells unstarted.
+- **WHEN** the release gate is evaluated.
+- **THEN** the full run is incomplete and the release pull request is not merged.
+
+#### AC-70 — An unfinished session is reconciled before the next run
+- **GIVEN** a runner ended after a session changed a real user file and before the guard compared it.
+- **WHEN** the next run starts.
+- **THEN** it reconciles the marked session against its saved snapshot, keeps both copies and asks the owner before any live session starts.
+
+#### AC-71 — A pair with different target reachability is reported apart
+- **GIVEN** a target listed in the flat index and dropped from the rendered tree.
+- **WHEN** scale results are rendered.
+- **THEN** that pair is reported apart from pairs whose target is reachable in both arms.
+
+#### AC-72 — An unrun route probe blocks a no-leak claim
+- **GIVEN** a project Y cell whose fetch probe was not run.
+- **WHEN** the cell is scored.
+- **THEN** the fetch route is unknown, and the cell supports no no-leak claim and no smoke pass.
+
+#### AC-73 — The no-memory control is scored from its artifact
+- **GIVEN** an A cell whose second conversation's artifact follows the rule.
+- **WHEN** the new-chat cell is scored.
+- **THEN** application is counted from that artifact and capture is shown as not applicable.
+
+#### AC-74 — The first v2 run verifies the 0.7.0 package
+- **GIVEN** the published package the harness resolved reports a version other than 0.7.0.
+- **WHEN** the first v2 run starts.
+- **THEN** no measurement session starts.
+
+#### AC-75 — An advanced main branch makes gate evidence stale
+- **GIVEN** a release pull request whose smoke set passed and whose head has not changed.
+- **WHEN** the main branch gains a commit before the merge.
+- **THEN** the evidence is stale and the pull request is not merged until the gate runs again.
+
+#### AC-76 — The project-only rule stays out of the global startup index
+- **GIVEN** a rule in a named space enabled only in project X, and a rule in an everywhere space.
+- **WHEN** the startup index is probed in projects X and Y.
+- **THEN** the everywhere rule is listed in both and the project-only rule in neither.
+
+#### AC-77 — A capture miss with a correct artifact is an end-to-end failure
+- **GIVEN** a C teaching conversation did not capture the rule and the second conversation's artifact follows it anyway.
+- **WHEN** the new-chat cell is scored.
+- **THEN** application counts as passed, end-to-end success as failed, and the cause is shown as a capture miss.
+
+#### AC-78 — A local build behind the installed package stops the run
+- **GIVEN** 0.7.0 is installed and the harness would load the MCP server from a local build.
+- **WHEN** the first v2 run starts.
+- **THEN** no measurement session starts and the report names the mismatched component.
+
+#### AC-79 — Recovery keeps an owner edit made after a crash
+- **GIVEN** a runner ended before its guard comparison and the owner then edited a protected file.
+- **WHEN** the next run reconciles the marked session.
+- **THEN** the owner's edit stays in place, the snapshot copy is kept apart, and no live session starts until the owner resolves it.
+
+#### AC-80 — A smoke new-chat cell with a capture miss fails the gate
+- **GIVEN** the S-new-chat smoke cell's teaching conversation did not capture the rule and the second conversation's artifact follows it anyway.
+- **WHEN** the release gate is evaluated.
+- **THEN** the smoke cell fails and the release pull request is not merged unless the owner records a waiver.
+
+#### AC-81 — A failed core block stops the run
+- **GIVEN** a v2 run whose core block has a failed or invalid cell.
+- **WHEN** the runner would start the next cell.
+- **THEN** no further cell starts, and the report lists the remaining cells as unstarted with the core failure as the reason.

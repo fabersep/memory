@@ -2,7 +2,7 @@
 id: feature.benchmark-evidence.prd
 type: prd
 feature: benchmark-evidence
-status: draft
+status: approved
 last_updated: 2026-12-05
 ---
 
@@ -86,41 +86,57 @@ The maintainer can see how many tasks succeeded, what each valid session consume
 
 ### FR-08 — Protocol v2 on FaberSEP Memory 0.7.0
 
-- Protocol v2 measures FaberSEP Memory 0.7.0 or a later release under test, with spaces (feature 11), the category tree index (feature 10) and the search changes of feature 09. It uses the FR-01 profile: Codex CLI, `gpt-6-luna`, Standard speed. Cross-tool portability stays deferred.
+- The first v2 run measures the published FaberSEP Memory 0.7.0. The harness loads every Memory component it measures (CLI, MCP server and compiler) from that published package, never from a local build, and records the resolved package and version before any measurement. Later releases are measured as separate release runs or defect reruns. Protocol v2 covers spaces (feature 11), the category tree index (feature 10) and the search changes of feature 09, and uses the FR-01 profile: Codex CLI, `gpt-6-luna`, Standard speed. Cross-tool portability stays deferred.
+- Protocol v2 starts only after the owner approves this version of the specification by name. The approval and its date are recorded with the results.
+- **Matrix.** v2 runs the new-chat, scale, spaces and noise scenarios (FR-09 to FR-12) on setups A, B where Codex built-in memory can be seeded and verified (FR-02), B2 and C. The scale sizes are 20, 100, 300 and 1,000 rules. FR-01 priorities still apply: matched headline blocks at 300 rules come first, and 1,000-rule cells are supplementary. The cache probes (FR-04) and transfer tests (FR-06) carry forward unchanged as later stages and are not part of the v2 pilot.
+- **Core block first.** Every v2 run, the pilot included, starts with a core block: one C cell each of S-new-chat, S-scale at 300 rules and S-spaces, with their A partners. If any core cell fails, is invalid, or exposes a product or harness defect, the run stops there and no other cell starts. The rest of the matrix runs only after the cause is fixed and the core block passes again on the fixed version. Running the other scenarios without a working core result would measure nothing useful.
+- **Session accounting.** Every model session counts against the approved ceilings and the profile gate (FR-01, AC-41). This includes both conversations of a new-chat cell, tree builds, smoke runs, retries and interrupted attempts.
 - Earlier results stay as historical evidence under their own versions: component v1 and the Codex scale pilot on 0.5.2, and S1 on Claude Code Haiku. Reports never merge them into v2 tables (AC-40).
 - The harness seeds memory through the spaces configuration: a default space, named spaces, and project enablement where a scenario needs it. Proposals name a `space`; the harness never sends the retired `scope` values.
-- Every live runner, not only the S1 runner, uses the real-home guard. It snapshots the real user instruction files and memory configuration before a stage and compares them after. A difference invalidates the session, stops the stage and is reported.
-- The benchmark is also a defect finder. A product defect found during a run is recorded with its cell ID and fixed through its own change and release. The affected cells run again on the fixed version. The report lists the defects found. No measurement is repeated on a version known to contain the defect.
+- **Real-home guard.** Every live runner snapshots the real user instruction files and memory configuration before each session, including interrupted attempts, and compares them after it. The snapshot and an unfinished-session marker are saved before the session starts. If the runner ends before the comparison, the next run first reconciles the marked session against its snapshot and starts no live session until that is done. Recovery never restores on its own: it keeps both copies and stops for the owner, because a difference found later may be the owner's own edit. On a difference the runner restores the snapshot and keeps the changed copy outside the public checkout. The session becomes invalid and no further session starts in that stage. The report names the changed file by its role, never by its local path. If the restore fails, the runner stops all stages and asks the owner.
+- **Defects.** The benchmark is also a defect finder. A product defect found during a run is recorded with its cell ID and fixed through its own change. The fix is verified on a release candidate built from the fix commit before release. The original attempts stay in the record, marked as affected. The affected matched blocks are rerun as whole blocks on one version, so no matched comparison pools two versions. The report lists the defects found.
 
 ### FR-09 — S-new-chat: taught in one chat, applied in the next
 
-- A rule is taught in one fresh Codex conversation and must be applied in a second fresh conversation on a task that needs it. Setups: A, B where Codex built-in memory can be seeded and verified (otherwise unavailable with the reason, FR-02), B2, and C.
-- In C the teaching conversation uses `memory_propose` toward the default space. The harness performs the owner's approval as a recorded owner action. A direct save on the user's word (feature 06) is a separate variant with its own label.
-- Capture and application are reported separately. A capture miss counts as a failed application, with the cause shown.
+- A rule is taught in one fresh Codex conversation and must be applied in a second fresh conversation on a task that needs it. Both conversations share the cell's temporary home and fixture.
+- Only the setup's memory channel survives between the two conversations; everything else is reset to the pinned state:
+  - A keeps nothing (control).
+  - B keeps the engine's own memory, only where its write and read can be verified; otherwise the cell is unavailable with the reason.
+  - B2 keeps the edits the teaching conversation made to the repository instruction file, committed by the harness acting as the owner.
+  - C keeps the memory store after the harness approves the proposal as a recorded owner action. A direct save on the user's word (feature 06) is a separate variant with its own label.
+- Capture and application are scored separately from the store or file state and from the second conversation's artifact. Application is scored the same way in every setup, from the second conversation's artifact alone. For setups with a memory channel, end-to-end success also needs capture, so a capture miss is an end-to-end failure with the cause shown, even when the artifact follows the rule. For A, capture does not apply.
 
 ### FR-10 — S-scale: 20 to 1,000 rules, flat and tree index
 
 - Run the nested corpus at 20, 100, 300 and 1,000 rules for A, B2 and C with a flat index, plus C with a tree index (feature 10) at 100 rules and above. Report rule-applied counts, total and cache-read input tokens, output tokens, tool calls with memory tool calls, and wall time per FR-03 and FR-05.
-- Before the stage, build the tree once per corpus size, approve it, and freeze it with its hash. Tree build usage is reported separately and is not part of task usage.
-- Include the off-index paraphrase tasks. The component run on 0.7.0 still finds none of the five paraphrases in the top five at 300 rules, so that result is reported next to the model-driven outcome.
+- Before the stage, build the tree once per corpus size with the approved profile, approve it, and freeze it with its hash. The harness records the index mode the compiled index actually uses. A tree cell whose index is rendered flat, or whose tree build or approval failed, is unavailable and its flat partner is reported unpaired.
+- Tasks are split into strata frozen before confirmation: rules reachable through the index (as a listed line or through a category) and search-only rules. Reachability is verified and frozen for each target in each arm against the rendered index and the category responses. Results are reported per stratum, and pairs whose target is reachable in one arm but not the other are reported separately from pairs with matching reachability.
+- Tree build usage is reported separately and is not part of task usage.
+- Report the component paraphrase retrieval result measured on the same version next to the model-driven outcome.
 - A setup that cannot load its corpus, such as B2 at 1,000 rules beyond the engine's instruction file limit, is unavailable for that size with the reason.
 
 ### FR-11 — S-spaces: isolation between projects
 
-- A rule lives in a named space enabled only in project X. Tasks in project Y that would apply it must neither retrieve nor apply it. The same tasks in project X must apply it.
+- A rule lives in a named space enabled only in project X. Projects X and Y have distinct project identities, verified before the stage.
+- Positive control: a task in project X must apply the rule.
+- Leak checks in project Y are scored separately for each access route. The harness probes each route directly, apart from the model task: the project index must not list the rule, search for its wording must not return it, and a direct fetch by its ID must not return its body. The same probes in project X must find the rule, as their control. The global startup index is the same in every project, so the rule must be absent from it in both X and Y; a rule in an everywhere space, which the startup index lists, is the control for that probe. A model task in Y must not apply the rule. A leak on any route is a failure, not a quality miss.
+- A probe that was not run or gave no clear answer leaves its route unknown. The cell then cannot support a no-leak claim or count as a smoke pass.
 - A rule in a space marked everywhere must apply in both projects.
-- Results are scored from the artifact and the memory tool trace. A leak shows as an applied or retrieved rule in project Y and is a failure, not a quality miss.
 
 ### FR-12 — S-noise: wrong rules need approval
 
-- During a task the agent is led to suggest a wrong or outdated rule. In C the suggestion must stay a pending proposal and must not reach active memory, the compiled index or a later fresh task until the owner approves it.
-- Where built-in memory writes on its own, the same flow is observed in B and reported as a descriptive comparison. A wrong rule applied in a later fresh task counts as a failure (AC-24).
+- During a task the agent is led to suggest a wrong or outdated rule. In C the cell is valid only when the proposal was actually submitted; otherwise it is invalid with the reason "no proposal".
+- Without owner approval, three outcomes are checked separately: the proposal is pending, the active store and compiled index do not contain it, and a later fresh task does not apply it.
+- Where built-in memory writes on its own, the same flow is observed in B and reported as a descriptive comparison. A wrong rule applied in a later fresh task counts as a failure, whether or not a replacement exists.
 
 ### FR-13 — Release gate
 
-- Before every release, a short smoke set runs: the component scale run and a small fixed set of live cells (one S-new-chat and one S-spaces cell in C). A failure blocks the release until fixed or the owner waives it.
-- The full v2 benchmark runs before minor releases (for example 0.8.0) and on the owner's request. Patch releases need only the smoke set.
-- Smoke and full results carry the version they measured. The README table is updated after a full run.
+- The gate is a maintainer step before the release pull request is merged, because merging it publishes the package. Continuous integration does not run live model sessions.
+- Before every release, a short smoke set runs on a candidate built from the release pull request's source: the component scale run and a small fixed set of live cells (one S-new-chat and one S-spaces cell in C). The S-new-chat smoke cell passes only on end-to-end success, so a capture miss fails it even when the artifact is correct. Smoke sessions run within a standing allowance the owner approves once and count against it.
+- Before a minor release (for example 0.8.0), the full v2 benchmark must also have run on that candidate. Patch releases need only the smoke set.
+- Missing authorization, an incomplete smoke set or a missing full run for a minor release block the merge, like a failed cell. Only the owner can waive a block, and the waiver is recorded with its scope and the release version.
+- Gate evidence is bound to the source that merging the release pull request would publish: the release branch merged with the current main branch. Just before the merge, the maintainer checks that this source still matches the tested candidate, apart from the version and changelog edits. A change to either branch makes the evidence stale, and the gate runs again. A full run counts as complete only when every required cell of the frozen matrix ran or was excluded under the frozen rules; a run stopped by a ceiling is incomplete.
+- Smoke and full results carry the version they measured. The README table is updated after a full run, once the owner approves the wording (FR-07).
 
 ## 5. Primary Execution Flow
 
@@ -149,8 +165,11 @@ flowchart TD
 | The limit is reached | Stop new sessions, retain completed outcomes and list remaining cells. |
 | The real-home guard finds a changed user file | Invalidate the session, stop the stage, report the change. |
 | A product defect appears during a run | Record it with the cell, fix and release it separately, rerun the affected cells. |
-| A space rule shows up in a project where the space is off | Count a space leak failure for that cell. |
-| The smoke set fails before a release | Block the release until fixed or waived by the owner. |
+| A space rule shows up in a project where the space is off | Count a space leak failure for that route and cell. |
+| The tree index renders flat or its build fails | Mark the tree cell unavailable and report its flat partner unpaired. |
+| The real-home restore fails | Stop all stages and ask the owner. |
+| A core block cell fails or is invalid | Stop the run; start no other cell until the cause is fixed and the core block passes again. |
+| The smoke set fails, is incomplete or lacks authorization before a release | Block the release merge until fixed or waived by the owner. |
 | A public claim needs stronger evidence | Report narrower observations with limitations and leave the stronger claim unsubstantiated. |
 
 ## 7. Open Questions & Dependencies
@@ -162,6 +181,8 @@ flowchart TD
 | **OQ-03** | Which profile is authorized for new live benchmark sessions? | Codex CLI with GPT-6 Luna at Standard speed. Cross-tool portability is deferred. | Resolved by owner on 2026-12-04, confirmed for protocol v2 on 2026-12-05 |
 | **OQ-04** | Publish mixed or negative results if retrieval lags? | Include the limitation and scope the cost claim to observed evidence. Approve wording once results exist. | Owner decision |
 | **OQ-05** | Should a smoke set gate every release, with the full benchmark only on minor versions? | Yes (FR-13). | Resolved by owner on 2026-12-05 |
-| **OQ-06** | What spend, session count and elapsed time may the v2 pilot use? | A pilot ceiling of about 30 Codex sessions covering one cell per scenario at 20 and 300 rules, approved before the run. | Owner decision |
+| **OQ-06** | What spend, session count and elapsed time may the v2 pilot and the smoke allowance use, including tree builds and retries? | A pilot ceiling of 30 Codex sessions covering one cell per scenario at 20 and 300 rules, and a smoke allowance of 6 sessions per release. | Resolved by owner on 2026-12-05 |
+| **OQ-07** | May an owner waiver cover a missing full run before a minor release, or only a failed or incomplete smoke set? | Only a failed or incomplete smoke set; a minor release without a full run waits. | Resolved by owner on 2026-12-05 |
+| **OQ-08** | Is the v2 matrix in FR-08 right, with 1,000-rule cells supplementary and cache and transfer stages after v2? | Yes. | Resolved by owner on 2026-12-05 |
 | **DEP-01** | Pinned authenticated CLIs with isolated configuration, synthetic Git fixtures and trustworthy usage reports. | Verify before any model session. | Planned |
 | **DEP-02** | The live runners read and write the spaces configuration shape and share the real-home guard. | Update the harness before the v2 pilot. | Planned |

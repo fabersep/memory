@@ -76,6 +76,7 @@ interface IndexedDoc {
   key: string;
   id: string;
   scope: Scope;
+  space?: string;
   type: EntryType;
   summary: string;
   tags: string[];
@@ -123,11 +124,13 @@ export class BM25Index {
 
     for (const e of entries) {
       if (e.status !== 'active') continue;
+      const space = e.space ?? (e.scope === 'project' ? undefined : e.scope);
       this.addDoc(
         {
-          key: `${e.scope}:${e.id}`,
+          key: `${space || e.scope}:${e.id}`,
           id: e.id,
           scope: e.scope,
+          ...(space ? { space } : {}),
           type: e.type,
           summary: e.summary,
           tags: e.tags,
@@ -141,11 +144,13 @@ export class BM25Index {
     }
 
     for (const p of pendingProposals) {
+      const space = p.space ?? (p.scope === 'project' ? undefined : p.scope);
       this.addDoc(
         {
           key: `pending:${p.id}`,
           id: p.id,
           scope: p.scope,
+          ...(space ? { space } : {}),
           type: p.type,
           summary: p.summary,
           tags: p.tags || [],
@@ -198,6 +203,7 @@ export class BM25Index {
     query: string,
     options: {
       scope?: Scope;
+      space?: string;
       type?: EntryType;
       includePending?: boolean;
       limit?: number;
@@ -215,6 +221,7 @@ export class BM25Index {
     query: string,
     options: {
       scope?: Scope;
+      space?: string;
       type?: EntryType;
       includePending?: boolean;
       limit?: number;
@@ -225,6 +232,7 @@ export class BM25Index {
 
     const candidates = this.docs.filter((d) => {
       if (!includePending && d.pending) return false;
+      if (options.space && d.space !== options.space) return false;
       if (options.scope && d.scope !== options.scope) return false;
       if (options.type && d.type !== options.type) return false;
       return true;
@@ -296,6 +304,7 @@ function toSearchResult(doc: IndexedDoc, withBody = false): SearchResultItem {
   const item: SearchResultItem = {
     id: doc.id,
     scope: doc.scope,
+    ...(doc.space ? { space: doc.space } : {}),
     type: doc.type,
     summary: doc.summary,
     tags: doc.tags,
@@ -315,6 +324,7 @@ function toSearchResult(doc: IndexedDoc, withBody = false): SearchResultItem {
 export interface NearDuplicateMatch {
   id: string;
   scope: Scope;
+  space?: string;
   summary: string;
   pending: boolean;
   similarity: number;
@@ -352,6 +362,7 @@ export function findNearDuplicates(
       matches.push({
         id: e.id,
         scope: e.scope,
+        ...(e.space ? { space: e.space } : {}),
         summary: e.summary,
         pending: false,
         similarity: Number(sim.toFixed(3)),
@@ -365,6 +376,7 @@ export function findNearDuplicates(
       matches.push({
         id: p.id,
         scope: p.scope,
+        ...(p.space ? { space: p.space } : {}),
         summary: p.summary,
         pending: true,
         similarity: Number(sim.toFixed(3)),

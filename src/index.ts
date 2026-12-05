@@ -21,3 +21,7 @@ export * from './web.js';
 export * from './direct-save.js';
 export * from './aliases.js';
 export * from './engine-blocks.js';
+export * from './spaces.js';
+export * from './project-index.js';
+export * from './move.js';
+export * from './config-export.js';

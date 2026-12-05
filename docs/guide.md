@@ -3,6 +3,7 @@
 The [README](../README.md) gets you started in plain words. This page is the technical side: how it works inside, every setup option, every command and where each file lives.
 
 - [How it works](#how-it-works)
+- [Spaces](#spaces)
 - [Where files live](#where-files-live)
 - [Connecting engines (`init`)](#connecting-engines-init)
 - [Importing existing notes](#importing-existing-notes)
@@ -22,8 +23,8 @@ The [README](../README.md) gets you started in plain words. This page is the tec
 ```mermaid
 flowchart LR
     subgraph Git["Git HEAD (source of truth)"]
-        T["Team repo<br/>(shared private repo)"]
-        P["Personal repo<br/>(~/.faber/memory)"]
+        T["Named spaces<br/>(team, company, client)"]
+        P["Personal (default)<br/>(~/.faber/memory)"]
         PR["Project repo<br/>(.faber/memory/)"]
     end
 
@@ -37,15 +38,67 @@ flowchart LR
 
 1. **Git is the single source of truth.** Every active memory entry is a small Markdown file committed to Git (`HEAD`). Uncommitted files are never silently trusted.
 2. **Three layers keep context small and prompt-cache friendly:**
-   - **L0 (`MEMORY.md`):** a short, deterministic table of contents compiled from your active `team` and `personal` entries (hard cap: 1,500 estimated tokens). It has no timestamps, pending counts or machine paths, so the prompt prefix stays byte-identical from turn to turn and the provider's prompt cache keeps working. The header names the package version, so the prefix changes once per upgrade.
+   - **L0 (`MEMORY.md`):** a short, deterministic table of contents compiled from Personal (default) and every space that is on everywhere (hard cap: 1,500 estimated tokens). It has no timestamps, pending counts or machine paths, so the prompt prefix stays byte-identical from turn to turn and the provider's prompt cache keeps working. The header names the package version, so the prefix changes once per upgrade.
    - **L1 (`memory_search`):** the agent searches with a built-in pure-JS BM25 index and gets compact summaries back. BM25 matches words, not meanings: "package manager" will not find an entry that only says "pnpm". See [why BM25](why-faber-memory.md#5-why-pure-js-bm25-instead-of-embeddings--semantic-search).
    - **L2 (`memory_get`):** the agent fetches the full Markdown body only for the entry it needs.
 3. **Agents propose; humans approve (`pre-memory`).** Active memory is read-only for agents. `memory_propose` stages a proposal in `pre-memory`; you approve it with `review` or `approve`, and approvals land in one Git commit followed by an L0 recompile.
-4. **What you dictate is saved at once.** When you explicitly tell the agent to remember something, it calls `memory_propose` with `source: "user"` and your exact words. A personal memory is then committed directly (one commit, your words in the commit message), always listed in L0, and applies from the next session. See [Memories you dictate](#memories-you-dictate).
-4. **Three scopes:**
-   - **`personal`:** your own rules and preferences in a local Git repo (default `~/.faber/memory`).
-   - **`team`:** shared rules in a private team Git repo.
-   - **`project`:** optional repo-specific memory in `<repo>/.faber/memory/`. It is searchable but never compiled into the global L0.
+4. **What you dictate is saved at once.** When you explicitly tell the agent to remember something, it calls `memory_propose` with `source: "user"` and your exact words. A memory for the default space is then committed directly (one commit, your words in the commit message), always listed in L0, and applies from the next session. See [Memories you dictate](#memories-you-dictate).
+5. **Spaces and project rules:**
+   - **Personal (default):** your own rules and preferences in a local Git repo (default `~/.faber/memory`), active everywhere.
+   - **Named spaces:** rules for a team, company or client, each in its own Git repo, on everywhere or only in the projects you enable them in. See [Spaces](#spaces).
+   - **Project rules:** optional repo-specific memory in `<repo>/.faber/memory/`. It is searchable in that project but never compiled into the global L0.
+
+## Spaces
+
+FaberSEP Memory organizes rules into **spaces**. Each space is a Git repository of memory entries.
+
+### Default space (`Personal (default)`)
+
+`faber-memory init` creates one **default space** (`personal`, shown as **Personal (default)**) at `~/.faber/memory` and optionally links a private Git remote. The default space is always active everywhere and cannot be removed, renamed, or turned off.
+
+### Everywhere versus enabled projects
+
+Add named spaces for a company, client, or team with `faber-memory space add <name>`:
+
+```bash
+faber-memory space add acme --remote git@github.com:acme/memory.git
+faber-memory space set acme everywhere on|off
+faber-memory space enable acme    # run inside a project repository
+faber-memory space disable acme
+faber-memory space list
+faber-memory space remove acme
+```
+
+- **Everywhere:** compiled into the global startup index loaded in every session.
+- **Enabled projects:** loaded only in the projects where you enabled the space (via `CLAUDE.local.md` for Claude Code, `.agents/rules/faber-memory-spaces.md` for Antigravity, or `memory_get("index:project")` for Codex).
+
+### Write target and precedence
+
+- `memory_propose` targets the default space unless `space` (an active space) or `scope: "project"` is passed. The legacy `scope: "personal"` and `scope: "team"` values are rejected with a message naming `space`.
+- User-dictated memories (`source: "user"`) save directly only in the default space; dictated to any other space they stage for review marked `user asked`.
+- **Precedence:** project rules > enabled and everywhere spaces > Personal (default). If two non-default spaces disagree, the agent asks the user; `faber-memory doctor` reports identifiers present in more than one active space.
+
+### Moving entries between spaces
+
+Move an entry with `faber-memory move <space>:<id> --to <space>` (or from the web UI edit page):
+- Moving to a direct (`auto` or default) space completes immediately.
+- Moving to a `pr` space stays pending until the target PR merges; `faber-memory sync` then removes the source entry if it is unchanged.
+- Cancel a pending move with `faber-memory move --cancel <space>:<id>`.
+
+### Settings export and import
+
+Move your setup to another machine without copying local paths or credentials:
+
+```bash
+faber-memory config export              # writes ~/faber-memory-settings.json
+faber-memory config import <file>       # previews changes, asks folders, clones & applies
+```
+
+Credentials in remote URLs are stripped, and path-only projects or local-path remotes are omitted.
+
+### Migration from personal and team
+
+Existing installations migrate automatically on the first compile: `personal` becomes the default space and an existing `team` store becomes a named space `team` set to **everywhere**, preserving your entries and pending proposals. See [How it works](how-it-works.md) for the full session lifecycle.
 
 ## Where files live
 
@@ -140,7 +193,7 @@ The review shows a progress line (`[ 1 / 17 ]  Approved: 0 | Rejected: 0 | Skipp
 | `b` | Back to the previous proposal |
 | `q` | Quit and save (`Ctrl+C` also saves) |
 
-A rule or preference the agent proposes on its own (for example one you stated in passing, without "remember") is staged with `l0: line` even if the agent chose `none`, so after approval it is in the startup index of every session; set it back to `none` in the web UI Review page if it only needs to be searchable. Personal and team scope only; project entries keep `none`.
+A rule or preference the agent proposes on its own (for example one you stated in passing, without "remember") is staged with `l0: line` even if the agent chose `none`, so after approval it is in the startup index of every session; set it back to `none` in the web UI Review page if it only needs to be searchable. Spaces only; project entries keep `none`.
 
 Shortcuts: `review --approve-all`, `approve <id1> <id2>`, `reject <id>`, `reject --all`. The new L0 applies to new sessions; reviewing at the end of a session keeps the running session's prompt cache intact.
 
@@ -153,7 +206,7 @@ When you tell the agent "remember this" (in any language), it passes `source: "u
 - with push mode `auto` it is pushed; with `ask` or `never` it stays local and the unpushed reminder shows it;
 - the running session's prompt is not changed; the new L0 applies from the next session.
 
-Limits: team and project memories, a 6th dictated memory in one session, or a full L0 still go to `pre-memory` (marked "user asked" in `review` and the web UI). A read-only host refuses.
+Limits: memories for a named space or the project, a 6th dictated memory in one session, or a full L0 still go to `pre-memory` (marked "user asked" in `review` and the web UI). A read-only host refuses.
 
 See and undo: `status` and `doctor` count direct saves of the last 7 days, the web UI marks them **added directly**, and `faber-memory undo <entry-id>` (or the web UI's Undo button) reverts the save in one new commit. Turn the feature off with `faber-memory config set-direct-save off`; dictated memories then wait for review like any proposal.
 
@@ -173,34 +226,32 @@ faber-memory remote add git@github.com:<you>/<private-repo>.git
 
 ## Team mode (shared private repo)
 
-Team mode shares rules across a team, or across your own machines, through a private Git repo.
+A team shares rules through a named space whose Git repo the whole team can reach:
 
 ```bash
-# 1. Clone and register the team repo (HTTPS, github.com/org/repo, org/repo or SSH)
-npx @fabersep/memory setup --team https://github.com/your-org/team-memory.git
-#    Optional: --path ~/team-memory   (default: ~/.config/faber-memory/clones/team)
+# 1. Add the team's repo as a space that is on everywhere (or leave --everywhere off and enable it per project)
+faber-memory space add team --remote https://github.com/your-org/team-memory.git --submit-mode pr --everywhere
 
 # 2. Connect your engines (skip if done already)
-npx @fabersep/memory init
+faber-memory init
 
-# 3. Optional: import notes into the team scope
-npx @fabersep/memory import --from markdown-dir ./notes --scope team
-
-# 4. Review and approve (pushes to the team repo, then recompiles L0)
-npx @fabersep/memory review
+# 3. Review and approve; approvals for the team space follow its submit mode
+faber-memory review
 
 # Later: pull teammates' changes
-npx @fabersep/memory sync
+faber-memory sync
 ```
 
-**How team approvals are pushed:**
+`faber-memory setup --team <url>` still works and does the same as step 1 with a space named `team`, on everywhere. Existing team setups become that space automatically ([Migration](#migration-from-personal-and-team)).
 
-- **`auto` (default):** pushes **straight to the team repo's default branch** from a clean temporary worktree. If branch protection rejects the push, it creates a branch and opens a PR instead.
-- **`pr`:** always opens a PR. Choose this if team rules should always get a second pair of eyes: `npx @fabersep/memory config set-submit-mode pr`.
+**How approvals to a shared space are pushed (submit mode):**
+
+- **`auto`:** pushes **straight to the space repo's default branch** from a clean temporary worktree. If branch protection rejects the push, it creates a branch and opens a PR instead.
+- **`pr`:** always opens a PR. Choose this if team rules should always get a second pair of eyes. Change it later with `faber-memory space set team submit-mode pr`.
 
 > **Warning:** with `auto` and an unprotected default branch, an approval goes live for the whole team at once. Protect the branch or use `pr` mode for shared teams.
 
-Run `npx @fabersep/memory compile --check` in the team repo's CI to block schema errors, duplicates, an over-budget L0 and hygiene violations.
+Run `faber-memory compile --check` in the team repo's CI to block schema errors, duplicates, an over-budget L0 and hygiene violations.
 
 ## Writing a memory file by hand
 
@@ -282,7 +333,14 @@ npm link
 | Command | Description |
 | :--- | :--- |
 | `setup [path]` | Create a personal memory Git repo only, without connecting engines (`init` does this for you). |
-| `setup --team <url\|org/repo> [--path <dir>] [--submit-mode auto\|pr]` | Clone and register a shared team repo. |
+| `setup --team <url\|org/repo> [--path <dir>] [--submit-mode auto\|pr]` | Clone a shared team repo as a space named `team`, on everywhere. |
+| `space [list]` | List spaces, their repos and where they are on; inside a project, also whether each is enabled there. |
+| `space add <name> [--path <dir>] [--remote <url>] [--submit-mode auto\|pr] [--everywhere] [--read-only] [--yes]` | Add a named space (asks folder, remote, submit mode and "on everywhere?" when interactive). |
+| `space set <name> everywhere on\|off` / `space set <name> submit-mode auto\|pr` | Change where a space is on, or how its approvals are pushed. |
+| `space enable\|disable <name>` | Turn a space on or off in the current project. |
+| `space remove <name>` | Forget a named space (its files stay). |
+| `move <space>:<id> --to <space>` / `move --cancel <space>:<id>` | Move an entry to another space, or cancel a pending move. |
+| `config export [file]` / `config import <file> [--yes]` | Carry your spaces, remotes and per-project choices to another machine. |
 | `setup [path] --remote <url>` / `init [folder] --remote <url>` | Create the personal repo and link it to a remote in one step. |
 | `setup --read-only <url> [path]` | Clone a personal remote on a host that only reads (default `~/faber-memory`). |
 | `remote add <url> [--allow-public]` / `remote remove` | Link the personal repo to a remote, or drop the link (files and history stay). |
@@ -291,7 +349,7 @@ npm link
 | `config set-direct-save <on\|off>` | Save memories you dictate directly (default `on`) or send them to review. |
 | `config` | Print `~/.config/faber-memory/config.json`. |
 | `config set-path <personal\|team> <new-path>` | Move a configured root, keeping its UUID. |
-| `config set-submit-mode <auto\|pr>` | Change how team approvals are pushed. |
+| `config set-submit-mode <auto\|pr>` | Change how approvals to the `team` space are pushed (same as `space set team submit-mode`). |
 | `config unset <personal\|team>` | Forget a root without deleting files. |
 | `init [folder] [--preview \| --undo] [--details] [--engine ...] [--project-hint]` | Create the personal memory folder if needed, then connect engines (with `.bak` backups), preview only (`--preview`, alias `--dry-run`), or undo; `--details` adds each file's Before/After. |
 | `compile [--check] [--repo <dir>]` | Compile L0 `MEMORY.md`, or validate schema, budget and hygiene (`--check`, for CI). |
@@ -314,7 +372,7 @@ The server exposes exactly three tools (a few hundred tokens of schema in total)
 
 | Tool | Purpose |
 | :--- | :--- |
-| `memory_search` | Field-weighted BM25 search over active `team`, `personal` and `project` entries (identifier, summary, tags and aliases weigh more than the body; plural and `-ed`/`-ing` forms match; filler words are ignored). Returns up to 8 compact summaries (`limit` 1-50 changes it) and `total_matches`; the best match carries its body when it is at most 250 estimated tokens, and so does the second when it scores within 90% of the first. An empty query lists up to 50 entries without bodies. Reindexes when Git `HEAD` changes. |
+| `memory_search` | Field-weighted BM25 search over the spaces active in this project and the project's own entries (identifier, summary, tags and aliases weigh more than the body; plural and `-ed`/`-ing` forms match; filler words are ignored). Returns up to 8 compact summaries (`limit` 1-50 changes it) and `total_matches`; the best match carries its body when it is at most 250 estimated tokens, and so does the second when it scores within 90% of the first. An empty query lists up to 50 entries without bodies. Reindexes when Git `HEAD` changes. |
 | `memory_get` | Full L2 Markdown body, frontmatter and links for one or more IDs. |
 | `memory_propose` | Stage a `create`, `update` or `supersede` proposal in `pre-memory` for human approval. With `source: "user"` and `user_quote` (only when the user asked), a personal memory is saved directly instead; see [Memories you dictate](#memories-you-dictate). |
 

@@ -175,6 +175,19 @@ export function listHeadMarkdownFiles(repoDir: string, subPath = ''): string[] {
     .filter((line) => line.length > 0 && line.endsWith('.md'));
 }
 
+/**
+ * Finds the committed file of entry `entryId` (id = file basename without `.md`, anywhere in the
+ * tree, README excluded), preferring `<id>.md` at the root. Returns null when HEAD has no such file.
+ */
+export function findHeadEntryPath(repoDir: string, entryId: string): string | null {
+  const wanted = `${entryId}.md`.toLowerCase();
+  const matches = listHeadMarkdownFiles(repoDir).filter(
+    (f) => path.posix.basename(f).toLowerCase() === wanted && wanted !== 'readme.md',
+  );
+  if (matches.length === 0) return null;
+  return matches.find((f) => !f.includes('/')) || matches.sort()[0];
+}
+
 export function readHeadFile(repoDir: string, relPath: string): string | null {
   const posixPath = relPath.split(path.sep).join('/');
   const res = gitSync(['-C', repoDir, 'show', `HEAD:${posixPath}`]);
@@ -270,20 +283,53 @@ export function isBranchProtectionRejection(stderr: string): boolean {
   );
 }
 
-export function buildCompareUrl(
+export function tryBuildCompareUrl(
   remoteUrl: string | null,
   defaultBranch: string,
   branchName: string,
-): string {
-  if (!remoteUrl) {
-    return `branch:${branchName} (open a pull request against ${defaultBranch})`;
-  }
+): string | null {
+  if (!remoteUrl) return null;
   let webUrl = remoteUrl.trim();
-  const sshMatch = webUrl.match(/^git@([^:]+):(.+?)(?:\.git)?$/);
-  if (sshMatch) {
-    webUrl = `https://${sshMatch[1]}/${sshMatch[2]}`;
+  if (/^(file:\/\/|\/|\.\.?\/|git:\/\/)/i.test(webUrl)) return null;
+
+  const sshMatch = webUrl.match(/^(?:ssh:\/\/)?(?:[^@\s/]+@)?([^:\s/]+)[:/](.+?)(?:\.git)?\/?$/);
+  if (sshMatch && !webUrl.startsWith('http://') && !webUrl.startsWith('https://')) {
+    const host = sshMatch[1].toLowerCase();
+    const repo = sshMatch[2].replace(/^\/+/, '');
+    if (
+      host.includes('github') ||
+      host.includes('gitlab') ||
+      host.includes('bitbucket') ||
+      host.includes('codeberg') ||
+      host.includes('gitea') ||
+      host.includes('dev.azure.com')
+    ) {
+      webUrl = `https://${host}/${repo}`;
+    } else {
+      return null;
+    }
+  } else if (webUrl.startsWith('http://') || webUrl.startsWith('https://')) {
+    try {
+      const parsed = new URL(webUrl);
+      const host = parsed.hostname.toLowerCase();
+      parsed.username = '';
+      parsed.password = '';
+      webUrl = parsed.toString().replace(/\.git\/?$/, '').replace(/\/$/, '');
+      if (
+        !host.includes('github') &&
+        !host.includes('gitlab') &&
+        !host.includes('bitbucket') &&
+        !host.includes('codeberg') &&
+        !host.includes('gitea') &&
+        !host.includes('dev.azure.com')
+      ) {
+        return null;
+      }
+    } catch {
+      return null;
+    }
   } else {
-    webUrl = webUrl.replace(/\.git$/, '');
+    return null;
   }
 
   if (webUrl.includes('gitlab')) {
@@ -292,8 +338,21 @@ export function buildCompareUrl(
   if (webUrl.includes('bitbucket')) {
     return `${webUrl}/pull-requests/new?source=${encodeURIComponent(branchName)}&dest=${encodeURIComponent(defaultBranch)}`;
   }
-  if (webUrl.startsWith('http://') || webUrl.startsWith('https://')) {
-    return `${webUrl}/compare/${encodeURIComponent(defaultBranch)}...${encodeURIComponent(branchName)}?expand=1`;
+  if (webUrl.includes('dev.azure.com')) {
+    return `${webUrl}/pullrequestcreate?sourceRef=${encodeURIComponent(branchName)}&targetRef=${encodeURIComponent(defaultBranch)}`;
   }
-  return `${webUrl}/compare/${defaultBranch}...${branchName}`;
+  return `${webUrl}/compare/${encodeURIComponent(defaultBranch)}...${encodeURIComponent(branchName)}?expand=1`;
+}
+
+export function buildCompareUrl(
+  remoteUrl: string | null,
+  defaultBranch: string,
+  branchName: string,
+): string {
+  const url = tryBuildCompareUrl(remoteUrl, defaultBranch, branchName);
+  if (url) return url;
+  if (!remoteUrl) {
+    return `branch:${branchName} (open a pull request against ${defaultBranch})`;
+  }
+  return `${remoteUrl} (branch: ${branchName}, base: ${defaultBranch})`;
 }

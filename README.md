@@ -48,6 +48,8 @@ At 300 rules, FaberSEP used about **90% less at startup** and **80% less with on
 
 ## What `init` changes, and how your agent finds it
 
+For a step-by-step walkthrough of how global and per-project rules load in each session, see [How it works](docs/how-it-works.md).
+
 There is **no background service and no account**. `faber-memory` is a CLI plus a small MCP server that your AI tool starts by itself (stdio) when a chat opens.
 
 `faber-memory init` does three things:

@@ -34,7 +34,14 @@ export function getAllPreMemoryBaseDir(homeDir = getHomeDir()): string {
 }
 
 export function getDefaultPersonalPath(): string {
-  return path.join(os.homedir(), '.faber', 'memory');
+  const userHome = process.env.FABER_USER_HOME || os.homedir();
+  return path.join(userHome, '.faber', 'memory');
+}
+
+export function getDefaultSpacePath(name: string): string {
+  if (name === 'personal') return getDefaultPersonalPath();
+  const userHome = process.env.FABER_USER_HOME || os.homedir();
+  return path.join(userHome, '.faber', 'spaces', name);
 }
 
 export function getProjectRootUuid(projectRootPath: string): string {
@@ -87,10 +94,55 @@ export function loadConfig(homeDir = getHomeDir()): UserConfig {
     ...(typeof raw.directUserSave === 'boolean' ? { directUserSave: raw.directUserSave } : {}),
     ...(raw.history !== undefined ? { history: raw.history } : {}),
     roots: raw.roots || {},
+    ...(Array.isArray(raw.spaces) ? { spaces: raw.spaces } : {}),
+    ...(raw.projects && typeof raw.projects === 'object' ? { projects: raw.projects } : {}),
+    ...(raw.tree && typeof raw.tree === 'object' ? { tree: raw.tree } : {}),
+    ...(typeof raw.spacesMigrated === 'boolean' ? { spacesMigrated: raw.spacesMigrated } : {}),
+  };
+}
+
+/**
+ * Mirrors the spaces into the legacy `roots` fields. Spaces are the source of truth: every writer
+ * updates the space, so values only flow space -> roots (a reverse copy would undo space edits).
+ */
+export function syncLegacyRootsFromSpaces(config: UserConfig): void {
+  if (!config.spaces) return;
+  const personal = config.spaces.find((s) => s.isDefault || s.name === 'personal');
+  const team = config.spaces.find((s) => !s.isDefault && s.name === 'team');
+  // Safety exception: a read-only marker set on the legacy root is never dropped.
+  if (personal && config.roots.personal?.readOnly) personal.readOnly = true;
+  config.roots = {
+    ...(personal
+      ? {
+          personal: {
+            uuid: personal.uuid,
+            path: personal.path,
+            scope: 'personal' as const,
+            ...(personal.remote ? { remote: personal.remote } : {}),
+            ...(personal.defaultBranch ? { defaultBranch: personal.defaultBranch } : {}),
+            ...(personal.pushMode ? { pushMode: personal.pushMode } : {}),
+            ...(personal.readOnly ? { readOnly: personal.readOnly } : {}),
+          },
+        }
+      : {}),
+    ...(team
+      ? {
+          team: {
+            uuid: team.uuid,
+            path: team.path,
+            scope: 'team' as const,
+            ...(team.remote ? { remote: team.remote } : {}),
+            ...(team.defaultBranch ? { defaultBranch: team.defaultBranch } : {}),
+            ...(team.submitMode ? { submitMode: team.submitMode } : {}),
+            ...(team.readOnly ? { readOnly: team.readOnly } : {}),
+          },
+        }
+      : {}),
   };
 }
 
 export function saveConfig(config: UserConfig, homeDir = getHomeDir()): void {
+  syncLegacyRootsFromSpaces(config);
   fs.mkdirSync(homeDir, { recursive: true });
   const cfgPath = getConfigPath(homeDir);
   const tmpPath = `${cfgPath}.tmp.${process.pid}.${crypto.randomBytes(4).toString('hex')}`;

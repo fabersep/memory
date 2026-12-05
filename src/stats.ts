@@ -83,6 +83,8 @@ export interface StatsReport {
     zeroResultCount: number;
     zeroResultPct: number;
     medianBm25LatencyMs: number | null;
+    /** 11 FR-17 (SPC-88): memory_get lookups counted per space. */
+    lookupsBySpace?: Record<string, number>;
   };
   entryTemperature: {
     hotEntries: { id: string; hits: number }[];
@@ -361,11 +363,17 @@ export function computeStats(options: {
     medianBm25LatencyMs = sorted[Math.floor((sorted.length - 1) / 2)];
   }
 
-  // Entry temperature
+  // Entry temperature & per-space lookup counts (11 FR-17 / SPC-88)
   const hitCounts = new Map<string, number>();
+  const lookupsBySpace: Record<string, number> = {};
   for (const ge of getEvents) {
     for (const foundId of ge.found_ids || []) {
       hitCounts.set(foundId, (hitCounts.get(foundId) || 0) + 1);
+      const colonIdx = foundId.indexOf(':');
+      if (colonIdx > 0) {
+        const spaceKey = foundId.slice(0, colonIdx);
+        lookupsBySpace[spaceKey] = (lookupsBySpace[spaceKey] || 0) + 1;
+      }
     }
   }
 
@@ -509,6 +517,7 @@ export function computeStats(options: {
       zeroResultCount,
       zeroResultPct,
       medianBm25LatencyMs,
+      ...(Object.keys(lookupsBySpace).length > 0 ? { lookupsBySpace } : {}),
     },
     entryTemperature: {
       hotEntries,
@@ -738,6 +747,12 @@ export function formatStatsReport(report: StatsReport): string {
     lines.push(
       `  Median BM25 latency: ${report.retrieval.medianBm25LatencyMs !== null ? `${report.retrieval.medianBm25LatencyMs} ms` : 'n/a'}`,
     );
+    if (report.retrieval.lookupsBySpace && Object.keys(report.retrieval.lookupsBySpace).length > 0) {
+      const parts = Object.entries(report.retrieval.lookupsBySpace)
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([sp, count]) => `${sp}=${count}`);
+      lines.push(`  Lookups by space: ${parts.join(', ')}`);
+    }
   }
 
   // Entry temperature

@@ -91,7 +91,7 @@ test('AC-08c1: memory_propose for update rejects missing target_id', () => {
   const server = new FaberMemoryMcpServer({ homeDir, cwd: tmp });
   const res = server.handleToolCall('memory_propose', {
     action: 'update',
-    scope: 'personal',
+    space: 'personal',
     summary: 'Updated rule',
     type: 'rule',
     body: 'New body.',
@@ -110,7 +110,7 @@ test('AC-08c2: memory_propose for supersede rejects unknown target_id', () => {
   const server = new FaberMemoryMcpServer({ homeDir, cwd: tmp });
   const res = server.handleToolCall('memory_propose', {
     action: 'supersede',
-    scope: 'personal',
+    space: 'personal',
     target_id: 'nonexistent-rule',
     summary: 'Replacement rule',
     type: 'rule',
@@ -162,7 +162,7 @@ test('AC-10: memory_propose rejects near-duplicate on create and lists matching 
   const server = new FaberMemoryMcpServer({ homeDir, cwd: tmp });
   const res = server.handleToolCall('memory_propose', {
     action: 'create',
-    scope: 'personal',
+    space: 'personal',
     summary: 'Run staging smoke tests before production deployment',
     type: 'rule',
     body: 'Always run staging smoke tests and check database migrations before production deployment.',
@@ -187,7 +187,7 @@ test('AC-11: memory_propose allows force_new: true with mandatory reason to bypa
   const server = new FaberMemoryMcpServer({ homeDir, cwd: tmp });
   const res = server.handleToolCall('memory_propose', {
     action: 'create',
-    scope: 'personal',
+    space: 'personal',
     entry_id: 'deploy-rollback-window',
     summary: 'Run staging smoke tests before production deployment rollback window',
     type: 'rule',
@@ -211,7 +211,7 @@ test('AC-12a: Agent proposal writes only to external local state pre-memory with
   const server = new FaberMemoryMcpServer({ homeDir, cwd: tmp });
   const res = server.handleToolCall('memory_propose', {
     action: 'create',
-    scope: 'personal',
+    space: 'personal',
     summary: 'Brand new lesson',
     type: 'lesson',
     body: 'Keep state outside the git clone.',

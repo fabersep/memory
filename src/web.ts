@@ -36,10 +36,28 @@ import {
   findProposalById,
   reconcileAwaitingCommitProposals,
   rejectProposal,
+  retargetProposal,
   saveProposal,
 } from './proposals.js';
+import { startMove } from './move.js';
+import {
+  refreshAllRememberedProjectIndexes,
+  syncProjectIndexFilesForFolder,
+} from './project-index.js';
+import {
+  addSpace,
+  findSpaceByName,
+  getSpaceDisplayName,
+  getSpaces,
+  isDefaultSpace,
+  removeSpace,
+  setSpaceEverywhere,
+  setSpaceSubmitMode,
+  stripRemoteCredentials,
+} from './spaces.js';
 import { computeStats } from './stats.js';
-import { loadAllScopes, resolveProjectRoot } from './store.js';
+import { loadAllScopes, loadSpaceFromHead, resolveProjectRoot } from './store.js';
+import { saveConfig } from './config.js';
 import {
   EntryStatus,
   EntryType,
@@ -621,14 +639,22 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
       // GET /api/memories
       if (method === 'GET' && pathname === '/api/memories') {
         const config = loadConfig(homeDir);
+        const spaceFilter = url.searchParams.get('space') || '';
         const loaded = loadAllScopes(config, resolveProjectRoot(undefined, cwd));
         const scopeFilter = url.searchParams.get('scope') || '';
         const typeFilter = url.searchParams.get('type') || '';
         const statusFilter = url.searchParams.get('status') || 'active';
         const l0Filter = url.searchParams.get('l0') || '';
 
-        const entries = loaded.allEntries.filter((e) => {
-          if (scopeFilter && isValidScope(scopeFilter) && e.scope !== scopeFilter) return false;
+        const pool = spaceFilter
+          ? (() => {
+              const targetSp = findSpaceByName(config, spaceFilter);
+              return targetSp ? loadSpaceFromHead(targetSp).entries : [];
+            })()
+          : loaded.allEntries;
+
+        const entries = pool.filter((e) => {
+          if (!spaceFilter && scopeFilter && isValidScope(scopeFilter) && e.scope !== scopeFilter) return false;
           if (typeFilter && isValidType(typeFilter) && e.type !== typeFilter) return false;
           if (statusFilter !== 'all' && isValidStatus(statusFilter) && e.status !== statusFilter) {
             return false;
@@ -656,30 +682,232 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         return;
       }
 
-      // GET /api/memories/search?q=...
+      // GET /api/spaces (11 FR-15 / SPC-75)
+      if (method === 'GET' && pathname === '/api/spaces') {
+        const config = loadConfig(homeDir);
+        const spaces = getSpaces(config).map((s) => {
+          const loaded = loadSpaceFromHead(s);
+          const activeCount = loaded.entries.filter((e) => e.status === 'active').length;
+          const ahead = getAheadInfo(s.path);
+          const rawRemote = s.remote || getRemoteUrl(s.path) || undefined;
+          const enabledProjects = Object.values(config.projects || {})
+            .filter((p) => p.enabledSpaces.includes(s.name))
+            .map((p) => p.id);
+          return {
+            name: s.name,
+            label: getSpaceDisplayName(s),
+            isDefault: isDefaultSpace(s),
+            path: s.path,
+            remote: rawRemote ? stripRemoteCredentials(rawRemote) : null,
+            submitMode: isDefaultSpace(s) ? `push:${s.pushMode || 'ask'}` : s.submitMode || 'auto',
+            readOnly: Boolean(s.readOnly),
+            everywhere: Boolean(s.everywhere),
+            enabledProjects,
+            activeEntries: activeCount,
+            ahead: ahead.ahead,
+            syncState: !ahead.hasRemote ? 'local' : ahead.ahead > 0 ? 'unpushed' : 'up to date',
+          };
+        });
+        sendJson(res, 200, { spaces });
+        return;
+      }
+
+      // POST /api/spaces (11 FR-15 / SPC-79, SPC-122)
+      if (method === 'POST' && pathname === '/api/spaces') {
+        const ro = effectiveReadOnly();
+        if (ro.readOnly) {
+          sendJson(res, 403, { error: ro.reason });
+          return;
+        }
+        const body = await readJsonBody(req);
+        const config = loadConfig(homeDir);
+        const added = addSpace(
+          config,
+          {
+            name: String(body.name || '').trim(),
+            folder: typeof body.folder === 'string' ? body.folder : undefined,
+            remote: typeof body.remote === 'string' ? body.remote : undefined,
+            submitMode: body.submitMode === 'pr' ? 'pr' : 'auto',
+            everywhere: Boolean(body.everywhere),
+            readOnly: Boolean(body.readOnly),
+          },
+          homeDir,
+        );
+        if (!added.ok) {
+          sendJson(res, 400, { error: added.errors.join('\n') });
+          return;
+        }
+        if (added.space?.everywhere) {
+          compileGlobalL0(config, { homeDir, trigger: 'cli' });
+        }
+        sendJson(res, 200, { ok: true, space: added.space, messages: added.messages });
+        return;
+      }
+
+      // POST /api/spaces/:name/set (11 FR-15)
+      const spaceSetMatch = pathname.match(/^\/api\/spaces\/([^/]+)\/set$/);
+      if (method === 'POST' && spaceSetMatch) {
+        const ro = effectiveReadOnly();
+        if (ro.readOnly) {
+          sendJson(res, 403, { error: ro.reason });
+          return;
+        }
+        const spaceName = decodeURIComponent(spaceSetMatch[1]);
+        const body = await readJsonBody(req);
+        const config = loadConfig(homeDir);
+        if (typeof body.everywhere === 'boolean') {
+          const r = setSpaceEverywhere(config, spaceName, body.everywhere, homeDir);
+          if (!r.ok) {
+            sendJson(res, 400, { error: r.errors.join('\n') });
+            return;
+          }
+          compileGlobalL0(config, { homeDir, trigger: 'cli' });
+        }
+        if (body.submitMode === 'auto' || body.submitMode === 'pr') {
+          const r = setSpaceSubmitMode(config, spaceName, body.submitMode, homeDir);
+          if (!r.ok) {
+            sendJson(res, 400, { error: r.errors.join('\n') });
+            return;
+          }
+        }
+        sendJson(res, 200, { ok: true });
+        return;
+      }
+
+      // POST /api/spaces/:name/remove (11 FR-15)
+      const spaceRemoveMatch = pathname.match(/^\/api\/spaces\/([^/]+)\/remove$/);
+      if (method === 'POST' && spaceRemoveMatch) {
+        const ro = effectiveReadOnly();
+        if (ro.readOnly) {
+          sendJson(res, 403, { error: ro.reason });
+          return;
+        }
+        const spaceName = decodeURIComponent(spaceRemoveMatch[1]);
+        const config = loadConfig(homeDir);
+        const r = removeSpace(config, spaceName, homeDir);
+        if (!r.ok) {
+          sendJson(res, 400, { error: r.errors.join('\n') });
+          return;
+        }
+        compileGlobalL0(config, { homeDir, trigger: 'cli' });
+        refreshAllRememberedProjectIndexes(config, { homeDir });
+        sendJson(res, 200, { ok: true, messages: r.messages });
+        return;
+      }
+
+      // GET /api/projects (11 FR-15 / SPC-77)
+      if (method === 'GET' && pathname === '/api/projects') {
+        const config = loadConfig(homeDir);
+        const projects = Object.values(config.projects || {}).sort((a, b) =>
+          a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+        );
+        sendJson(res, 200, { projects });
+        return;
+      }
+
+      // POST /api/projects/toggle (11 FR-15 / SPC-77, SPC-80, SPC-119..122)
+      if (method === 'POST' && pathname === '/api/projects/toggle') {
+        const ro = effectiveReadOnly();
+        if (ro.readOnly) {
+          sendJson(res, 403, { error: ro.reason });
+          return;
+        }
+        const body = await readJsonBody(req);
+        const projectId = typeof body.projectId === 'string' ? body.projectId.trim() : '';
+        const spaceName = typeof body.space === 'string' ? body.space.trim() : '';
+        const enabled = Boolean(body.enabled);
+        const config = loadConfig(homeDir);
+        const space = findSpaceByName(config, spaceName);
+        if (!space) {
+          sendJson(res, 404, { error: `Space "${spaceName}" not found.` });
+          return;
+        }
+        if (isDefaultSpace(space) || space.everywhere) {
+          sendJson(res, 400, { error: `Space "${spaceName}" is always active and cannot be toggled per project.` });
+          return;
+        }
+        const proj = config.projects?.[projectId];
+        if (!proj) {
+          sendJson(res, 404, { error: `Project "${projectId}" not found.` });
+          return;
+        }
+        if (enabled) {
+          if (!proj.enabledSpaces.includes(spaceName)) {
+            proj.enabledSpaces.push(spaceName);
+            proj.enabledSpaces.sort();
+          }
+        } else {
+          proj.enabledSpaces = proj.enabledSpaces.filter((s) => s !== spaceName);
+        }
+        saveConfig(config, homeDir);
+        const warnings: string[] = [];
+        for (const folder of proj.lastFolders) {
+          const synced = syncProjectIndexFilesForFolder(config, projectId, folder, { homeDir });
+          warnings.push(...synced.warnings);
+        }
+        sendJson(res, 200, { ok: true, project: proj, warnings });
+        return;
+      }
+
+      // POST /api/proposals/:id/retarget (11 FR-09 / FR-15)
+      const retargetMatch = pathname.match(/^\/api\/proposals\/([^/]+)\/retarget$/);
+      if (method === 'POST' && retargetMatch) {
+        const ro = effectiveReadOnly();
+        if (ro.readOnly) {
+          sendJson(res, 403, { error: ro.reason });
+          return;
+        }
+        const propId = decodeURIComponent(retargetMatch[1]);
+        const proposal = findProposalById(propId, homeDir);
+        if (!proposal) {
+          sendJson(res, 404, { error: `Proposal "${propId}" not found.` });
+          return;
+        }
+        const body = await readJsonBody(req);
+        const targetSpace = typeof body.space === 'string' ? body.space.trim() : '';
+        const config = loadConfig(homeDir);
+        const r = retargetProposal(config, proposal, targetSpace, { homeDir });
+        if (!r.ok) {
+          sendJson(res, 400, { error: r.error || 'Could not retarget proposal.' });
+          return;
+        }
+        sendJson(res, 200, { ok: true, proposal: r.proposal });
+        return;
+      }
+
+      // GET /api/memories/search?q=...&space=...
       if (method === 'GET' && pathname === '/api/memories/search') {
         const config = loadConfig(homeDir);
+        const spaceFilter = url.searchParams.get('space') || '';
         const loaded = loadAllScopes(config, resolveProjectRoot(undefined, cwd));
         const q = url.searchParams.get('q') || '';
         const scopeFilter = url.searchParams.get('scope') || '';
         const typeFilter = url.searchParams.get('type') || '';
         const l0Filter = url.searchParams.get('l0') || '';
 
+        // SPC-76: selecting a space shows ONLY that space's entries (even if not active in cwd)
+        let pool = loaded.activeEntries;
+        if (spaceFilter) {
+          const targetSp = findSpaceByName(config, spaceFilter);
+          pool = targetSp ? loadSpaceFromHead(targetSp).entries.filter((e) => e.status === 'active') : [];
+        }
+
         const index = new BM25Index();
-        index.rebuild(loaded.activeEntries, []);
+        index.rebuild(pool, []);
         const results = index.search(q, {
-          scope: scopeFilter && isValidScope(scopeFilter) ? scopeFilter : undefined,
+          scope: !spaceFilter && scopeFilter && isValidScope(scopeFilter) ? scopeFilter : undefined,
+          space: spaceFilter || undefined,
           type: typeFilter && isValidType(typeFilter) ? typeFilter : undefined,
           limit: 100,
         });
         const direct = getActiveDirectSaves(homeDir);
         const entryByKey = new Map<string, MemoryEntry>();
-        for (const e of loaded.activeEntries) {
-          entryByKey.set(`${e.scope}:${e.id}`, e);
+        for (const e of pool) {
+          entryByKey.set(`${e.space || e.scope}:${e.id}`, e);
         }
         const filtered = results
           .map((r) => {
-            const full = entryByKey.get(`${r.scope}:${r.id}`);
+            const full = entryByKey.get(`${r.space || r.scope}:${r.id}`);
             return {
               ...r,
               addedDirectly: r.scope === 'personal' && direct.has(r.id),
@@ -842,10 +1070,36 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         const aheadInfo = config.roots.personal
           ? getAheadInfo(config.roots.personal.path)
           : { hasRemote: false, ahead: 0 };
+
+        // 11 FR-15 (SPC-78, SPC-123): optional move to another space (after hygiene check passed!)
+        const targetSpace =
+          typeof body.targetSpace === 'string' && body.targetSpace.trim()
+            ? body.targetSpace.trim()
+            : undefined;
+        let moveResult: { ok: boolean; messages: string[]; errors: string[]; status?: string } | null = null;
+        if (targetSpace && scope !== 'project') {
+          const fromSpaceName = existing.space || scope;
+          if (targetSpace !== fromSpaceName) {
+            const mv = startMove(config, fromSpaceName, existing.id, targetSpace, homeDir);
+            moveResult = {
+              ok: mv.ok,
+              messages: mv.messages,
+              errors: mv.errors,
+              status: mv.record?.status,
+            };
+            if (!mv.ok) {
+              sendJson(res, 400, { error: mv.errors.join('\n'), moveResult });
+              return;
+            }
+            message = `${message} ${mv.messages.join(' ')}`.trim();
+          }
+        }
+
         sendJson(res, 200, {
           ok: true,
           message,
           pushResult,
+          moveResult,
           aheadInfo,
           unpushedReminder: getUnpushedReminder(config, homeDir),
         });

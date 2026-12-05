@@ -296,7 +296,7 @@ test('PR-13: a read-only host refuses memory_propose, approve, review and push',
 
   const server = new FaberMemoryMcpServer({ homeDir, cwd: tmp });
   const res = server.handleToolCall('memory_propose', {
-    action: 'create', scope: 'personal', summary: 'New rule', type: 'rule', body: 'Body.',
+    action: 'create', space: 'personal', summary: 'New rule', type: 'rule', body: 'Body.',
   });
   assert.match(res.content[0].text, /read-only host: propose changes on a writing machine/);
   for (const args of [['approve', 'p-x-0000'], ['review'], ['push']]) {

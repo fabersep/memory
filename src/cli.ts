@@ -9,6 +9,7 @@ import {
   generateUuid,
   getCompiledL0Path,
   getDefaultPersonalPath,
+  getDefaultSpacePath,
   getHomeDir,
   loadConfig,
   saveConfig,
@@ -21,11 +22,14 @@ import {
 } from './direct-save.js';
 import { formatDoctorReport, runDoctor } from './doctor.js';
 import {
+  findGitRoot,
   getDefaultBranch,
   getHeadSha,
+  getRemoteUrl,
   gitCloneTeamRepo,
   gitInitSoloRepo,
   gitSync,
+  hasRemote,
   isGitRepo,
 } from './git.js';
 import { ImportSourceType, runImport } from './importer.js';
@@ -41,8 +45,36 @@ import {
   findProposalById,
   reconcileAwaitingCommitProposals,
   rejectProposal,
+  resolveProposalSpace,
+  retargetProposal,
   saveProposal,
 } from './proposals.js';
+import {
+  removeAllRememberedProjectFiles,
+  syncProjectIndexFilesForFolder,
+} from './project-index.js';
+import { cancelMove, startMove } from './move.js';
+import {
+  applyImportSettings,
+  exportPortableSettings,
+  planImportSettings,
+  PortableSettingsExport,
+} from './config-export.js';
+import {
+  addSpace,
+  detectProjectIdentity,
+  disableSpaceInProject,
+  enableSpaceInProject,
+  formatSpaceList,
+  getDefaultSpace,
+  getSpaceDisplayName,
+  getSpaces,
+  isDefaultSpace,
+  removeSpace,
+  setSpaceEverywhere,
+  setSpaceSubmitMode,
+  stripRemoteCredentials,
+} from './spaces.js';
 import {
   buildShareableBenchmark,
   computeStats,
@@ -54,6 +86,7 @@ import { loadAllScopes, resolveProjectRoot } from './store.js';
 import { syncAllRoots } from './sync.js';
 import {
   addPersonalRemote,
+  checkRepoVisibility,
   DEFAULT_READ_ONLY_PATH,
   getAheadInfo,
   getPushMode,
@@ -84,7 +117,8 @@ import {
 const BOOLEAN_FLAGS = new Set([
   'apply', 'undo', 'preview', 'dry-run', 'details', 'check', 'json', 'strict', 'cache', 'share', 'yes',
   'all', 'approve', 'approve-all', 'split-headings', 'normalize-paths', 'project-hint',
-  'include-personal-repo', 'clear', 'accept', 'help', 'allow-public', 'web', 'no-open',
+  'include-personal-repo', 'clear', 'accept', 'help', 'allow-public', 'web', 'no-open', 'everywhere',
+  'cancel',
 ]);
 
 function parseFlags(args: string[]): { positional: string[]; flags: Record<string, string | boolean> } {
@@ -122,6 +156,19 @@ async function promptLine(question: string): Promise<string> {
   } finally {
     rl.close();
   }
+}
+
+function createPrompter(): { ask: (question: string) => Promise<string>; close: () => void } {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  const iter = rl[Symbol.asyncIterator]();
+  return {
+    ask: async (question: string): Promise<string> => {
+      process.stdout.write(question);
+      const next = await iter.next();
+      return next.done ? '' : String(next.value).trim();
+    },
+    close: () => rl.close(),
+  };
 }
 
 function printErrorWithHelp(errMsg: string): void {
@@ -164,12 +211,27 @@ async function afterPersonalCommit(config: UserConfig, homeDir: string, ask: Ask
 function createPersonalRoot(config: UserConfig, personalPath: string, homeDir: string): void {
   const existed = isGitRepo(personalPath);
   gitInitSoloRepo(personalPath, 'main');
+  const uuid = config.roots.personal?.uuid || getDefaultSpace(config)?.uuid || generateUuid();
+  const branch = existed ? getDefaultBranch(personalPath) : 'main';
   config.roots.personal = {
-    uuid: config.roots.personal?.uuid || generateUuid(),
+    uuid,
     path: personalPath,
     scope: 'personal',
-    defaultBranch: existed ? getDefaultBranch(personalPath) : 'main',
+    defaultBranch: branch,
   };
+  const spaces = getSpaces(config);
+  const existingIdx = spaces.findIndex((s) => isDefaultSpace(s));
+  const defaultSpace = {
+    uuid,
+    name: 'personal',
+    path: personalPath,
+    defaultBranch: branch,
+    everywhere: true,
+    isDefault: true,
+  };
+  if (existingIdx >= 0) spaces[existingIdx] = { ...spaces[existingIdx], ...defaultSpace };
+  else spaces.unshift(defaultSpace);
+  config.spaces = spaces;
   saveConfig(config, homeDir);
 }
 
@@ -226,13 +288,30 @@ async function main(): Promise<number> {
       }
       const dest = typeof flags.path === 'string' ? path.resolve(flags.path) : positional[0] ? path.resolve(positional[0]) : DEFAULT_READ_ONLY_PATH;
       const branch = isGitRepo(dest) ? getDefaultBranch(dest) : gitCloneTeamRepo(url, dest);
+      const uuid = config.roots.personal?.uuid || getDefaultSpace(config)?.uuid || generateUuid();
       config.roots.personal = {
-        uuid: config.roots.personal?.uuid || generateUuid(),
+        uuid,
         path: dest,
         scope: 'personal',
+        remote: url,
         defaultBranch: branch,
         readOnly: true,
       };
+      const spaces = getSpaces(config);
+      const idx = spaces.findIndex((s) => isDefaultSpace(s));
+      const roSpace = {
+        uuid,
+        name: 'personal',
+        path: dest,
+        remote: url,
+        defaultBranch: branch,
+        readOnly: true,
+        everywhere: true,
+        isDefault: true,
+      };
+      if (idx >= 0) spaces[idx] = roSpace;
+      else spaces.unshift(roSpace);
+      config.spaces = spaces;
       saveConfig(config, homeDir);
       const res = await syncAllRoots(config, { homeDir, recompile: true });
       for (const e of res.errors) printErrorWithHelp(e);
@@ -254,14 +333,30 @@ async function main(): Promise<number> {
       const defaultBranch = isGitRepo(dest)
         ? getDefaultBranch(dest)
         : gitCloneTeamRepo(url, dest);
+      const uuid = config.roots.team?.uuid || generateUuid();
       config.roots.team = {
-        uuid: config.roots.team?.uuid || generateUuid(),
+        uuid,
         path: dest,
         scope: 'team',
         remote: url,
         defaultBranch,
         submitMode,
       };
+      const spaces = getSpaces(config);
+      const idx = spaces.findIndex((s) => !isDefaultSpace(s) && s.name === 'team');
+      const teamSpace = {
+        uuid,
+        name: 'team',
+        path: dest,
+        remote: url,
+        defaultBranch,
+        submitMode,
+        everywhere: true,
+        isDefault: false,
+      };
+      if (idx >= 0) spaces[idx] = teamSpace;
+      else spaces.push(teamSpace);
+      config.spaces = spaces;
       saveConfig(config, homeDir);
       console.log(
         c.green(
@@ -314,25 +409,392 @@ async function main(): Promise<number> {
     return 1;
   }
 
-  if (cmd === 'push') {
+  if (cmd === 'space') {
     const config = loadConfig(homeDir);
-    const root = config.roots.personal;
-    if (!root) {
-      printErrorWithHelp('Personal memory root is not configured.');
-      return 1;
-    }
-    const res = await pushPersonalRoot(root, homeDir);
-    if (res.ok) {
-      console.log(c.green(res.message));
+    const sub = positional[0];
+
+    if (sub === 'list') {
+      console.log(formatSpaceList(config));
       return 0;
     }
-    printErrorWithHelp(res.message);
+
+    if (sub === 'add') {
+      const name = positional[1];
+      if (!name) {
+        console.error(
+          'Usage: faber-memory space add <name> [--path <dir>] [--remote <url>] [--submit-mode auto|pr] [--everywhere] [--read-only] [--yes]',
+        );
+        return 1;
+      }
+      const interactive = isInteractive() && !flags.yes;
+      let folder = typeof flags.path === 'string' ? flags.path : undefined;
+      let remote = typeof flags.remote === 'string' ? flags.remote : undefined;
+      let submitMode =
+        flags['submit-mode'] === 'pr' || flags['submit-mode'] === 'auto'
+          ? (flags['submit-mode'] as TeamSubmitMode)
+          : undefined;
+      let everywhere = flags.everywhere === true ? true : undefined;
+      const readOnly = Boolean(flags['read-only']);
+
+      if (interactive) {
+        const prompter = createPrompter();
+        try {
+          const defaultFolder = getDefaultSpacePath(name);
+          if (folder === undefined) {
+            const ans = await prompter.ask(`1. Folder [${defaultFolder}]: `);
+            folder = ans || defaultFolder;
+          }
+          if (remote === undefined) {
+            const ans = await prompter.ask('2. Git remote (Enter to skip for a local-only space): ');
+            remote = ans || undefined;
+          }
+          if (submitMode === undefined) {
+            if (remote) {
+              const ans = (await prompter.ask('3. Submit mode (auto/pr) [auto]: ')).toLowerCase();
+              submitMode = ans === 'pr' ? 'pr' : 'auto';
+            } else {
+              submitMode = 'auto';
+            }
+          }
+          if (everywhere === undefined) {
+            const ans = (await prompter.ask('4. On everywhere? [y/N]: ')).toLowerCase();
+            everywhere = ans === 'y' || ans === 'yes';
+          }
+        } finally {
+          prompter.close();
+        }
+      }
+
+      const res = addSpace(
+        config,
+        {
+          name,
+          folder,
+          remote,
+          submitMode: submitMode || 'auto',
+          everywhere: Boolean(everywhere),
+          readOnly,
+        },
+        homeDir,
+      );
+      for (const m of res.messages) console.log(c.green(m));
+      if (!res.ok) {
+        for (const e of res.errors) printErrorWithHelp(e);
+        return 1;
+      }
+      if (res.space?.everywhere) {
+        const comp = compileGlobalL0(config, { homeDir, trigger: 'cli' });
+        if (!comp.ok) {
+          for (const e of comp.errors) printErrorWithHelp(e);
+          return 1;
+        }
+        console.log(
+          c.green(`Compiled global index (${comp.estimatedTokens}/${comp.budget} estimated tokens).`),
+        );
+      }
+      return 0;
+    }
+
+    if (sub === 'set') {
+      const name = positional[1];
+      const field = positional[2];
+      const value = positional[3];
+      if (!name || !field || !value) {
+        console.error(
+          'Usage: faber-memory space set <name> everywhere on|off | faber-memory space set <name> submit-mode auto|pr',
+        );
+        return 1;
+      }
+      if (field === 'everywhere' && (value === 'on' || value === 'off')) {
+        const res = setSpaceEverywhere(config, name, value === 'on', homeDir);
+        for (const m of res.messages) console.log(c.green(m));
+        if (!res.ok) {
+          for (const e of res.errors) printErrorWithHelp(e);
+          return 1;
+        }
+        const comp = compileGlobalL0(config, { homeDir, trigger: 'cli' });
+        if (!comp.ok) {
+          for (const e of comp.errors) printErrorWithHelp(e);
+          return 1;
+        }
+        return 0;
+      }
+      if (field === 'submit-mode' && (value === 'auto' || value === 'pr')) {
+        const res = setSpaceSubmitMode(config, name, value, homeDir);
+        for (const m of res.messages) console.log(c.green(m));
+        if (!res.ok) {
+          for (const e of res.errors) printErrorWithHelp(e);
+          return 1;
+        }
+        return 0;
+      }
+      console.error(
+        'Usage: faber-memory space set <name> everywhere on|off | faber-memory space set <name> submit-mode auto|pr',
+      );
+      return 1;
+    }
+
+    if (sub === 'remove') {
+      const name = positional[1];
+      if (!name) {
+        console.error('Usage: faber-memory space remove <name> [--yes]');
+        return 1;
+      }
+      if (!flags.yes && isInteractive()) {
+        const ans = (
+          await promptLine(c.yellow(`Remove space "${name}" from configuration (files stay)? [y/N]: `))
+        ).toLowerCase();
+        if (ans !== 'y' && ans !== 'yes') {
+          console.log('Cancelled.');
+          return 0;
+        }
+      }
+      const res = removeSpace(config, name, homeDir);
+      for (const m of res.messages) console.log(c.green(m));
+      if (!res.ok) {
+        for (const e of res.errors) printErrorWithHelp(e);
+        return 1;
+      }
+      compileGlobalL0(config, { homeDir, trigger: 'cli' });
+      return 0;
+    }
+
+    if (sub === 'enable' || sub === 'disable') {
+      const name = positional[1];
+      if (!name) {
+        console.error(`Usage: faber-memory space ${sub} <name>`);
+        return 1;
+      }
+      const gitRoot = findGitRoot(process.cwd());
+      if (!gitRoot) {
+        printErrorWithHelp('Not inside a Git repository; project spaces can only be enabled inside a Git repository.');
+        return 1;
+      }
+      const res =
+        sub === 'enable'
+          ? enableSpaceInProject(config, name, gitRoot, homeDir)
+          : disableSpaceInProject(config, name, gitRoot, homeDir);
+      for (const m of res.messages) console.log(c.green(m));
+      if (!res.ok) {
+        for (const e of res.errors) printErrorWithHelp(e);
+        return 1;
+      }
+      if (res.project) {
+        const synced = syncProjectIndexFilesForFolder(config, res.project.id, gitRoot, { homeDir });
+        for (const w of synced.warnings) console.warn(c.yellow(`Warning: ${w}`));
+      }
+      return 0;
+    }
+
+    if (!sub) {
+      const spaces = getSpaces(config);
+      const gitRoot = findGitRoot(process.cwd());
+      if (!gitRoot) {
+        console.log(c.bold('Active spaces (outside a Git repository):'));
+        for (const s of spaces) {
+          if (isDefaultSpace(s) || s.everywhere) {
+            console.log(`  - ${getSpaceDisplayName(s)} (${isDefaultSpace(s) ? 'always on' : 'everywhere'})`);
+          }
+        }
+        return 0;
+      }
+
+      const identity = detectProjectIdentity(gitRoot);
+      const enabledSet = new Set(config.projects?.[identity.id]?.enabledSpaces || []);
+      console.log(c.bold(`Spaces for project ${identity.id}:`));
+      const toggleable: { num: number; name: string; enabled: boolean }[] = [];
+      spaces.forEach((s, idx) => {
+        const num = idx + 1;
+        if (isDefaultSpace(s)) {
+          console.log(`  ${num}. ${getSpaceDisplayName(s)} — always on (locked)`);
+        } else if (s.everywhere) {
+          console.log(`  ${num}. ${s.name} — on everywhere (locked)`);
+        } else {
+          const on = enabledSet.has(s.name);
+          console.log(`  ${num}. ${s.name} — ${on ? c.green('on') : c.dim('off')}`);
+          toggleable.push({ num, name: s.name, enabled: on });
+        }
+      });
+
+      if (isInteractive() && toggleable.length > 0) {
+        const raw = await promptLine('Enter space number(s) to toggle (comma-separated, Enter to skip): ');
+        if (raw) {
+          const picks = raw
+            .split(/[,\s]+/)
+            .map((s) => Number(s.trim()))
+            .filter((n) => Number.isInteger(n));
+          for (const pick of picks) {
+            const target = toggleable.find((t) => t.num === pick);
+            if (!target) continue;
+            const res = target.enabled
+              ? disableSpaceInProject(config, target.name, gitRoot, homeDir)
+              : enableSpaceInProject(config, target.name, gitRoot, homeDir);
+            for (const m of res.messages) console.log(c.green(m));
+            for (const e of res.errors) printErrorWithHelp(e);
+          }
+          const synced = syncProjectIndexFilesForFolder(config, identity.id, gitRoot, { homeDir });
+          for (const w of synced.warnings) console.warn(c.yellow(`Warning: ${w}`));
+        }
+      }
+      return 0;
+    }
+
+    console.error('Unknown space subcommand. Use: space [list | add | set | remove | enable | disable]');
     return 1;
+  }
+
+  if (cmd === 'push') {
+    const config = loadConfig(homeDir);
+    const spaces = getSpaces(config);
+    if (spaces.length === 0) {
+      printErrorWithHelp('No spaces are configured.');
+      return 1;
+    }
+    let failed = false;
+    let pushedAny = false;
+    for (const space of spaces) {
+      if (space.readOnly) continue;
+      if (!isDefaultSpace(space) && (space.submitMode || 'auto') === 'pr') continue;
+      if (!hasRemote(space.path)) {
+        if (isDefaultSpace(space) && spaces.length === 1) {
+          printErrorWithHelp('personal memory has no remote; run faber-memory remote add <url>');
+          return 1;
+        }
+        continue;
+      }
+      const res = await pushPersonalRoot(
+        {
+          uuid: space.uuid,
+          path: space.path,
+          scope: isDefaultSpace(space) ? 'personal' : 'team',
+          remote: space.remote,
+          defaultBranch: space.defaultBranch,
+          pushMode: space.pushMode,
+          readOnly: space.readOnly,
+        },
+        homeDir,
+      );
+      pushedAny = true;
+      if (res.ok) {
+        console.log(c.green(`[${space.name}] ${res.message}`));
+      } else {
+        printErrorWithHelp(`[${space.name}] ${res.message}`);
+        failed = true;
+      }
+    }
+    if (!pushedAny && !failed) {
+      if (isReadOnlyRoot(config.roots.personal) && spaces.length === 1) {
+        printErrorWithHelp(READ_ONLY_MESSAGE);
+        return 1;
+      }
+      console.log('No pushable spaces with a remote.');
+    }
+    return failed ? 1 : 0;
+  }
+
+  if (cmd === 'move') {
+    const config = loadConfig(homeDir);
+    const ref = positional[0];
+    if (!ref || !ref.includes(':')) {
+      console.error(
+        'Usage: faber-memory move <space>:<id> --to <space> | faber-memory move --cancel <space>:<id>',
+      );
+      return 1;
+    }
+    const colonIdx = ref.indexOf(':');
+    const fromSpace = ref.slice(0, colonIdx);
+    const entryId = ref.slice(colonIdx + 1);
+    if (flags.cancel) {
+      const res = cancelMove(fromSpace, entryId, homeDir);
+      for (const m of res.messages) console.log(c.green(m));
+      for (const e of res.errors) printErrorWithHelp(e);
+      return res.ok ? 0 : 1;
+    }
+    const toSpace = typeof flags.to === 'string' ? flags.to.trim() : '';
+    if (!toSpace) {
+      console.error('Usage: faber-memory move <space>:<id> --to <space>');
+      return 1;
+    }
+    const res = startMove(config, fromSpace, entryId, toSpace, homeDir);
+    for (const m of res.messages) console.log(c.green(m));
+    for (const e of res.errors) printErrorWithHelp(e);
+    return res.ok ? 0 : 1;
   }
 
   if (cmd === 'config') {
     const sub = positional[0];
     const config = loadConfig(homeDir);
+    if (sub === 'export') {
+      const outFile = positional[1];
+      const res = exportPortableSettings(config, outFile);
+      console.log(c.green(`Exported portable settings to ${res.filePath}.`));
+      for (const n of res.notes) console.log(c.yellow(n));
+      return 0;
+    }
+    if (sub === 'import') {
+      const inFile = positional[1];
+      if (!inFile) {
+        console.error('Usage: faber-memory config import <file> [--yes]');
+        return 1;
+      }
+      const absIn = path.resolve(inFile);
+      if (!fs.existsSync(absIn)) {
+        printErrorWithHelp(`Export file not found: ${absIn}`);
+        return 1;
+      }
+      let incoming: PortableSettingsExport;
+      try {
+        incoming = JSON.parse(fs.readFileSync(absIn, 'utf8')) as PortableSettingsExport;
+      } catch (err: unknown) {
+        printErrorWithHelp(`Invalid export JSON: ${err instanceof Error ? err.message : String(err)}`);
+        return 1;
+      }
+      const plan = planImportSettings(config, incoming);
+      console.log(c.bold('Import preview:'));
+      if (plan.toAdd.length > 0) {
+        console.log(`  Spaces to add: ${plan.toAdd.map((s) => s.name).join(', ')}`);
+      }
+      if (plan.toUpdate.length > 0) {
+        console.log(`  Spaces to update: ${plan.toUpdate.map((s) => s.name).join(', ')}`);
+      }
+      if (plan.conflicts.length > 0) {
+        console.log(
+          c.yellow(
+            `  Spaces skipped (remote differs): ${plan.conflicts.map((x) => x.name).join(', ')}`,
+          ),
+        );
+      }
+      console.log(`  Project enables to apply: ${plan.projectEnablesCount}`);
+      for (const w of plan.warnings) console.warn(c.yellow(`Warning: ${w}`));
+
+      const interactive = isInteractive() && !flags.yes;
+      const folderOverrides: Record<string, string> = {};
+      if (interactive) {
+        const prompter = createPrompter();
+        try {
+          const conf = (await prompter.ask('Apply these settings? [y/N]: ')).toLowerCase();
+          if (conf !== 'y' && conf !== 'yes') {
+            console.log('Import cancelled. Nothing changed.');
+            return 0;
+          }
+          for (const sp of plan.toAdd) {
+            const defFolder = sp.isDefault
+              ? getDefaultPersonalPath()
+              : getDefaultSpacePath(sp.name);
+            const ans = await prompter.ask(`Folder for space "${sp.name}" [${defFolder}]: `);
+            folderOverrides[sp.name] = ans || defFolder;
+          }
+        } finally {
+          prompter.close();
+        }
+      }
+
+      const applied = applyImportSettings(config, incoming, { homeDir, folderOverrides });
+      for (const m of applied.messages) console.log(c.green(m));
+      for (const w of applied.warnings) console.warn(c.yellow(`Warning: ${w}`));
+      for (const e of applied.errors) printErrorWithHelp(e);
+      return applied.ok ? 0 : 1;
+    }
     if (sub === 'set-path') {
       const scope = positional[1] as 'personal' | 'team';
       const newPath = positional[2];
@@ -345,7 +807,10 @@ async function main(): Promise<number> {
         console.error(`Root "${scope}" is not configured yet.`);
         return 1;
       }
-      root.path = path.resolve(newPath);
+      const resolved = path.resolve(newPath);
+      root.path = resolved;
+      const sp = config.spaces?.find((s) => s.name === scope);
+      if (sp) sp.path = resolved;
       saveConfig(config, homeDir);
       console.log(c.green(`Updated ${scope} root path to ${root.path} (uuid preserved: ${root.uuid})`));
       return 0;
@@ -357,6 +822,8 @@ async function main(): Promise<number> {
         return 1;
       }
       config.roots.team.submitMode = mode;
+      const sp = config.spaces?.find((s) => s.name === 'team');
+      if (sp) sp.submitMode = mode;
       saveConfig(config, homeDir);
       console.log(c.green(`Updated team submit mode to ${mode}`));
       return 0;
@@ -368,6 +835,8 @@ async function main(): Promise<number> {
         return 1;
       }
       config.roots.personal.pushMode = mode;
+      const sp = config.spaces?.find((s) => isDefaultSpace(s));
+      if (sp) sp.pushMode = mode;
       saveConfig(config, homeDir);
       console.log(c.green(`Updated personal push mode to ${mode}`));
       return 0;
@@ -401,6 +870,9 @@ async function main(): Promise<number> {
         return 0;
       }
       delete config.roots[scope];
+      if (config.spaces) {
+        config.spaces = config.spaces.filter((s) => s.name !== scope);
+      }
       saveConfig(config, homeDir);
       console.log(
         c.green(
@@ -441,6 +913,9 @@ async function main(): Promise<number> {
           `Compiled L0 to ${res.outputPath} (${res.estimatedTokens}/${res.budget} estimated tokens).`,
         ),
       );
+      if (res.migrationNote) {
+        console.log(c.cyan(res.migrationNote));
+      }
     }
     return 0;
   }
@@ -466,7 +941,8 @@ async function main(): Promise<number> {
 
   if (cmd === 'approve') {
     const config = loadConfig(homeDir);
-    if (isReadOnlyRoot(config.roots.personal)) {
+    const allSpaces = getSpaces(config);
+    if (allSpaces.length > 0 && allSpaces.every((s) => s.readOnly)) {
       printErrorWithHelp(READ_ONLY_MESSAGE);
       return 1;
     }
@@ -597,6 +1073,11 @@ async function main(): Promise<number> {
       } catch {
         // Best-effort undo even if config is partial.
       }
+      try {
+        removeAllRememberedProjectFiles(config);
+      } catch {
+        // Best-effort cleanup of project files.
+      }
       fs.rmSync(homeDir, { recursive: true, force: true });
     });
     if (includePersonal && personalPath && fs.existsSync(personalPath)) {
@@ -678,13 +1159,21 @@ async function main(): Promise<number> {
       printErrorWithHelp(READ_ONLY_MESSAGE);
       return 1;
     }
-    const proposals = reconcileAwaitingCommitProposals(homeDir).filter(
+    const rawProposals = reconcileAwaitingCommitProposals(homeDir).filter(
       (p) => p.status !== 'awaiting_commit',
     );
-    if (proposals.length === 0) {
+    if (rawProposals.length === 0) {
       console.log('No pending proposals to review.');
       return 0;
     }
+    // FR-12 (SPC-59): group pending proposals by target space
+    const proposals = [...rawProposals].sort((a, b) => {
+      const sa = a.scope === 'project' ? 'project' : (resolveProposalSpace(config, a)?.name || `~orphaned:${a.space || a.scope}`);
+      const sb = b.scope === 'project' ? 'project' : (resolveProposalSpace(config, b)?.name || `~orphaned:${b.space || b.scope}`);
+      if (sa !== sb) return sa < sb ? -1 : 1;
+      return a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0;
+    });
+    const reviewProjRes = resolveProjectRoot(undefined, process.cwd());
 
     type Decision = 'approve' | 'reject' | 'skip';
     const decisions = new Map<string, Decision>();
@@ -736,9 +1225,22 @@ async function main(): Promise<number> {
               (prevDecision ? c.dim(`  (current: ${prevDecision})`) : ''),
           );
           console.log(c.dim(hr('─', 68)));
+          const targetSpace = resolveProposalSpace(config, p);
+          const spaceDisplay =
+            p.scope === 'project'
+              ? 'project'
+              : targetSpace
+                ? getSpaceDisplayName(targetSpace)
+                : '(no target — space removed)';
+          const remoteDisplay =
+            p.scope === 'project'
+              ? ''
+              : targetSpace
+                ? `  ${c.bold('Remote:')} ${targetSpace.remote ? stripRemoteCredentials(targetSpace.remote) : (getRemoteUrl(targetSpace.path) ? stripRemoteCredentials(getRemoteUrl(targetSpace.path)!) : 'local only')}`
+                : '';
           console.log(
             `${c.bold('ID:')} ${c.cyan(p.entryId)}  ` +
-              `${c.bold('Scope:')} ${c.magenta(p.scope)}  ` +
+              `${c.bold('Space:')} ${c.magenta(spaceDisplay)}${remoteDisplay}  ` +
               `${c.bold('Type:')} ${p.type}  ` +
               `${c.bold('Action:')} ${p.action}` +
               (p.targetId ? ` (target: ${p.targetId})` : ''),
@@ -768,6 +1270,7 @@ async function main(): Promise<number> {
           const navHints = [
             c.green('[a]pprove'),
             c.cyan('[e]dit'),
+            ...(p.scope !== 'project' ? [c.magenta('[t]arget')] : []),
             c.red('[r]eject'),
             c.yellow('[s]kip'),
             ...(!showFull && bodyLines.length > MAX_PREVIEW_LINES ? ['[v]iew full'] : []),
@@ -820,6 +1323,30 @@ async function main(): Promise<number> {
               decisions.set(p.id, 'skip');
             }
             idx++;
+          } else if (answer === 't' || answer === 'target') {
+            const newSpaceRaw = await ask('New target space name: ');
+            if (newSpaceRaw === null) break;
+            const newSpace = newSpaceRaw.trim();
+            if (newSpace) {
+              const retarget = retargetProposal(config, p, newSpace, {
+                homeDir,
+                projectId: reviewProjRes.projectId,
+              });
+              if (!retarget.ok) {
+                console.log(c.red(retarget.error || 'Could not change target space.'));
+              } else {
+                const updatedSpace = resolveProposalSpace(config, p);
+                const rem = updatedSpace?.remote
+                  ? stripRemoteCredentials(updatedSpace.remote)
+                  : updatedSpace && getRemoteUrl(updatedSpace.path)
+                    ? stripRemoteCredentials(getRemoteUrl(updatedSpace.path)!)
+                    : 'local only';
+                console.log(
+                  c.green(`Target changed to ${newSpace} (remote: ${rem}). Still pending.`),
+                );
+              }
+            }
+            continue;
           } else if (answer === 'r' || answer === 'reject') {
             decisions.set(p.id, 'reject');
             idx++;
@@ -1026,32 +1553,107 @@ async function main(): Promise<number> {
     const apply = !undo && !preview;
     const projectHint = Boolean(flags['project-hint']);
 
-    // init also creates the personal memory folder, so `setup` is optional:
-    // `init <folder>` picks the folder; plain `init` uses ~/.faber/memory when
-    // no personal or team root is configured yet.
+    // FR-02: default space in `init` (interactive numbered questions or defaults)
     if (!undo) {
       const requested = positional[0] ? path.resolve(positional[0]) : undefined;
-      const current = config.roots.personal?.path;
+      const requestedRemote = typeof flags.remote === 'string' ? flags.remote.trim() : undefined;
+      const currentSpace = getDefaultSpace(config);
+      const current = currentSpace?.path || config.roots.personal?.path;
+      const currentRemote =
+        currentSpace?.remote ||
+        (current && isGitRepo(current) ? getRemoteUrl(current) || undefined : undefined);
+
       if (requested && current && path.resolve(current) !== requested) {
         printErrorWithHelp(
           `Personal memory is already at ${current}. To move it, run: faber-memory config set-path personal ${requested}`,
         );
         return 1;
       }
-      const target =
-        requested && !current
-          ? requested
-          : !current && !config.roots.team
-            ? getDefaultPersonalPath()
-            : undefined;
-      if (target) {
-        if (preview) {
-          console.log(c.cyan(`Would create your personal memory folder at ${target}.`));
+
+      const interactiveInit = isInteractive() && !flags.yes && !preview && !requested && !requestedRemote;
+      let chosenFolder: string | undefined;
+      let chosenRemote: string | undefined;
+      let initPrompter: ReturnType<typeof createPrompter> | undefined;
+
+      try {
+        if (interactiveInit) {
+          initPrompter = createPrompter();
+          const defaultFolder = current || getDefaultPersonalPath();
+          const folderAns = await initPrompter.ask(`1. Default space folder [${defaultFolder}]: `);
+          chosenFolder = path.resolve(folderAns || defaultFolder);
+
+          const remotePrompt = currentRemote
+            ? `2. Git remote [${currentRemote}] (Enter to keep): `
+            : '2. Git remote (Enter to skip): ';
+          const remoteAns = await initPrompter.ask(remotePrompt);
+          chosenRemote = remoteAns || currentRemote;
         } else {
-          createPersonalRoot(config, target, homeDir);
-          console.log(c.green(`Created your personal memory folder at ${target}.`));
-          printUncommittedNotesHint(target);
+          chosenFolder =
+            requested && !current
+              ? requested
+              : !current && !config.roots.team
+                ? getDefaultPersonalPath()
+                : undefined;
+          chosenRemote = requestedRemote;
         }
+
+        if (chosenFolder && (!current || path.resolve(current) !== chosenFolder)) {
+          if (preview) {
+            console.log(c.cyan(`Would create your personal memory folder at ${chosenFolder}.`));
+          } else {
+            createPersonalRoot(config, chosenFolder, homeDir);
+            console.log(c.green(`Created your personal memory folder at ${chosenFolder}.`));
+            printUncommittedNotesHint(chosenFolder);
+          }
+        } else if (!current && !config.roots.team && !preview && chosenFolder) {
+          createPersonalRoot(config, chosenFolder, homeDir);
+          console.log(c.green(`Created your personal memory folder at ${chosenFolder}.`));
+        }
+
+        if (chosenRemote && chosenRemote !== currentRemote && !preview) {
+          let allowPublic = Boolean(flags['allow-public']);
+          if (!allowPublic) {
+            const vis = await checkRepoVisibility(chosenRemote);
+            if (vis === 'public') {
+              if (interactiveInit && initPrompter) {
+                const conf = (
+                  await initPrompter.ask(
+                    c.yellow(
+                      'This repository is public: anyone can read your personal memory. Link it anyway? [y/N]: ',
+                    ),
+                  )
+                ).toLowerCase();
+                if (conf === 'y' || conf === 'yes') {
+                  allowPublic = true;
+                } else {
+                  console.log(c.yellow('Skipped linking public remote.'));
+                  chosenRemote = undefined;
+                }
+              }
+            }
+          }
+          if (chosenRemote) {
+            const remRes = await addPersonalRemote(config, chosenRemote, {
+              allowPublic,
+              homeDir,
+            });
+            for (const m of remRes.messages) console.log(m);
+            for (const e of remRes.errors) printErrorWithHelp(e);
+            if (remRes.ok) {
+              const defSpace = getDefaultSpace(config);
+              if (defSpace) {
+                defSpace.remote = chosenRemote;
+                saveConfig(config, homeDir);
+              }
+            } else if (!interactiveInit) {
+              return 1;
+            }
+          }
+        } else if (!interactiveInit && !preview && !current && !config.roots.team && !chosenRemote) {
+          console.log(c.dim(`Default space: ${getDefaultPersonalPath()} (no remote).`));
+        }
+      } finally {
+        initPrompter?.close();
       }
     }
     const engines =
@@ -1067,6 +1669,9 @@ async function main(): Promise<number> {
         projectHint,
         homeDir,
       });
+      if (undo) {
+        removeAllRememberedProjectFiles(config);
+      }
 
       // Default output is one plain line per assistant; --details adds the
       // file-by-file Before/After view for those who want it.
@@ -1179,10 +1784,18 @@ function printHelp(): void {
   console.log(`@fabersep/memory (faber-memory)
 
 Commands:
-  setup [path] [--remote <git-url>] [--team <git-url|org/repo> --path <dir> --submit-mode auto|pr]
+  setup [path] [--remote <git-url>]
+  setup --team <git-url|org/repo> [--path <dir>] [--submit-mode auto|pr]   (adds a space named team, on everywhere)
   setup --read-only <git-url> [path]     (a host that only reads, e.g. a server)
+  space [list]                           (inside a project: spaces and where they are on)
+  space add <name> [--path <dir>] [--remote <url>] [--submit-mode auto|pr] [--everywhere] [--read-only] [--yes]
+  space set <name> everywhere on|off | space set <name> submit-mode auto|pr
+  space enable|disable <name>            (run inside a project)
+  space remove <name>
+  move <space>:<id> --to <space> | move --cancel <space>:<id>
   remote add <git-url> [--allow-public] | remote remove
   push
+  config export [file] | config import <file> [--yes]
   config [set-path <personal|team> <new-path> | set-submit-mode <auto|pr> | set-push-mode <ask|auto|never> | set-direct-save <on|off> | unset <personal|team>]
   init [folder] [--remote <git-url>] [--preview | --undo] [--details] [--engine claude-code,antigravity,claude-desktop,cursor,codex] [--project-hint]
   compile [--check] [--repo <dir>]

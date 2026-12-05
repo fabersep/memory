@@ -1,7 +1,7 @@
 import { engines, InstructionHistory } from './instruction-history.js';
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
-import { estimateTokens, renderGlobalL0 } from './compiler.js';
+import { estimateTokens, renderSpacesIndex } from './compiler.js';
 import { getCompiledL0Path, getConfigPath, getHomeDir, loadConfig } from './config.js';
 import { getDefaultBranch, getHeadSha, getUncommittedFiles, gitSync, hasRemote, isGitRepo, readHeadFile } from './git.js';
 import { scanHygiene } from './hygiene.js';
@@ -10,9 +10,17 @@ import { extractManagedBlockText, inlineIndexEngines } from './engine-blocks.js'
 import { CompileMetricEvent, readMetrics } from './metrics.js';
 import { getAheadInfo, getUnpushedReminder, readPersonalRemoteState } from './personal-remote.js';
 import { listAllProposals } from './proposals.js';
+import { checkMovesForDoctor } from './move.js';
+import { checkProjectBlocksForDoctor } from './project-index.js';
 import { countRecentDirectSaves, DIRECT_SAVE_RECENT_DAYS, isDirectUserSaveOn } from './direct-save.js';
+import {
+  getActiveSpacesForProject,
+  getGlobalSpacesInSectionOrder,
+  getSpaceDisplayName,
+  getSpaces,
+} from './spaces.js';
 import { L0_CHURN_WARN_THRESHOLD } from './stats.js';
-import { loadScopeFromHead, PROJECT_MEMORY_REL_DIR, resolveProjectRoot } from './store.js';
+import { loadScopeFromHead, loadSpaceFromHead, PROJECT_MEMORY_REL_DIR, resolveProjectRoot } from './store.js';
 import { MemoryEntry, UserConfig } from './types.js';
 import { c, hr } from './ui.js';
 
@@ -198,17 +206,17 @@ export function runDoctor(options: {
     ...(configHint ? { hint: configHint } : {}),
   });
 
-  // Load scopes once (read-only from HEAD; never standalone cwd fallback)
-  const teamScope =
-    config?.roots.team && isGitRepo(config.roots.team.path)
-      ? loadScopeFromHead(config.roots.team.path, 'team')
-      : undefined;
-  const personalScope =
-    config?.roots.personal && isGitRepo(config.roots.personal.path)
-      ? loadScopeFromHead(config.roots.personal.path, 'personal')
-      : undefined;
+  // Load active spaces once (read-only from HEAD; never standalone cwd fallback)
+  const globalSpaces = config ? getGlobalSpacesInSectionOrder(config) : [];
+  const activeSpaces = config ? getActiveSpacesForProject(config, projRes.projectId) : [];
+  const loadedSpaces = activeSpaces
+    .filter((s) => isGitRepo(s.path))
+    .map((s) => ({ space: s, loaded: loadSpaceFromHead(s) }));
+  const globalLoadedSpaces = globalSpaces
+    .filter((s) => isGitRepo(s.path))
+    .map((s) => ({ space: s, loaded: loadSpaceFromHead(s) }));
   const projectScope =
-    projRes.source !== 'none' && projRes.projectRoot && isGitRepo(projRes.projectRoot)
+    projRes.source !== 'none' && projRes.projectRoot && projRes.memoryDir && isGitRepo(projRes.projectRoot)
       ? loadScopeFromHead(projRes.projectRoot, 'project', PROJECT_MEMORY_REL_DIR)
       : undefined;
 
@@ -229,24 +237,30 @@ export function runDoctor(options: {
   } else {
     const onDiskText = fs.readFileSync(l0Path, 'utf8');
     const onDiskTokens = estimateTokens(onDiskText);
-    const expectedText = renderGlobalL0(teamScope?.entries || [], personalScope?.entries || []);
-    const expectedTokens = estimateTokens(expectedText);
+    const rendered = renderSpacesIndex(
+      globalLoadedSpaces.map(({ space, loaded }) => ({
+        name: space.name,
+        label: getSpaceDisplayName(space),
+        entries: loaded.entries,
+      })),
+      { budget: config.tokenBudget },
+    );
 
-    if (onDiskTokens > config.tokenBudget || expectedTokens > config.tokenBudget) {
+    if (rendered.pinnedOverflow) {
       l0Status = 'FAIL';
       l0Details.push(
-        `Compiled L0 exceeds token budget (${Math.max(onDiskTokens, expectedTokens)} > ${config.tokenBudget} estimated tokens).`,
+        `Compiled L0 pinned entries exceed token budget (${rendered.pinnedTokens} > ${config.tokenBudget} estimated tokens) across spaces: ${rendered.overflowSpaces.join(', ')}.`,
       );
-      l0Hint = 'Move lower-priority entries to l0: none or shorten summaries, then run "faber-memory compile".';
-    } else if (sha256(onDiskText) !== sha256(expectedText)) {
+      l0Hint = 'Move lower-priority entries to l0: line or none, then run "faber-memory compile".';
+    } else if (sha256(onDiskText) !== sha256(rendered.output)) {
       l0Status = 'WARN';
       l0Details.push(
-        `Compiled L0 MEMORY.md is stale (differs from current committed HEAD team + personal entries).`,
+        `Compiled L0 MEMORY.md is stale (differs from current committed HEAD global spaces).`,
       );
       l0Hint = 'Run "faber-memory compile" to refresh compiled L0 MEMORY.md.';
     } else {
       l0Details.push(
-        `Compiled L0 is up to date (${onDiskTokens}/${config.tokenBudget} estimated tokens).`,
+        `Compiled L0 is up to date (${rendered.entryTokens}/${config.tokenBudget} entry tokens, ${onDiskTokens} total).`,
       );
     }
   }
@@ -269,14 +283,16 @@ export function runDoctor(options: {
     integrityDetails.push('Skipped because config.json could not be loaded.');
     integrityHint = 'Fix config.json first.';
   } else {
-    const scopesToCheck = [teamScope, personalScope, projectScope].filter(Boolean);
-    const activeIdsByScope = new Map<string, Set<string>>();
+    const scopesToCheck = [
+      ...loadedSpaces.map(({ space, loaded }) => ({ label: space.name, sc: loaded })),
+      ...(projectScope ? [{ label: 'project', sc: projectScope }] : []),
+    ];
+    const activeIdsBySpace = new Map<string, Set<string>>();
 
-    for (const sc of scopesToCheck) {
-      if (!sc) continue;
+    for (const { label, sc } of scopesToCheck) {
       for (const err of sc.errors) {
         integrityStatus = 'FAIL';
-        integrityDetails.push(`[${err.scope}] ${err.filePath}: ${err.message}`);
+        integrityDetails.push(`[${label}] ${err.filePath}: ${err.message}`);
       }
 
       const seenInScope = new Set<string>();
@@ -285,34 +301,51 @@ export function runDoctor(options: {
         if (hygiene.length > 0) {
           integrityStatus = 'FAIL';
           integrityDetails.push(
-            `[${entry.scope}] ${entry.filePath}: ${hygiene.map((h) => h.category).join(', ')} hygiene violation (${hygiene.length} finding(s)).`,
+            `[${label}] ${entry.filePath}: ${hygiene.map((h) => h.category).join(', ')} hygiene violation (${hygiene.length} finding(s)).`,
           );
         }
         if (entry.status === 'active') {
           if (seenInScope.has(entry.id)) {
             integrityStatus = 'FAIL';
-            integrityDetails.push(`Duplicate active ID "${entry.id}" within ${sc.scope} scope.`);
+            integrityDetails.push(`Duplicate active ID "${entry.id}" within ${label}.`);
           }
           seenInScope.add(entry.id);
         }
       }
-      activeIdsByScope.set(sc.scope, seenInScope);
+      activeIdsBySpace.set(label, seenInScope);
     }
 
-    // Cross-scope duplicate active IDs
-    const scopePairs: [string, string][] = [
-      ['team', 'personal'],
-      ['project', 'team'],
-      ['project', 'personal'],
-    ];
-    for (const [a, b] of scopePairs) {
-      const setA = activeIdsByScope.get(a);
-      const setB = activeIdsByScope.get(b);
-      if (!setA || !setB) continue;
-      for (const id of setA) {
-        if (setB.has(id)) {
-          integrityStatus = 'FAIL';
-          integrityDetails.push(`Duplicate active ID "${id}" across scopes "${a}" and "${b}".`);
+    // 11 FR-10 (SPC-54, SPC-124): duplicate ID across active spaces is reported as a possible conflict (WARN)
+    const spaceLabels = loadedSpaces.map(({ space }) => space.name);
+    for (let i = 0; i < spaceLabels.length; i++) {
+      for (let j = i + 1; j < spaceLabels.length; j++) {
+        const a = spaceLabels[i];
+        const b = spaceLabels[j];
+        const setA = activeIdsBySpace.get(a);
+        const setB = activeIdsBySpace.get(b);
+        if (!setA || !setB) continue;
+        for (const id of setA) {
+          if (setB.has(id)) {
+            if (integrityStatus !== 'FAIL') integrityStatus = 'WARN';
+            integrityDetails.push(
+              `Possible conflict: active ID "${id}" exists in both active spaces "${a}" and "${b}".`,
+            );
+          }
+        }
+      }
+    }
+
+    // Project scope colliding with an active space
+    const projSet = activeIdsBySpace.get('project');
+    if (projSet) {
+      for (const a of spaceLabels) {
+        const setA = activeIdsBySpace.get(a);
+        if (!setA) continue;
+        for (const id of projSet) {
+          if (setA.has(id)) {
+            integrityStatus = 'FAIL';
+            integrityDetails.push(`Duplicate active ID "${id}" across scopes "project" and "${a}".`);
+          }
         }
       }
     }
@@ -322,7 +355,7 @@ export function runDoctor(options: {
         'Fix the reported frontmatter, duplicate ID, or hygiene violations, commit, and re-run "faber-memory compile --check".';
     } else {
       const totalChecked = scopesToCheck.reduce(
-        (sum, sc) => sum + ((sc?.entries as MemoryEntry[] | undefined)?.length || 0),
+        (sum, item) => sum + ((item.sc?.entries as MemoryEntry[] | undefined)?.length || 0),
         0,
       );
       integrityDetails.push(`Checked ${totalChecked} committed entry/entries: schema, IDs, and hygiene OK.`);
@@ -645,6 +678,76 @@ export function runDoctor(options: {
       }
     }
     checks.push({ id: 'personal-remote', name: 'Personal remote', status, details, ...(hint ? { hint } : {}) });
+  }
+
+  // 8. Spaces check (feature 11 FR-05, FR-17: unpushed commits per space, path-only project)
+  if (config) {
+    const allSpaces = getSpaces(config);
+    const spaceDetails: string[] = [];
+    let spaceStatus: DoctorStatus = 'PASS';
+    let spaceHint: string | undefined;
+
+    for (const sp of allSpaces) {
+      if (!isGitRepo(sp.path)) {
+        spaceStatus = 'FAIL';
+        spaceDetails.push(`Space "${sp.name}" folder is missing or not a Git repo: ${sp.path}`);
+        continue;
+      }
+      const ahead = getAheadInfo(sp.path);
+      if (ahead.hasRemote && ahead.ahead > 0) {
+        if (spaceStatus !== 'FAIL') spaceStatus = 'WARN';
+        spaceDetails.push(
+          `Space "${sp.name}" has ${ahead.ahead} unpushed commit(s).`,
+        );
+        spaceHint = spaceHint || 'Run "faber-memory push" to push unpushed commits.';
+      }
+    }
+
+    if (projRes.source !== 'none' && projRes.isPathBased && projRes.projectId) {
+      const enabledCount = config.projects?.[projRes.projectId]?.enabledSpaces.length || 0;
+      if (enabledCount > 0) {
+        if (spaceStatus !== 'FAIL') spaceStatus = 'WARN';
+        spaceDetails.push(
+          `Project "${projRes.projectId}" has no remote and is identified by path only; its enables will not survive a move or another machine.`,
+        );
+      }
+    }
+
+    if (projRes.source !== 'none' && projRes.projectId && projRes.projectRoot) {
+      const blockCheck = checkProjectBlocksForDoctor(
+        config,
+        projRes.projectId,
+        projRes.projectRoot,
+        userHome,
+      );
+      for (const issue of blockCheck.issues) {
+        if (spaceStatus !== 'FAIL') spaceStatus = 'WARN';
+        spaceDetails.push(issue);
+      }
+      if (blockCheck.hints.length > 0 && !spaceHint) {
+        spaceHint = blockCheck.hints[0];
+      }
+    }
+
+    const moveCheck = checkMovesForDoctor(config, homeDir);
+    for (const w of moveCheck.warnings) {
+      if (spaceStatus !== 'FAIL') spaceStatus = 'WARN';
+      spaceDetails.push(w);
+    }
+    for (const e of moveCheck.errors) {
+      spaceStatus = 'FAIL';
+      spaceDetails.push(e);
+    }
+
+    if (spaceDetails.length > 0) {
+      checks.push({
+        id: 'spaces',
+        name: 'Spaces',
+        status: spaceStatus,
+        details: spaceDetails,
+        ...(spaceHint ? { hint: spaceHint } : {}),
+      });
+    }
   }
 
   const hasFail = checks.some((ch) => ch.status === 'FAIL');

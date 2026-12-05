@@ -3,7 +3,7 @@ id: feature.spaces.prd
 type: prd
 feature: spaces
 status: approved
-last_updated: 2026-12-04
+last_updated: 2026-12-05
 ---
 
 # FaberSEP Memory: Spaces — Product Requirements Document (PRD)
@@ -97,7 +97,7 @@ last_updated: 2026-12-04
 - All of these refuse the default space where FR-01 forbids the change, with a message.
 
 ### FR-05: Project identity
-- A project is the Git repository that contains the current working directory. For the MCP tools the folder is, in order: the root the engine reports through MCP when all reported roots inside Git repositories belong to one repository, else the server's working directory. When the reported roots belong to more than one repository, no project is detected. Before release, each engine is checked to report its session folder this way (DEP-05). A `.faber/memory/` folder is not needed to be a project.
+- A project is the Git repository that contains the current working directory. For the MCP tools the folder is, in order: the root the engine reports through MCP when all reported roots inside Git repositories belong to one repository, else the server's working directory. When the reported roots belong to more than one repository, no project is detected. DEP-05 records how each engine reports its folders. A `.faber/memory/` folder is not needed to be a project.
 - When no project can be found, the tools behave as outside a Git repository, and a request for the project index (FR-08) returns an empty index with the reason "no project detected".
 - It is identified by the URL of its `origin` remote (or, without `origin`, its first remote), normalised so that the HTTPS and SSH forms and a trailing `.git` give the same identity, with any user name, password or token removed. A remote that is a local path or `file:` URL counts as no remote. So the same project is recognised in another folder and after a fresh clone.
 - A repository without any remote is identified by its absolute path; `doctor` notes that its enables will not survive a move or another machine.
@@ -268,10 +268,22 @@ flowchart TD
 | **OQ-04** | Default folder for new spaces. **Answer:** `~/.faber/spaces/<name>` (FR-03). | UX | `Answered (owner, 2026-12-04)` |
 | **OQ-05** | Default submit mode for a new space. **Answer:** `auto` (FR-03). | Safety, UX | `Answered (owner, 2026-12-04)` |
 | **OQ-06** | Compatibility window for the old `scope` values. **Answer:** no compatibility window; `personal` and `team` are dropped at once and only the `space` field targets a space (FR-09). Pending proposals made before migration keep their target (FR-09). | Compatibility | `Answered (owner, 2026-12-04)` |
-| **OQ-07** | Deliver the project index through the MCP server's own startup instructions instead of, or besides, files and the Codex call. **Answer:** test it first (with DEP-05: does each engine pass server instructions to the model, per session and project?); the spec keeps files plus the Codex call until the test says otherwise. | Compatibility, cost | `Answered (owner, 2026-12-04), test pending` |
+| **OQ-07** | Deliver the project index through the MCP server's startup instructions instead of, or besides, files and the Codex call. **Answer:** no; keep files plus the Codex call (FR-06). The test below shows first-request delivery in normal Claude Code and in Codex with a registered tool, but Antigravity caches the instructions without giving them to the model, so one delivery path cannot serve every engine. | Compatibility, cost | `Answered (owner, 2026-12-05)` |
 | **OQ-08** | Old project block after a checkout's remote changes. **Answer:** owner left it to the author; the window is accepted (rare, the block names its project and warns the agent, cleanup is automatic on the next Memory command or MCP server start), FR-08. | Security, cost | `Decided (author, owner delegated, 2026-12-04)` |
-| **DEP-05** | Each engine's MCP roots or server working directory name the session's folder (checked live per engine before release, like DEP-01). | Compatibility | `Open` |
+| **DEP-05** | In the tested CLI modes, every local stdio process starts in the session directory. Claude Code reports both repositories for a two-directory workspace, Antigravity reports them after root-change notifications, and Codex reports no roots, so the working-directory fallback applies. The Memory stdio server requests `roots/list` after initialization and on every root-change notification when the client supports roots; transport tests start the real server (SPC-127). Re-checked per engine before each release, like DEP-01. | Compatibility | `Done (2026-12-05); re-check per release` |
 | **DEP-01** | Per-project file behaviour observed on 2026-12-04: Claude Code 2.1.332 loads `CLAUDE.local.md` with `CLAUDE.md`; Antigravity CLI 1.5.24 loads `.agents/rules/*.md` with `trigger: always_on` with other rules (per-file cap 24,000 bytes, rules budget 20,000 tokens); Codex CLI 0.173.0 loads one of `AGENTS.override.md`, `AGENTS.md`, fallback names per folder. Re-checked before each release. | Compatibility | `Open` |
 | **DEP-02** | Feature 10 amendments (FR-19): written into feature 10's PRD and acceptance criteria on 2026-12-04, together with this approval. | Scope | `Done` |
 | **DEP-03** | Feature 04 web UI security rules cover the new pages and actions. | Security | `Open` |
 | **DEP-04** | Feature 08 measures the cost of a project index and of the Codex start-of-session call. | Evidence | `Open` |
+
+### DEP-05 and OQ-07 CLI evidence (2026-12-05)
+
+A synthetic stdio server ran from a subdirectory of one temporary Git repository, with a second Git repository passed via `--add-dir` in the multi-directory run. The probe requested `roots/list` after initialization and again on each root-change notification. The server returned a unique marker as its initialization instructions. Claude Code and Codex were pointed at local capture endpoints to inspect the first outbound model request before any tool call. Antigravity has no local model endpoint and stops at Google OAuth in a fresh profile, so its model-level check used the signed-in user profile: the probe server was registered for the duration of the run only and the configuration file was restored byte for byte afterwards.
+
+| CLI | Server working directory | Roots with one / two directories | Initialization marker |
+|---|---|---|---|
+| Claude Code 2.1.332 | Session subdirectory in both runs | Session subdirectory / session subdirectory and added repository | Present in the first model request in normal print mode, including with zero tools. Absent in the tested `--bare` run. |
+| Codex CLI 0.173.0 | Session subdirectory in both runs | Empty / empty, including after `--add-dir` | Present in the first model request with an exposed tool in both runs. Absent in the zero-tool control. |
+| Antigravity CLI 1.5.24 and 1.5.25 | Session subdirectory in all runs | Initially empty. After root changes, the session subdirectory / both directories. In the two-directory run the added repository appeared first. | Written to `instructions.md` in the CLI MCP cache. Absent from the model's context in a signed-in 1.5.25 run, single and two-directory: the model replied ABSENT. The instructions of an already configured server were absent too. |
+
+At the time of the test the Spaces implementation did not request client roots over stdio, so only the working-directory fallback was in use. It now requests `roots/list` after `notifications/initialized` and after each `notifications/roots/list_changed`, keeps the working-directory fallback when the client has no roots or answers with an error or an empty list, and is covered by stdio transport tests.

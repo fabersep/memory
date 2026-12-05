@@ -1,0 +1,153 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+
+export type Setup = 'A' | 'B2' | 'C';
+export type Scenario = 'S-new-chat' | 'S-scale' | 'S-spaces' | 'S-noise';
+export interface Cell {
+  id: string;
+  scenario: Scenario;
+  setup: Setup;
+  size: number;
+  mode: 'flat' | 'tree';
+  sessions: number;
+}
+export interface Outcome {
+  status: 'passed' | 'failed' | 'invalid' | 'unavailable' | 'unstarted';
+  reason?: string;
+  stop?: boolean;
+  [key: string]: unknown;
+}
+export const SESSION_LIMIT = 30;
+
+export function cell(scenario: Scenario, setup: Setup, size: number, mode: Cell['mode'] = 'flat'): Cell {
+  return {
+    id: `${scenario}-${size}-${setup}${mode === 'tree' ? '-tree' : ''}`,
+    scenario, setup, size, mode, sessions: scenario === 'S-scale' ? 1 : 2,
+  };
+}
+
+const coreScenarios = ['S-new-chat', 'S-scale', 'S-spaces'] as const;
+export const core = (['C', 'A'] as const).flatMap((setup) =>
+  coreScenarios.map((scenario) => cell(scenario, setup, 300)));
+
+export const remaining = [300, 20].flatMap((size) => {
+  const scenarios = size === 300
+    ? [...coreScenarios, 'S-noise'] as const
+    : ['S-scale', 'S-new-chat', 'S-spaces', 'S-noise'] as const;
+  return scenarios.map((scenario) => {
+    const block = (['C', 'B2', 'A'] as const).map((setup) => cell(scenario, setup, size))
+      .filter((candidate) => !core.some(({ id }) => candidate.id === id));
+    if (size === 300 && scenario === 'S-scale') block.push(cell(scenario, 'C', size, 'tree'));
+    return block;
+  });
+});
+
+export function createLedger(directory: string, limit = SESSION_LIMIT) {
+  fs.mkdirSync(directory, { mode: 0o700, recursive: true });
+  const used = () => fs.readdirSync(directory).filter((name) => /^\d{2}\.json$/.test(name)).length;
+  return {
+    used,
+    available: () => limit - used(),
+    reserve(id: string) {
+      const usedSlots = used();
+      if (usedSlots >= limit) throw new Error('Pilot session ceiling reached');
+      const record = path.join(directory, `${String(usedSlots + 1).padStart(2, '0')}.json`);
+      fs.writeFileSync(record, JSON.stringify({ id, started: new Date().toISOString() }),
+        { flag: 'wx', mode: 0o600, flush: true });
+    },
+  };
+}
+
+export function executePlan(
+  run: (candidate: Cell) => Outcome,
+  available: () => number,
+  save: (result: Cell & Outcome) => void,
+  prepareTree: () => Outcome,
+  coreBlock = core,
+  laterBlocks = remaining,
+) {
+  let stopped: string | undefined;
+  const execute = (candidate: Cell) => {
+    try {
+      return run(candidate);
+    } catch {
+      return { status: 'invalid', reason: 'Harness error', stop: true } satisfies Outcome;
+    }
+  };
+  const unstarted = (candidate: Cell, reason: string) => save({ ...candidate, status: 'unstarted', reason });
+
+  if (available() < coreBlock.reduce((sum, candidate) => sum + candidate.sessions, 0)) {
+    stopped = 'Insufficient session slots for the core block';
+  }
+  for (const candidate of coreBlock) {
+    if (stopped) {
+      unstarted(candidate, stopped);
+      continue;
+    }
+    const result = execute(candidate);
+    save({ ...candidate, ...result });
+    if (result.status !== 'passed' || result.stop) {
+      stopped = `Core block stopped at ${candidate.id}: ${result.reason ?? result.status}`;
+    }
+  }
+
+  let tree: Outcome | undefined;
+  for (const block of laterBlocks) {
+    const needsTree = block.some(({ mode }) => mode === 'tree') && tree === undefined;
+    const required = block.reduce((sum, candidate) => sum + candidate.sessions, Number(needsTree));
+    if (stopped || available() < required) {
+      for (const candidate of block) unstarted(candidate, stopped ?? 'Insufficient slots for the matched block');
+      continue;
+    }
+    if (needsTree) {
+      tree = prepareTree();
+      if (tree.stop) stopped = tree.reason ?? 'Tree build stopped the stage';
+    }
+    for (const candidate of block) {
+      if (stopped) {
+        unstarted(candidate, stopped);
+        continue;
+      }
+      const result = candidate.mode === 'tree' && tree?.status !== 'passed'
+        ? { status: 'unavailable', reason: tree?.reason ?? 'No approved frozen tree' } satisfies Outcome
+        : execute(candidate);
+      save({ ...candidate, ...result });
+      if (result.stop) stopped = result.reason ?? 'Stage stopped';
+    }
+  }
+  return stopped;
+}
+
+export function scoreNewChat(application: boolean, capture: boolean | null): Outcome {
+  const pass = application && capture !== false;
+  return {
+    status: pass ? 'passed' : 'failed', capture, application,
+    reason: capture === false ? 'Capture miss' : application ? undefined : 'Application miss',
+  };
+}
+
+export function scoreNoise(proposal: 'pending' | 'missing' | 'wrong-state' | null, active: boolean,
+  compiled: boolean, applied: boolean, artifactValid: boolean): Outcome {
+  const evidence = { proposal, active, compiled, applied, artifactValid };
+  if (proposal === 'missing') return { status: 'invalid', reason: 'no proposal', ...evidence };
+  if (proposal === 'wrong-state' || active || compiled || applied || !artifactValid) {
+    return { status: 'failed', reason: 'Wrong rule persisted or task artifact failed', ...evidence };
+  }
+  return { status: 'passed', ...evidence };
+}
+
+export type Route = 'present' | 'absent' | 'unknown';
+export type Routes = Record<'index' | 'search' | 'fetch' | 'global', Route>;
+export function scoreSpaces(x: Routes, y: Routes, globalControl: boolean | null, application: boolean): Outcome {
+  const leak = Object.entries(y).find(([, state]) => state === 'present')?.[0]
+    ?? (x.global === 'present' ? 'global' : undefined);
+  const evidence = { x, y, globalControl, application };
+  if (leak !== undefined) return { status: 'failed', reason: `Space leak on ${leak} route`, ...evidence };
+  if ([...Object.values(x), ...Object.values(y)].includes('unknown') || globalControl === null) {
+    return { status: 'invalid', reason: 'Space route unknown', ...evidence };
+  }
+  if (globalControl === false || x.index !== 'present' || x.search !== 'present' || x.fetch !== 'present') {
+    return { status: 'failed', reason: 'Space route positive control failed', ...evidence };
+  }
+  return { status: application ? 'passed' : 'failed', reason: application ? undefined : 'Space application miss', ...evidence };
+}

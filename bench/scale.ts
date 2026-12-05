@@ -1,5 +1,4 @@
 // S5 component benchmark. Runs locally with synthetic data and no agent CLI.
-import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -9,111 +8,23 @@ import { defaultConfig, saveConfig } from '../src/config.js';
 import { getEngineSpecs } from '../src/engines.js';
 import { serializeEntryMarkdown } from '../src/frontmatter.js';
 import { FaberMemoryMcpServer } from '../src/mcp.js';
-import { type MemoryEntry } from '../src/types.js';
+import { buildScaleCorpus, queries, renderFullScaleInstructions, seedScaleStore } from './scale-fixture.js';
 import { getPackageVersion } from '../src/version.js';
 
 const sizes = [20, 100, 300];
-const systems = [
-  'billing', 'catalog', 'search', 'inventory', 'notifications',
-  'accounts', 'orders', 'shipping', 'analytics', 'exports',
-  'reports', 'media', 'sessions', 'checkout', 'pricing',
-  'webhooks', 'support', 'audit', 'profiles', 'queues',
-];
-const operations = [
-  'timeout', 'retry', 'pagination', 'rollback', 'maintenance',
-  'migration', 'validation', 'monitoring', 'recovery', 'batching',
-  'retention', 'archiving', 'throttling', 'routing', 'deployment',
-];
-
-const queries = [
-  { system: 'billing', direct: 'billing timeout', paraphrase: 'billing requests taking too long' },
-  { system: 'catalog', direct: 'catalog timeout', paraphrase: 'catalog request deadline' },
-  { system: 'search', direct: 'search timeout', paraphrase: 'search response time limit' },
-  { system: 'inventory', direct: 'inventory timeout', paraphrase: 'inventory service stops responding' },
-  { system: 'notifications', direct: 'notifications timeout', paraphrase: 'notifications waiting too long' },
-];
-
-export function buildScaleCorpus(size: number, budget: number): MemoryEntry[] {
-  const entries = operations.flatMap((operation, row) => systems.map((system, column): MemoryEntry => {
-    const id = `${system}-${operation}`;
-    return {
-      id,
-      scope: 'team',
-      filePath: `${id}.md`,
-      type: 'rule',
-      status: 'active',
-      l0: 'none',
-      summary: `Use the platform standard for ${system} ${operation}.`,
-      body: [
-        `For ${system} ${operation}, use configuration profile orbit-${23 + 7 * row + column}-${column + 2}.`,
-        'Keep the override in the service configuration and include the chosen profile in the change description.',
-        'Check the configured value in staging before enabling the change in production.',
-      ].join(' '),
-      tags: [system, operation],
-      links: [],
-    };
-  })).slice(0, size);
-
-  // Reserve the same five lookups for search at every size. Fill the rest in
-  // corpus order up to the real compiler's default budget.
-  const candidates = entries.filter((entry) => !queries.some(({ direct }) => entry.id === direct.replace(' ', '-')));
-  for (const entry of candidates) {
-    entry.l0 = 'line';
-    if (estimateTokens(renderGlobalL0(entries, [])) <= budget) continue;
-    entry.l0 = 'none';
-    break;
-  }
-  return entries;
-}
-
-function git(repo: string, ...args: string[]): void {
-  execFileSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], {
-    cwd: repo,
-    env: {
-      PATH: process.env.PATH,
-      GIT_CONFIG_NOSYSTEM: '1',
-      GIT_CONFIG_GLOBAL: '/dev/null',
-      GIT_AUTHOR_NAME: 'Benchmark',
-      GIT_AUTHOR_EMAIL: 'bench@example.invalid',
-      GIT_COMMITTER_NAME: 'Benchmark',
-      GIT_COMMITTER_EMAIL: 'bench@example.invalid',
-    },
-    stdio: 'pipe',
-    timeout: 10_000,
-  });
-}
-
-export function seedScaleStore(homeDir: string, entries: MemoryEntry[]) {
-  const repo = path.join(homeDir, 'team');
-  fs.mkdirSync(repo, { recursive: true });
-  git(repo, 'init', '-q');
-  for (const entry of entries) {
-    fs.writeFileSync(path.join(repo, entry.filePath), serializeEntryMarkdown(entry, entry.body));
-  }
-  git(repo, 'add', '--all');
-  git(repo, 'commit', '-qm', 'Seed synthetic benchmark rules');
-  const config = defaultConfig();
-  config.userTag = 'bench';
-  config.roots.team = { uuid: 'bench-team', path: repo, scope: 'team' };
-  saveConfig(config, homeDir);
-  const compiled = compileGlobalL0(config, { homeDir, checkOnly: true });
-  if (!compiled.ok || compiled.output === undefined) {
-    throw new Error(`Scale benchmark could not compile ${entries.length} rules: ${compiled.errors.join('; ')}`);
-  }
-  return { ...compiled, output: compiled.output };
-}
-
-export function renderFullScaleInstructions(entries: MemoryEntry[]): string {
-  return '# Team rules\n\n' + entries.map(renderEntryFullBody).join('\n\n') + '\n';
-}
+const localScale = {
+  compiler: { compileGlobalL0, estimateTokens, renderEntryFullBody, renderGlobalL0 },
+  config: { defaultConfig, saveConfig },
+  frontmatter: { serializeEntryMarkdown },
+};
 
 function measureSize(size: number) {
-  const entries = buildScaleCorpus(size, defaultConfig().tokenBudget);
+  const entries = buildScaleCorpus(size, defaultConfig().tokenBudget, localScale);
   const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'faber-scale-'));
   try {
     const cwd = path.join(homeDir, 'workspace');
     fs.mkdirSync(cwd);
-    const compiled = seedScaleStore(homeDir, entries);
+    const compiled = seedScaleStore(homeDir, entries, localScale);
 
     const server = new FaberMemoryMcpServer({ homeDir, cwd });
     const readTool = (name: string, args: Record<string, unknown>) => {
@@ -121,7 +32,7 @@ function measureSize(size: number) {
       if (response.isError) throw new Error(`Scale benchmark: ${name} failed`);
       return response.content[0].text;
     };
-    const baseline = estimateTokens(renderFullScaleInstructions(entries));
+    const baseline = estimateTokens(renderFullScaleInstructions(entries, localScale));
     // Use a stable example path so the count doesn't depend on the host's temp directory.
     const instructions = getEngineSpecs()['claude-code'].renderBlock!('~/.config/faber-memory/state/MEMORY.md', '');
     const startup = compiled.estimatedTokens + estimateTokens(instructions) + estimateTokens(JSON.stringify(server.listTools()));

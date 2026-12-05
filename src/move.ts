@@ -5,6 +5,7 @@ import { compileGlobalL0 } from './compiler.js';
 import { getHomeDir, getStateDir } from './config.js';
 import {
   createThrowawayWorktree,
+  findHeadEntryPath,
   getDefaultBranch,
   getHeadSha,
   getRemoteUrl,
@@ -104,10 +105,13 @@ function commitEntryToSpace(
     if (isDefaultSpace(space) && spaceHasRemote) {
       const push = gitSync(['-C', space.path, 'push', '-u', 'origin', `HEAD:${defaultBranch}`]);
       if (!push.ok) {
+        // The commit is live locally (the default space is read from its local HEAD), so the move
+        // goes on; the commit is pushed later like any other unpushed default-space commit.
         return {
-          live: false,
-          messages: [],
-          error: `Committed "${entryId}" to ${space.name}, but push failed: ${push.stderr.trim()}`,
+          live: true,
+          messages: [
+            `Committed "${entryId}" to ${space.name}; push failed (${push.stderr.trim() || 'unknown error'}), run "faber-memory push" later.`,
+          ],
         };
       }
       return { live: true, messages: [`Committed and pushed "${entryId}" to ${space.name}.`] };
@@ -162,7 +166,7 @@ function removeEntryFromSpace(
   entryId: string,
   commitMsg: string,
 ): { removed: boolean; branch?: string; messages: string[]; error?: string } {
-  const relPath = `${entryId}.md`;
+  const relPath = findHeadEntryPath(space.path, entryId) || `${entryId}.md`;
   const spaceHasRemote = hasRemote(space.path);
   const defaultBranch = space.defaultBranch || getDefaultBranch(space.path);
   const remoteUrl = space.remote || getRemoteUrl(space.path);
@@ -179,7 +183,15 @@ function removeEntryFromSpace(
       return { removed: false, messages: [], error: `git commit failed in ${space.name}: ${commit.stderr.trim()}` };
     }
     if (isDefaultSpace(space) && spaceHasRemote) {
-      gitSync(['-C', space.path, 'push', '-u', 'origin', `HEAD:${defaultBranch}`]);
+      const push = gitSync(['-C', space.path, 'push', '-u', 'origin', `HEAD:${defaultBranch}`]);
+      if (!push.ok) {
+        return {
+          removed: true,
+          messages: [
+            `Removed "${entryId}" from ${space.name}; push failed (${push.stderr.trim() || 'unknown error'}), run "faber-memory push" later.`,
+          ],
+        };
+      }
     }
     return { removed: true, messages: [`Removed "${entryId}" from ${space.name}.`] };
   }
@@ -240,8 +252,8 @@ function finishSourceRemoval(
 ): { messages: string[]; errors: string[] } {
   const messages: string[] = [];
   const errors: string[] = [];
-  const relPath = `${record.entryId}.md`;
-  const currentSource = readHeadFile(fromSpace.path, relPath);
+  const sourcePath = findHeadEntryPath(fromSpace.path, record.entryId);
+  const currentSource = sourcePath ? readHeadFile(fromSpace.path, sourcePath) : null;
 
   if (currentSource === null) {
     record.status = 'completed';
@@ -311,13 +323,12 @@ export function startMove(
     return { ok: false, messages: [], errors: [`Target space "${toSpace.name}" is read-only; cannot move entries into it.`] };
   }
 
-  const relPath = `${entryId}.md`;
-  const sourceContent = readHeadFile(fromSpace.path, relPath);
+  const sourcePath = findHeadEntryPath(fromSpace.path, entryId);
+  const sourceContent = sourcePath ? readHeadFile(fromSpace.path, sourcePath) : null;
   if (sourceContent === null) {
     return { ok: false, messages: [], errors: [`Entry "${entryId}" not found in space "${fromSpace.name}".`] };
   }
-  const targetExisting = readHeadFile(toSpace.path, relPath);
-  if (targetExisting !== null) {
+  if (findHeadEntryPath(toSpace.path, entryId) !== null) {
     return {
       ok: false,
       messages: [],
@@ -327,7 +338,7 @@ export function startMove(
 
   const now = new Date().toISOString();
   const record: MoveRecord = {
-    id: `${fromSpace.name}:${entryId}->${toSpace.name}`,
+    id: `${fromSpace.name}:${entryId}->${toSpace.name}@${crypto.randomBytes(4).toString('hex')}`,
     entryId,
     fromSpace: fromSpace.name,
     fromUuid: fromSpace.uuid,
@@ -390,12 +401,12 @@ export async function reconcilePendingMoves(
     const toSpace = findSpaceByUuid(config, record.toUuid) || findSpaceByName(config, record.toSpace);
     if (!fromSpace || !toSpace) continue;
 
-    const relPath = `${record.entryId}.md`;
     if (record.status === 'pending_target') {
       if (hasRemote(toSpace.path)) {
         await gitPullFfOnly(toSpace.path, 5000);
       }
-      const targetContent = readHeadFile(toSpace.path, relPath);
+      const targetPath = findHeadEntryPath(toSpace.path, record.entryId);
+      const targetContent = targetPath ? readHeadFile(toSpace.path, targetPath) : null;
       if (targetContent === null) continue; // Still waiting for merge
       if (sha256(targetContent) !== record.contentHash) {
         record.status = 'cancelled';
@@ -409,8 +420,7 @@ export async function reconcilePendingMoves(
       messages.push(...fin.messages);
       errors.push(...fin.errors);
     } else if (record.status === 'pending_source_removal') {
-      const sourceContent = readHeadFile(fromSpace.path, relPath);
-      if (sourceContent === null) {
+      if (findHeadEntryPath(fromSpace.path, record.entryId) === null) {
         record.status = 'completed';
         record.updatedAt = new Date().toISOString();
         upsertMove(record, homeDir);
@@ -447,11 +457,17 @@ export function cancelMove(
       errors: [`No pending move found for "${fromSpaceName}:${entryId}".`],
     };
   }
+  const wasWaitingForTarget = record.status === 'pending_target';
   record.status = 'cancelled';
   record.updatedAt = new Date().toISOString();
   saveMoves(moves, homeDir);
 
   const messages = [`Cancelled pending move of "${fromSpaceName}:${entryId}" -> "${record.toSpace}".`];
+  if (record.targetBranch && wasWaitingForTarget) {
+    messages.push(
+      `A move branch "${record.targetBranch}" was already pushed to "${record.toSpace}". Close its pull request, or the entry will exist in both spaces.`,
+    );
+  }
   if (record.sourceRemovalBranch) {
     messages.push(
       `A removal branch "${record.sourceRemovalBranch}" was already pushed to "${record.fromSpace}". Close its pull request so the source entry is not deleted.`,
@@ -483,8 +499,8 @@ export function checkMovesForDoctor(
       const fromSpace = findSpaceByUuid(config, m.fromUuid) || findSpaceByName(config, m.fromSpace);
       const toSpace = findSpaceByUuid(config, m.toUuid) || findSpaceByName(config, m.toSpace);
       if (fromSpace && toSpace) {
-        const inFrom = readHeadFile(fromSpace.path, `${m.entryId}.md`) !== null;
-        const inTo = readHeadFile(toSpace.path, `${m.entryId}.md`) !== null;
+        const inFrom = findHeadEntryPath(fromSpace.path, m.entryId) !== null;
+        const inTo = findHeadEntryPath(toSpace.path, m.entryId) !== null;
         if (!inFrom && !inTo) {
           errors.push(
             `Lost moved entry "${m.entryId}" (${m.fromSpace} -> ${m.toSpace}): missing from both spaces. Last commit holding it in "${m.fromSpace}": ${m.lastSourceCommit || 'unknown'}.`,

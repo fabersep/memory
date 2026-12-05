@@ -196,17 +196,16 @@ export function validateTreeConfig(config: UserConfig): string[] {
   return errors;
 }
 
+/**
+ * Mirrors the spaces into the legacy `roots` fields. Spaces are the source of truth: every writer
+ * updates the space, so values only flow space -> roots (a reverse copy would undo space edits).
+ */
 export function syncLegacyRootsFromSpaces(config: UserConfig): void {
   if (!config.spaces) return;
   const personal = config.spaces.find((s) => s.isDefault || s.name === 'personal');
   const team = config.spaces.find((s) => !s.isDefault && s.name === 'team');
-  if (personal && config.roots.personal) {
-    if (config.roots.personal.readOnly) personal.readOnly = true;
-    if (config.roots.personal.pushMode) personal.pushMode = config.roots.personal.pushMode;
-  }
-  if (team && config.roots.team) {
-    if (config.roots.team.submitMode) team.submitMode = config.roots.team.submitMode;
-  }
+  // Safety exception: a read-only marker set on the legacy root is never dropped.
+  if (personal && config.roots.personal?.readOnly) personal.readOnly = true;
   config.roots = {
     ...(personal
       ? {

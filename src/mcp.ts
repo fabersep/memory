@@ -744,12 +744,20 @@ export class FaberMemoryMcpServer {
     // Validate target_id for update / supersede (AC-08c1, AC-08c2)
     if (action === 'update' || action === 'supersede') {
       if (!targetId) return fail(`target_id is required when action is "${action}".`);
-      const targetMatch = targetSpace
-        ? loaded.activeEntries.some((e) => e.id === targetId && e.space === targetSpace!.name) ||
-          loaded.activeEntries.some((e) => e.id === targetId)
-        : loaded.activeEntries.some((e) => e.id === targetId && e.scope === 'project') ||
-          loaded.activeEntries.some((e) => e.id === targetId);
-      if (!targetMatch) return fail(`Target entry "${targetId}" not found in active memory.`);
+      // The update is written where the proposal targets, so the entry must live there.
+      const inTarget = targetSpace
+        ? loaded.activeEntries.some((e) => e.id === targetId && e.space === targetSpace!.name)
+        : loaded.activeEntries.some((e) => e.id === targetId && e.scope === 'project');
+      if (!inTarget) {
+        const elsewhere = loaded.activeEntries.find((e) => e.id === targetId);
+        if (elsewhere) {
+          const where = elsewhere.scope === 'project' ? 'scope "project"' : `space "${elsewhere.space}"`;
+          return fail(
+            `Target entry "${targetId}" is in ${where}, not in ${targetSpace ? `space "${targetSpace.name}"` : 'the project'}. Pass ${where} to ${action} it.`,
+          );
+        }
+        return fail(`Target entry "${targetId}" not found in active memory.`);
+      }
     }
 
     // Hygiene scan (AC-20a; 06 FR-02 adds the quote)

@@ -7,6 +7,8 @@ import test from 'node:test';
 import { getCompiledL0Path, loadConfig, saveConfig } from '../src/config.js';
 import { createProposal, listAllProposals } from '../src/proposals.js';
 import { startWebServer } from '../src/web.js';
+import { getWebClientJs } from '../src/web-assets.js';
+import * as vm from 'node:vm';
 import { CLI_BIN, commitMarkdownFile, createBareRemoteWithMain, git, makeTempDir, runCli } from './helpers.js';
 
 function rawHttpRequest(options: {
@@ -1004,4 +1006,9 @@ test('WUI-24: read-only mode blocks Browse memory edit and delete endpoints with
   } finally {
     await srv.close();
   }
+});
+
+test('WUI-09 regression: the served client script parses, so the page can load its data', () => {
+  // A single `\n` inside the client template literal becomes a raw newline in a quoted string and stops the whole page.
+  assert.doesNotThrow(() => new vm.Script(getWebClientJs(), { filename: 'app.js' }));
 });

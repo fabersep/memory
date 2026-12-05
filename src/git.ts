@@ -175,6 +175,19 @@ export function listHeadMarkdownFiles(repoDir: string, subPath = ''): string[] {
     .filter((line) => line.length > 0 && line.endsWith('.md'));
 }
 
+/**
+ * Finds the committed file of entry `entryId` (id = file basename without `.md`, anywhere in the
+ * tree, README excluded), preferring `<id>.md` at the root. Returns null when HEAD has no such file.
+ */
+export function findHeadEntryPath(repoDir: string, entryId: string): string | null {
+  const wanted = `${entryId}.md`.toLowerCase();
+  const matches = listHeadMarkdownFiles(repoDir).filter(
+    (f) => path.posix.basename(f).toLowerCase() === wanted && wanted !== 'readme.md',
+  );
+  if (matches.length === 0) return null;
+  return matches.find((f) => !f.includes('/')) || matches.sort()[0];
+}
+
 export function readHeadFile(repoDir: string, relPath: string): string | null {
   const posixPath = relPath.split(path.sep).join('/');
   const res = gitSync(['-C', repoDir, 'show', `HEAD:${posixPath}`]);

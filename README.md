@@ -27,8 +27,8 @@ FaberSEP Memory started from a common setup: several AI tools on a workstation, 
 | **Who writes it** | The agent, silently | What you tell it to remember is saved at once; what the agent decides on its own waits for your approval |
 | **History and undo** | Usually none | Every change is a Git commit |
 | **Recover an overwritten instruction file** | Depends on the tool | Restore a saved local version with one command |
-| **Team use** | Not shareable | Optional private team repo |
-| **Context loading** | Depends on the agent and its memory layout | A startup index capped at ~1,500 tokens by default, with details fetched on demand |
+| **Team and client rules** | Not shareable | Separate spaces, on everywhere or only in the projects you choose |
+| **Context loading** | Depends on the agent and its memory layout | A short index at the start of each chat; details only when needed |
 
 If you use one tool on one machine and are happy with its memory, you don't need this.
 
@@ -36,46 +36,7 @@ Suppose an agent overwrites your global Claude instructions. At the next session
 
 ## How memory scales
 
-A local test compared loading every rule from one Markdown file with loading FaberSEP's startup index and tools. Counts are estimated memory tokens.
-
-| Stored rules | Full Markdown | FaberSEP at startup | FaberSEP with one lookup |
-| ---: | ---: | ---: | ---: |
-| 20 | 1,376 | 977 | 2,261 |
-| 100 | 6,926 | 2,156 | 3,666 |
-| 300 | 20,876 | 2,156 | 4,233 |
-
-At 300 rules, FaberSEP used about **90% less at startup** and **80% less with one lookup**. At 20 rules, loading the full file used fewer tokens than starting FaberSEP and doing one lookup. Direct keyword queries found the right rule first in all five cases at every size. At 300 rules, none of the five paraphrases found it in the top five. [Method and benchmark results](docs/benchmark.md)
-
-## What `init` changes, and how your agent finds it
-
-For a step-by-step walkthrough of how global and per-project rules load in each session, see [How it works](docs/how-it-works.md).
-
-There is **no background service and no account**. `faber-memory` is a CLI plus a small MCP server that your AI tool starts by itself (stdio) when a chat opens.
-
-`faber-memory init` does three things:
-
-1. **Creates your memory folder** at `~/.faber/memory`: plain Markdown notes in a Git repo.
-2. **Adds one marked block** to each tool's global instruction file. For Claude Code, in `~/.claude/CLAUDE.md`:
-
-   ```markdown
-   <!-- faber-memory:start -->
-   @/Users/you/.config/faber-memory/state/MEMORY.md
-   Use the faber-memory MCP tools: memory_search and memory_get for the details behind these lines; when you learn a durable rule, decision, lesson or preference, call memory_propose (the user approves it later; never edit memory files directly). When the user explicitly asks you to remember something, call memory_propose with source "user" and their exact words in user_quote; it is saved at once.
-   <!-- faber-memory:end -->
-   ```
-
-   `MEMORY.md` is a short index compiled from your notes, so the agent knows what exists from the first message.
-3. **Registers the MCP server** `faber-memory` in each tool's MCP config. It gives the agent three tools: `memory_search`, `memory_get` and `memory_propose`. Agents can only propose; they never write active memory.
-
-| Tool | Instruction file | MCP config |
-| :--- | :--- | :--- |
-| Claude Code | `~/.claude/CLAUDE.md` | `~/.claude.json` |
-| Antigravity | `~/.gemini/GEMINI.md` | `~/.gemini/config/mcp_config.json` |
-| Cursor | none | `~/.cursor/mcp.json` |
-| Claude Desktop | none | `claude_desktop_config.json` (`--engine claude-desktop`) |
-| Codex (CLI and app) | `~/.codex/AGENTS.md` | `~/.codex/config.toml` |
-
-Every touched file gets a `.bak` backup. `init` prints one line per tool; `init --details` shows each file change, `init --preview` shows what would change first, and `init --undo` removes the block and the MCP entry and leaves your notes alone. Details: [Connecting engines](docs/guide.md#connecting-engines-init).
+The more rules you keep, the more it saves. At 300 rules, an agent started with about **90% fewer memory tokens** than loading one big rules file, and about **80% fewer** after looking one rule up. With 20 rules, one plain file was still cheaper. [Method and full results](docs/benchmark.md)
 
 ## Get started
 
@@ -87,15 +48,17 @@ faber-memory init      # add --preview to see the changes first
 faber-memory doctor    # every line should say PASS
 ```
 
-Open a **new** chat and tell your agent something it would otherwise get wrong, for example *"In this project we run the tests with `make test`. Remember that."* Because you asked, it is saved at once, and the agent tells you how to undo it (`faber-memory undo <id>`).
+`init` creates your memory (a private Git folder at `~/.faber/memory`) and connects Claude Code, Antigravity, Codex, Cursor and Claude Desktop. It backs up every file it touches, and `faber-memory init --undo` takes it all back out. There is no account and no background service.
+
+Open a **new** chat and tell your agent something it would otherwise get wrong, for example *"In this project we run the tests with `make test`. Remember that."* Because you asked, it is saved at once, and the agent tells you how to undo it.
 
 When the agent learns something on its own (say, from a failed build), it only *proposes* a memory. Approve those in the review page:
 
 ```bash
-faber-memory web       # local review UI on 127.0.0.1 (or: faber-memory review)
+faber-memory web       # local review page (or: faber-memory review in the terminal)
 ```
 
-Either way, any connected tool knows it from its next new chat.
+Either way, every connected tool knows it from its next new chat.
 
 <p align="center">
   <img src="docs/assets/web-ui-review.png" alt="FaberSEP Memory local Web UI showing pending memory proposals with Approve, Edit, Reject, Skip and Commit Batch controls alongside Browse and Health tabs." width="820">
@@ -103,27 +66,45 @@ Either way, any connected tool knows it from its next new chat.
 
 Already have rules in `AGENTS.md`, `CLAUDE.md` or Cursor rules? [Import them](docs/guide.md#importing-existing-notes); they go through the same review.
 
+## Everyday commands
+
+| You want to | Run |
+| :--- | :--- |
+| Approve what agents proposed | `faber-memory web` or `faber-memory review` |
+| Take back something saved on your word | `faber-memory undo <id>` |
+| Get rules from your other machines | `faber-memory sync` |
+| Check that everything is connected | `faber-memory doctor` |
+| Bring back an instruction file an agent overwrote | `faber-memory restore <tool>` |
+
+## Personal, team and client rules
+
+Your own rules live in **Personal (default)** and go with you everywhere. Rules for a company, a team or a client go in a **space** of their own, which you turn on either everywhere or only in the projects where they apply:
+
+```bash
+faber-memory space add acme --remote git@github.com:acme/memory.git
+faber-memory space enable acme     # inside a project: acme rules apply here only
+```
+
+A shared space can require a pull request for every change, so one approved rule reaches every teammate, whatever tool each person uses. See [Spaces](docs/guide.md#spaces).
+
 ## More than one machine
 
-Your memory is a Git repo, so push it to a **private** remote and clone it elsewhere:
+Your memory is a Git repository, so push it to a **private** remote and use it anywhere:
 
 ```bash
 faber-memory remote add git@github.com:<you>/<private-repo>.git   # on your main machine
 faber-memory setup --read-only <repo-url>                          # on a server that runs agents
-faber-memory init                                                  # then connect that server's agents
+faber-memory init                                                  # then connect that machine's agents
 ```
 
-A read-only host pulls on start and serves the same memory to its agents; proposals and approvals stay on your main machine. See [Personal remote and a second machine](docs/guide.md#personal-remote-and-a-second-machine).
-
-## Teams
-
-Connect a private team repo and one approved rule reaches every teammate, whatever tool each person uses. See [Team mode](docs/guide.md#team-mode-shared-private-repo).
+A server only reads; you approve on your main machine. To move your list of spaces to a new machine, use `faber-memory config export` and `config import`. See [Personal remote and a second machine](docs/guide.md#personal-remote-and-a-second-machine).
 
 ---
 
 ## Learn more
 
-- **[User guide and reference](docs/guide.md):** how it works inside, every command, the MCP tools, where files live, updating and removing.
+- **[How it works](docs/how-it-works.md):** step by step, from a proposal to every tool on every machine, and what is sent where.
+- **[User guide and reference](docs/guide.md):** every command, the MCP tools, where files live, updating and removing.
 - **[Why FaberSEP Memory?](docs/why-faber-memory.md):** comparisons with built-in memory, one big `AGENTS.md` and vector databases.
 - **[Troubleshooting](docs/troubleshooting.md)**, **[Contributing](CONTRIBUTING.md)**, **[Changelog](CHANGELOG.md)**.
 

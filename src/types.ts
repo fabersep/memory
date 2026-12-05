@@ -53,7 +53,7 @@ export const VALID_STATUSES: readonly EntryStatus[] = [
 export const VALID_L0_MODES: readonly L0Mode[] = ['none', 'line', 'body', 'always'];
 export const DEFAULT_SPACE_NAME = 'personal';
 export const DEFAULT_SPACE_LABEL = 'Personal (default)';
-export const RESERVED_SPACE_NAMES: ReadonlySet<string> = new Set(['project', 'all']);
+export const RESERVED_SPACE_NAMES: ReadonlySet<string> = new Set(['project', 'all', 'cat']);
 
 export interface SpaceConfig {
   uuid: string;

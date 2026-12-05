@@ -20,7 +20,8 @@ export const BUILTIN_CLIENTS: readonly ClientDefinition[] = [
     command: 'claude',
     args: ['-p', '--output-format', 'text'],
     modelFlag: ['--model'],
-    disableToolsArgs: ['--tools', ''],
+    // No built-in tools, and no MCP servers from the user's configuration.
+    disableToolsArgs: ['--tools', '', '--strict-mcp-config'],
     promptMode: 'stdin',
     outputFormat: 'text',
     models: [
@@ -34,14 +35,15 @@ export const BUILTIN_CLIENTS: readonly ClientDefinition[] = [
     name: 'agy',
     label: 'Antigravity',
     command: 'agy',
-    args: ['chat', '--mode', 'ask'],
+    // Print mode: with stdin not a terminal, agy reads the prompt from stdin and prints the answer.
+    args: ['--mode', 'plan'],
     modelFlag: ['--model'],
-    disableToolsArgs: ['--no-tools'],
+    disableToolsArgs: ['--sandbox'],
     promptMode: 'stdin',
     outputFormat: 'text',
     models: [
-      { id: 'gemini-flash', label: 'Gemini Flash', cheapest: true },
-      { id: 'gemini-pro', label: 'Gemini Pro' },
+      { id: 'gemini-4-hydrogen-medium', label: 'Gemini 4 Hydrogen (Medium)', cheapest: true },
+      { id: 'gemini-4-neon-medium', label: 'Gemini 4 Neon (Medium)' },
     ],
     builtIn: true,
   },
@@ -322,6 +324,9 @@ export function createCliModelClient(
             }
           });
 
+          // A client that exits before reading stdin makes the pipe fail (EPIPE); without a
+          // listener that error would crash the process. The exit code is reported on 'close'.
+          child.stdin.on('error', () => {});
           if (promptMode === 'stdin') {
             child.stdin.write(prompt, 'utf8');
           }

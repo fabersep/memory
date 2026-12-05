@@ -417,7 +417,7 @@ When a store's listed entries fit the flat budget (`tokenBudget`, default 1,500 
 
 ### Privacy, limits, and size model
 
-- **What is sent to the model:** only entry identifiers, types, and summary lines, plus existing category titles and descriptions. Entry bodies, file paths, configuration, and credentials are never sent; outgoing prompts pass the hygiene scan, and the CLI runs in an empty temporary directory with tool/file access turned off.
+- **What is sent to the model:** only entry identifiers, types, and summary lines, plus existing category titles and descriptions. Entry bodies, file paths, configuration, and credentials are never sent; outgoing prompts pass the hygiene scan, and the CLI runs in an empty temporary directory with its tools limited: Claude Code without built-in tools or MCP servers, Antigravity in its sandbox, Codex in its read-only sandbox (it can still read files). A custom client without `disableToolsArgs` asks for confirmation first.
 - **Limits:** `treeBudget` (500–4,000, default 1,500), `leafBudget` (500–3,000, default 1,500), `treeInputCap` (10,000–1,000,000, default 100,000), max 3 levels, max 3 leaves per entry (1 by default), branch view <= 500 tokens.
 - **Size model:** up to ~100,000 tokens of entry lines (~2,200–4,000 entries) stays reachable in 2–3 tool calls (~3,000–3,500 tokens per lookup).
 - **Inlined engines & Codex:** the default flat budget plus tree slice is about 12 KB inside the global instruction file of engines that inline the index. Codex reads its global `~/.codex/AGENTS.md` (the only Codex file the tool writes) whole; its 32 KiB `project_doc_max_bytes` cap applies only to project instruction files, which the tool never writes, so the inlined index is not cut.

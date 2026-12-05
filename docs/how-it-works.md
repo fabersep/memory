@@ -104,7 +104,18 @@ Across machines, Git does the work:
 - A server that runs agents uses `faber-memory setup --read-only <url>`: it pulls and reads, but proposals and approvals are refused there.
 - `faber-memory config export` and `config import` move your list of spaces, their remotes and your per-project choices to another machine, without local paths or credentials.
 
-## 9. What is sent where
+## 9. Your instruction files are watched and backed up
+
+`init` writes into the same global instruction files that hold your own hand-written rules, and agents can edit those files too. So FaberSEP Memory keeps a local history of them:
+
+1. **When versions are saved.** Each time the MCP server starts (every new chat), it checks `~/.claude/CLAUDE.md` and `~/.gemini/GEMINI.md`. If the bytes changed since the last saved version, it saves the new version. It also saves one before and after `init`, `init --undo` and every restore. Codex's `~/.codex/AGENTS.md` is not covered yet.
+2. **Where they go.** Into `~/.config/faber-memory/state/history/<tool>/` on your machine, never into a memory repository or a remote. The last 10 versions are kept, plus the last healthy one (the baseline).
+3. **How damage is noticed.** A missing file, a missing FaberSEP block that the baseline had, or a file that shrank below half its baseline size counts as damage. The session then tells the agent to warn you, and `faber-memory doctor` fails until you act.
+4. **How you recover.** `faber-memory restore <tool>` shows the difference and brings the baseline back after you confirm; `--version <n>` picks another saved version. If the change was yours, `faber-memory history <tool> --accept` makes the current file the new baseline.
+
+Two edits between two checks keep only the later one, and files over 1 MiB are skipped. All options: [Recover global instruction files](guide.md#recover-global-instruction-files).
+
+## 10. What is sent where
 
 - **Your memory stays on your machine and your Git remotes.** FaberSEP Memory has no account, no server and no telemetry.
 - **Your AI tool's provider** sees what the tool sends anyway: the startup index at session start, plus whatever the agent fetches with `memory_search` and `memory_get` during the chat.

@@ -32,7 +32,16 @@ FaberSEP Memory started from a common setup: several AI tools on a workstation, 
 
 If you use one tool on one machine and are happy with its memory, you don't need this.
 
-Suppose an agent overwrites your global Claude instructions. At the next session, FaberSEP Memory tells the agent to let you know. It kept the earlier file on your machine. Run `faber-memory restore claude-code`, review the changes, and confirm to bring it back.
+## Your instruction files are backed up
+
+Your global instruction files (`~/.claude/CLAUDE.md` for Claude Code, `~/.gemini/GEMINI.md` for Antigravity) hold rules you wrote yourself. If an agent overwrites, empties or deletes one without asking, you don't lose it: FaberSEP Memory keeps earlier versions on your machine and, at the next session, tells the agent to let you know.
+
+```bash
+faber-memory history                  # what changed, per tool
+faber-memory restore claude-code      # review the difference, confirm to bring it back
+```
+
+The copies stay on your computer; they never go into your memory repository. Codex's `~/.codex/AGENTS.md` is not covered yet. Details: [Recover global instruction files](docs/guide.md#recover-global-instruction-files).
 
 ## How memory scales
 

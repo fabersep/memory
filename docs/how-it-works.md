@@ -91,7 +91,7 @@ The index holds one line per rule. For the rest the agent uses two tools:
 - **`memory_search`** finds rules by keywords with a built-in BM25 index and returns short summaries. It searches the project's own rules and every space active in this project; rules from other spaces are never returned. BM25 matches words, not meanings: a search for "package manager" will not find a rule that only says "pnpm". Rules can carry aliases for such cases.
 - **`memory_get`** returns the full text of one rule, a category in tree mode, or the project index.
 
-The server finds the current project from the folder the tool starts it in.
+The server finds the current project from the folders the tool reports for the chat (MCP roots), and otherwise from the folder the tool starts it in. When the chat spans two different repositories, no project is chosen and only your spaces apply.
 
 ## 8. Sync across tools and machines
 

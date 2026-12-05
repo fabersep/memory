@@ -866,7 +866,7 @@ export function getWebClientJs(): string {
       const pill = $('tree-size-pill');
       if (pill) pill.textContent = '~' + res.estimatedTokens + ' / ' + res.treeBudget + ' tokens';
       const pre = $('tree-preview-output');
-      if (pre) pre.textContent = res.valid ? (res.text || '(empty)') : ('Errors:\n' + (res.errors || []).join('\n'));
+      if (pre) pre.textContent = res.valid ? (res.text || '(empty)') : ('Errors:\\n' + (res.errors || []).join('\\n'));
     } catch {
       // ignore transient preview error
     }

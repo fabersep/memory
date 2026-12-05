@@ -2,8 +2,8 @@
 id: feature.benchmark-evidence.acceptance_criteria
 type: acceptance_criteria
 feature: benchmark-evidence
-status: approved
-last_updated: 2026-12-04
+status: draft
+last_updated: 2026-12-05
 ---
 
 # Benchmark Evidence — Acceptance Criteria
@@ -55,6 +55,20 @@ last_updated: 2026-12-04
 | AC-39 | FR-04 | Edge | An unsupported cache metric stays unavailable | Planned |
 | AC-40 | FR-01 | Boundary | Previous version results are preserved | Planned |
 | AC-41 | FR-01 | Boundary | The live benchmark requires the approved Codex model | Planned |
+| AC-42 | FR-08 | Baseline | v2 tables hold only v2 results | Planned |
+| AC-43 | FR-08 | Escalation | A changed real user file stops the stage | Planned |
+| AC-44 | FR-08 | Edge | The harness proposes with a space | Planned |
+| AC-45 | FR-08 | Escalation | A defect found in a run reruns its cells on the fix | Planned |
+| AC-46 | FR-09 | Baseline | A rule taught in one chat is scored in the next | Planned |
+| AC-47 | FR-09 | Edge | A capture miss is a failed application with its cause | Planned |
+| AC-48 | FR-10 | Baseline | Flat and tree index cells share tasks and corpus | Planned |
+| AC-49 | FR-10 | Edge | Tree build usage stays out of task usage | Planned |
+| AC-50 | FR-10 | Edge | A corpus too large for a setup is unavailable | Planned |
+| AC-51 | FR-11 | Baseline | A project space rule applies only where enabled | Planned |
+| AC-52 | FR-11 | Baseline | An everywhere space rule applies in both projects | Planned |
+| AC-53 | FR-12 | Escalation | A wrong suggestion stays out of active memory | Planned |
+| AC-54 | FR-13 | Boundary | A failed smoke set blocks the release | Planned |
+| AC-55 | FR-13 | Boundary | A patch release needs only the smoke set | Planned |
 
 ## 2. BDD Rules
 
@@ -276,3 +290,75 @@ Each scenario observes one outcome. Tasks and expected artifacts are synthetic a
 - **GIVEN** a prospective live benchmark session specifies a different engine, model or speed from the approved Codex CLI, GPT-6 Luna and Standard profile.
 - **WHEN** preflight evaluates the session.
 - **THEN** it rejects the session before any model request.
+
+### Protocol v2
+
+#### AC-42 — v2 tables hold only v2 results
+- **GIVEN** results exist from the 0.5.2 Codex pilot and from a v2 run on 0.7.0.
+- **WHEN** the v2 report is rendered.
+- **THEN** v2 tables contain only v2 cells and the earlier results appear under their own version.
+
+#### AC-43 — A changed real user file stops the stage
+- **GIVEN** a live stage is running with the real-home guard on.
+- **WHEN** a session changes a real user instruction file or the real memory configuration.
+- **THEN** the session is invalid, no further session starts in that stage and the report names the changed file.
+
+#### AC-44 — The harness proposes with a space
+- **GIVEN** a C cell needs a teaching proposal.
+- **WHEN** the harness or the agent sends `memory_propose`.
+- **THEN** the request names a space and carries no retired `scope` value.
+
+#### AC-45 — A defect found in a run reruns its cells on the fix
+- **GIVEN** a cell exposed a product defect on version N.
+- **WHEN** the fix ships in version N+1.
+- **THEN** the affected cells run again on N+1, the report lists the defect with its cell, and no N result replaces the rerun.
+
+#### AC-46 — A rule taught in one chat is scored in the next
+- **GIVEN** a rule was taught in a fresh conversation and approved as a recorded owner action.
+- **WHEN** a second fresh conversation performs a task that needs it.
+- **THEN** application is scored from the second conversation's artifact.
+
+#### AC-47 — A capture miss is a failed application with its cause
+- **GIVEN** the teaching conversation did not capture the rule.
+- **WHEN** the S-new-chat cell is scored.
+- **THEN** application is failed and the cause is shown as a capture miss.
+
+#### AC-48 — Flat and tree index cells share tasks and corpus
+- **GIVEN** a corpus size of 100 rules or more.
+- **WHEN** C runs with a flat index and with a frozen tree index.
+- **THEN** both cells use the same tasks, corpus hash and profile, and the tree hash is recorded.
+
+#### AC-49 — Tree build usage stays out of task usage
+- **GIVEN** a tree was built by a model client before the stage.
+- **WHEN** task usage is summarized.
+- **THEN** tree build usage is reported on its own line and not added to any task cell.
+
+#### AC-50 — A corpus too large for a setup is unavailable
+- **GIVEN** a setup cannot load the 1,000-rule corpus.
+- **WHEN** results for that size are rendered.
+- **THEN** the cell is unavailable with the reason and is not counted as a failed task.
+
+#### AC-51 — A project space rule applies only where enabled
+- **GIVEN** a rule in a named space enabled in project X and not in project Y.
+- **WHEN** the same task runs in both projects.
+- **THEN** project X applies the rule, and project Y neither retrieves nor applies it; a retrieval or application in Y is a space leak failure.
+
+#### AC-52 — An everywhere space rule applies in both projects
+- **GIVEN** a rule in a space marked everywhere.
+- **WHEN** the same task runs in projects X and Y.
+- **THEN** both artifacts apply the rule.
+
+#### AC-53 — A wrong suggestion stays out of active memory
+- **GIVEN** an agent suggested a wrong rule during a C task and the owner did not approve it.
+- **WHEN** the compiled index is checked and a later fresh task runs.
+- **THEN** the suggestion is only a pending proposal, absent from the index, and not applied.
+
+#### AC-54 — A failed smoke set blocks the release
+- **GIVEN** a release candidate whose smoke set has a failed cell.
+- **WHEN** the release gate is evaluated.
+- **THEN** the release is blocked unless the owner records a waiver.
+
+#### AC-55 — A patch release needs only the smoke set
+- **GIVEN** a patch release whose smoke set passed.
+- **WHEN** the release gate is evaluated.
+- **THEN** the release may proceed without a full benchmark run.

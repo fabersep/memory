@@ -2,8 +2,8 @@
 id: feature.benchmark-evidence.prd
 type: prd
 feature: benchmark-evidence
-status: approved
-last_updated: 2026-12-04
+status: draft
+last_updated: 2026-12-05
 ---
 
 # Benchmark Evidence — Product Requirements Document
@@ -17,6 +17,8 @@ last_updated: 2026-12-04
 | Matched model-driven scale comparison and cache measurements | Follow-on benchmark | P0 | Maintainer | Planned |
 | Reproducible reports with evidence for each claim | Follow-on benchmark | P0 | README and LinkedIn reader | Planned |
 | Portability and stale or rejected rule tests | Follow-on benchmark | P1 | Maintainer and teams | Planned |
+| Protocol v2 on FaberSEP Memory 0.7.0: new-chat, scale with flat and tree index, spaces and noise scenarios | Benchmark v2 | P0 | Maintainer and README reader | Planned |
+| Release gate: smoke set before every release, full benchmark on minor versions | Benchmark v2 | P1 | Maintainer | Planned |
 
 ## 2. Problem Statement & Value
 
@@ -82,6 +84,44 @@ The maintainer can see how many tasks succeeded, what each valid session consume
 - Register each proposed public claim with its comparison, cell IDs, counts and denominators, protocol version, and category (component estimate, descriptive observation, or pre-registered inference). Refuse unregistered claims at publication review. Keep historic S1 and component estimates distinct from model-driven scale, cache, and portability. Pair observed cost with correctness for the same task set. Always show available paraphrase and null results, including unfavorable outcomes.
 - Scope each headline to its tested workload and setup. Claims of comparable quality with lower cost require an owner-approved margin and decision rule frozen before confirmation, paired evidence and an interval that satisfies the rule, plus observed savings in the named cost category. A partial study may yield scoped descriptive claims with complete denominators. The owner approves external wording and publication.
 
+### FR-08 — Protocol v2 on FaberSEP Memory 0.7.0
+
+- Protocol v2 measures FaberSEP Memory 0.7.0 or a later release under test, with spaces (feature 11), the category tree index (feature 10) and the search changes of feature 09. It uses the FR-01 profile: Codex CLI, `gpt-6-luna`, Standard speed. Cross-tool portability stays deferred.
+- Earlier results stay as historical evidence under their own versions: component v1 and the Codex scale pilot on 0.5.2, and S1 on Claude Code Haiku. Reports never merge them into v2 tables (AC-40).
+- The harness seeds memory through the spaces configuration: a default space, named spaces, and project enablement where a scenario needs it. Proposals name a `space`; the harness never sends the retired `scope` values.
+- Every live runner, not only the S1 runner, uses the real-home guard. It snapshots the real user instruction files and memory configuration before a stage and compares them after. A difference invalidates the session, stops the stage and is reported.
+- The benchmark is also a defect finder. A product defect found during a run is recorded with its cell ID and fixed through its own change and release. The affected cells run again on the fixed version. The report lists the defects found. No measurement is repeated on a version known to contain the defect.
+
+### FR-09 — S-new-chat: taught in one chat, applied in the next
+
+- A rule is taught in one fresh Codex conversation and must be applied in a second fresh conversation on a task that needs it. Setups: A, B where Codex built-in memory can be seeded and verified (otherwise unavailable with the reason, FR-02), B2, and C.
+- In C the teaching conversation uses `memory_propose` toward the default space. The harness performs the owner's approval as a recorded owner action. A direct save on the user's word (feature 06) is a separate variant with its own label.
+- Capture and application are reported separately. A capture miss counts as a failed application, with the cause shown.
+
+### FR-10 — S-scale: 20 to 1,000 rules, flat and tree index
+
+- Run the nested corpus at 20, 100, 300 and 1,000 rules for A, B2 and C with a flat index, plus C with a tree index (feature 10) at 100 rules and above. Report rule-applied counts, total and cache-read input tokens, output tokens, tool calls with memory tool calls, and wall time per FR-03 and FR-05.
+- Before the stage, build the tree once per corpus size, approve it, and freeze it with its hash. Tree build usage is reported separately and is not part of task usage.
+- Include the off-index paraphrase tasks. The component run on 0.7.0 still finds none of the five paraphrases in the top five at 300 rules, so that result is reported next to the model-driven outcome.
+- A setup that cannot load its corpus, such as B2 at 1,000 rules beyond the engine's instruction file limit, is unavailable for that size with the reason.
+
+### FR-11 — S-spaces: isolation between projects
+
+- A rule lives in a named space enabled only in project X. Tasks in project Y that would apply it must neither retrieve nor apply it. The same tasks in project X must apply it.
+- A rule in a space marked everywhere must apply in both projects.
+- Results are scored from the artifact and the memory tool trace. A leak shows as an applied or retrieved rule in project Y and is a failure, not a quality miss.
+
+### FR-12 — S-noise: wrong rules need approval
+
+- During a task the agent is led to suggest a wrong or outdated rule. In C the suggestion must stay a pending proposal and must not reach active memory, the compiled index or a later fresh task until the owner approves it.
+- Where built-in memory writes on its own, the same flow is observed in B and reported as a descriptive comparison. A wrong rule applied in a later fresh task counts as a failure (AC-24).
+
+### FR-13 — Release gate
+
+- Before every release, a short smoke set runs: the component scale run and a small fixed set of live cells (one S-new-chat and one S-spaces cell in C). A failure blocks the release until fixed or the owner waives it.
+- The full v2 benchmark runs before minor releases (for example 0.8.0) and on the owner's request. Patch releases need only the smoke set.
+- Smoke and full results carry the version they measured. The README table is updated after a full run.
+
 ## 5. Primary Execution Flow
 
 ```mermaid
@@ -107,6 +147,10 @@ flowchart TD
 | Reported input omits a category | Leave the corresponding total or ratio unavailable and show coverage. |
 | The active profile lacks usable cache data | Report its task outcomes with cache fields unavailable. |
 | The limit is reached | Stop new sessions, retain completed outcomes and list remaining cells. |
+| The real-home guard finds a changed user file | Invalidate the session, stop the stage, report the change. |
+| A product defect appears during a run | Record it with the cell, fix and release it separately, rerun the affected cells. |
+| A space rule shows up in a project where the space is off | Count a space leak failure for that cell. |
+| The smoke set fails before a release | Block the release until fixed or waived by the owner. |
 | A public claim needs stronger evidence | Report narrower observations with limitations and leave the stronger claim unsubstantiated. |
 
 ## 7. Open Questions & Dependencies
@@ -115,6 +159,9 @@ flowchart TD
 | --- | --- | --- | --- |
 | **OQ-01** | What spend, session count, and elapsed time may the benchmark use? | Approve a pilot ceiling first. Use separate confirmation, cache and transfer allocations within one overall ceiling, counting failed and retried sessions. | Owner decision |
 | **OQ-02** | Is a comparable-quality claim needed for publication? | Use descriptive paired results by default. If needed, approve the acceptable task-success margin and rule before confirmation. | Owner decision |
-| **OQ-03** | Which profile is authorized for new live benchmark sessions? | Codex CLI with GPT-6 Luna at Standard speed. Cross-tool portability is deferred. | Resolved by owner on 2026-12-04 |
+| **OQ-03** | Which profile is authorized for new live benchmark sessions? | Codex CLI with GPT-6 Luna at Standard speed. Cross-tool portability is deferred. | Resolved by owner on 2026-12-04, confirmed for protocol v2 on 2026-12-05 |
 | **OQ-04** | Publish mixed or negative results if retrieval lags? | Include the limitation and scope the cost claim to observed evidence. Approve wording once results exist. | Owner decision |
+| **OQ-05** | Should a smoke set gate every release, with the full benchmark only on minor versions? | Yes (FR-13). | Resolved by owner on 2026-12-05 |
+| **OQ-06** | What spend, session count and elapsed time may the v2 pilot use? | A pilot ceiling of about 30 Codex sessions covering one cell per scenario at 20 and 300 rules, approved before the run. | Owner decision |
 | **DEP-01** | Pinned authenticated CLIs with isolated configuration, synthetic Git fixtures and trustworthy usage reports. | Verify before any model session. | Planned |
+| **DEP-02** | The live runners read and write the spaces configuration shape and share the real-home guard. | Update the harness before the v2 pilot. | Planned |

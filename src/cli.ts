@@ -1861,10 +1861,20 @@ function printHelp(): void {
   console.log(`@fabersep/memory (faber-memory)
 
 Commands:
-  setup [path] [--remote <git-url>] [--team <git-url|org/repo> --path <dir> --submit-mode auto|pr]
+  setup [path] [--remote <git-url>]
+  setup --team <git-url|org/repo> [--path <dir>] [--submit-mode auto|pr]   (adds a space named team, on everywhere)
   setup --read-only <git-url> [path]     (a host that only reads, e.g. a server)
+  space [list]                           (inside a project: spaces and where they are on)
+  space add <name> [--path <dir>] [--remote <url>] [--submit-mode auto|pr] [--everywhere] [--read-only] [--yes]
+  space set <name> everywhere on|off | space set <name> submit-mode auto|pr
+  space enable|disable <name>            (run inside a project)
+  space remove <name>
+  move <space>:<id> --to <space> | move --cancel <space>:<id>
   remote add <git-url> [--allow-public] | remote remove
   push
+  config export [file] | config import <file> [--yes]
+  tree [status [<space>] | check [<file>] | build [<space>] | update [<space>]] [--yes] [--force] [--allow-large]
+  config set-tree-auto <on|off> [<space>]
   config [set-path <personal|team> <new-path> | set-submit-mode <auto|pr> | set-push-mode <ask|auto|never> | set-direct-save <on|off> | unset <personal|team>]
   init [folder] [--remote <git-url>] [--preview | --undo] [--details] [--engine claude-code,antigravity,claude-desktop,cursor,codex] [--project-hint]
   compile [--check] [--repo <dir>]

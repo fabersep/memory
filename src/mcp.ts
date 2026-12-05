@@ -98,6 +98,9 @@ interface JsonRpcRequest {
   id?: string | number | null;
   method: string;
   params?: Record<string, unknown>;
+  /** Present when the client answers a request the server sent (for example `roots/list`). */
+  result?: unknown;
+  error?: unknown;
 }
 
 export const MCP_TOOLS = [
@@ -193,6 +196,16 @@ export class FaberMemoryMcpServer {
   private directSaveCount = 0;
   /** Keeps stdio responses in request order while a direct save awaits pull/push. */
   private queue: Promise<void> = Promise.resolve();
+  /** 11 FR-05 (DEP-05): the client advertised `roots` in `initialize`. */
+  private clientSupportsRoots = false;
+  private rootsRequestSeq = 0;
+  private readonly pendingRootsRequests = new Set<string>();
+  /** Project folder whose index files were already synced in this server process. */
+  private syncedProjectRoot: string | undefined;
+  /** Writes one JSON-RPC message to the client; replaced in tests. */
+  public send: (message: Record<string, unknown>) => void = (message) => {
+    process.stdout.write(JSON.stringify(message) + '\n');
+  };
 
   constructor(options: {
     homeDir?: string;
@@ -212,10 +225,7 @@ export class FaberMemoryMcpServer {
     // 11 FR-08 (SPC-131, SPC-138): clean reassigned folder or write project files for untouched clone
     const projRes = resolveProjectRoot(this.mcpRoots, this.cwd);
     if (projRes.source !== 'none' && projRes.projectRoot) {
-      const projSync = syncProjectOnMcpStart(config, projRes.projectRoot, { homeDir: this.homeDir });
-      if (projSync.warnings.length > 0) {
-        this.startupWarnings.push(...projSync.warnings);
-      }
+      this.syncProjectFiles(config, projRes.projectRoot);
     }
     // Ensure compiled L0 exists on startup if missing
     if (!fs.existsSync(getCompiledL0Path(this.homeDir))) {
@@ -248,6 +258,48 @@ export class FaberMemoryMcpServer {
   public setMcpRoots(roots: string[]): void {
     this.mcpRoots = roots;
     this.lastHeadSignature = '';
+  }
+
+  private syncProjectFiles(config: UserConfig, projectRoot: string): void {
+    this.syncedProjectRoot = projectRoot;
+    const projSync = syncProjectOnMcpStart(config, projectRoot, { homeDir: this.homeDir });
+    if (projSync.warnings.length > 0) {
+      this.startupWarnings.push(...projSync.warnings);
+    }
+  }
+
+  /** 11 FR-05 (DEP-05): ask the client for its workspace roots. */
+  private requestRoots(): void {
+    if (!this.clientSupportsRoots) return;
+    const id = `faber-memory-roots-${++this.rootsRequestSeq}`;
+    this.pendingRootsRequests.add(id);
+    this.send({ jsonrpc: '2.0', id, method: 'roots/list', params: {} });
+  }
+
+  /**
+   * Handles the client's answer to `roots/list`. Returns false when the message is not such an answer.
+   * An error or a malformed answer keeps the working-directory fallback.
+   */
+  public handleClientResponse(msg: JsonRpcRequest): boolean {
+    if (msg.method !== undefined || typeof msg.id !== 'string' || !this.pendingRootsRequests.has(msg.id)) {
+      return false;
+    }
+    this.pendingRootsRequests.delete(msg.id);
+    const roots = (msg.result as { roots?: unknown } | undefined)?.roots;
+    if (msg.error !== undefined || !Array.isArray(roots)) return true;
+    const uris = roots
+      .map((r) => (r && typeof r === 'object' ? (r as { uri?: unknown }).uri : undefined))
+      .filter((u): u is string => typeof u === 'string' && u.length > 0);
+    this.setMcpRoots(uris);
+    try {
+      const res = resolveProjectRoot(this.mcpRoots, this.cwd);
+      if (res.source !== 'none' && res.projectRoot && res.projectRoot !== this.syncedProjectRoot) {
+        this.syncProjectFiles(loadConfig(this.homeDir), res.projectRoot);
+      }
+    } catch (err: unknown) {
+      this.startupWarnings.push(`Project sync failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    return true;
   }
 
   private refreshIndexIfNeeded(): { config: UserConfig; loaded: LoadedAllScopes } {
@@ -953,7 +1005,11 @@ export class FaberMemoryMcpServer {
   }
 
   public handleJsonRpc(req: JsonRpcRequest): Record<string, unknown> | null {
+    // A client response to a request this server did not send gets no reply.
+    if (typeof req.method !== 'string') return null;
     if (req.method === 'initialize') {
+      const caps = (req.params?.capabilities || {}) as Record<string, unknown>;
+      this.clientSupportsRoots = Boolean(caps.roots);
       return {
         jsonrpc: '2.0',
         id: req.id ?? null,
@@ -971,7 +1027,8 @@ export class FaberMemoryMcpServer {
       };
     }
 
-    if (req.method === 'notifications/initialized') {
+    if (req.method === 'notifications/initialized' || req.method === 'notifications/roots/list_changed') {
+      this.requestRoots();
       return null;
     }
 
@@ -1024,12 +1081,13 @@ export class FaberMemoryMcpServer {
       try {
         const req = JSON.parse(trimmed) as JsonRpcRequest;
         this.queue = this.queue.then(async () => {
+          if (this.handleClientResponse(req)) return;
           const resp = await this.handleJsonRpcAsync(req).catch((err: unknown) => ({
             jsonrpc: '2.0',
             id: req.id ?? null,
             error: { code: -32603, message: err instanceof Error ? err.message : String(err) },
           }));
-          if (resp) process.stdout.write(JSON.stringify(resp) + '\n');
+          if (resp) this.send(resp);
         });
       } catch (err: unknown) {
         const errResp = {

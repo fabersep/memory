@@ -16,6 +16,7 @@ import {
 } from './frontmatter.js';
 import {
   createThrowawayWorktree,
+  findHeadEntryPath,
   getDefaultBranch,
   getRemoteUrl,
   gitCommitFiles,
@@ -175,7 +176,7 @@ export function retargetProposal(
     }
   }
   if ((proposal.action === 'update' || proposal.action === 'supersede') && proposal.targetId) {
-    const exists = readHeadFile(targetSpace.path, `${proposal.targetId}.md`) !== null;
+    const exists = findHeadEntryPath(targetSpace.path, proposal.targetId) !== null;
     if (!exists) {
       return {
         ok: false,

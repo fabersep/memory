@@ -44,6 +44,7 @@ import {
   DEFAULT_SPACE_NAME,
   EntryType,
   L0Mode,
+  MemoryEntry,
   Proposal,
   ProposalAction,
   ProposalSource,
@@ -51,8 +52,35 @@ import {
   SpaceConfig,
   StagedReason,
   TeamSubmitMode,
+  TreeProposal,
   UserConfig,
 } from './types.js';
+import { getHeadSha } from './git.js';
+import { loadSpaceFromHead } from './store.js';
+import {
+  ModelClient,
+  placeAndUpdateTree,
+  refreshFingerprints,
+  SummaryTree,
+  validateTree,
+} from './summary-tree/index.js';
+import {
+  CATEGORY_ID_PREFIX,
+  createModelClientFromConfig,
+  deleteTreeProposal,
+  entriesToTreeItems,
+  estimateTreeTokens,
+  findTreeProposalById,
+  getTreeLimitsFromConfig,
+  hashTreeContent,
+  isCategoryId,
+  isTreeAutoEnabled,
+  loadSpaceTreeFromHead,
+  makeMemoryHygieneChecker,
+  makeMemoryItemLineRenderer,
+  serializeTreeFile,
+  TREE_FILENAME,
+} from './tree.js';
 
 export const CACHE_GUIDANCE_NOTE =
   'Note: Updated L0 applies to new sessions; batching reviews at session end maximizes prompt-cache reuse.';
@@ -81,7 +109,7 @@ export function listAllProposals(homeDir = getHomeDir()): Proposal[] {
     const rootDir = path.join(baseDir, rootUuid);
     if (!fs.statSync(rootDir).isDirectory()) continue;
     for (const file of fs.readdirSync(rootDir)) {
-      if (!file.endsWith('.json')) continue;
+      if (!file.endsWith('.json') || file.startsWith('tree-')) continue;
       try {
         const raw = JSON.parse(fs.readFileSync(path.join(rootDir, file), 'utf8')) as Proposal;
         proposals.push(raw);
@@ -378,6 +406,8 @@ export async function approveProposalsBatch(
   options: {
     homeDir?: string;
     teamSubmitModeOverride?: TeamSubmitMode;
+    treeClient?: ModelClient;
+    envPath?: string;
   } = {},
 ): Promise<ApproveOutcome> {
   const homeDir = options.homeDir || getHomeDir();
@@ -392,8 +422,13 @@ export async function approveProposalsBatch(
     return { ok: true, approvedIds: [], messages: ['No proposals to approve.'], errors: [] };
   }
 
-  // Hygiene check every proposal first (AC-20b1)
+  // Hygiene & identifier check every proposal first (AC-20b1, 10 FR-03 / CTI-035)
   for (const p of proposals) {
+    if (isCategoryId(p.entryId)) {
+      errors.push(
+        `Validation error: proposal ${p.id} uses reserved entry identifier "${p.entryId}" (cannot start with "cat:").`,
+      );
+    }
     const findings = scanHygiene(`${p.summary}\n${(p.aliases || []).join('\n')}\n${p.body}`);
     if (findings.length > 0) {
       errors.push(formatHygieneErrors(findings, `proposal ${p.id}`));
@@ -459,6 +494,16 @@ export async function approveProposalsBatch(
       for (const p of spaceProps) {
         touched.push(...applyProposalFilesToDir(space.path, '', p));
       }
+      // 10 FR-09: auto-update tree in the same commit when enabled
+      const autoTree = await tryAutoUpdateTreeForSpace(config, space, space.path, spaceProps, {
+        treeClient: options.treeClient,
+        envPath: options.envPath,
+      });
+      if (autoTree.treeWritten) {
+        touched.push(TREE_FILENAME);
+      }
+      messages.push(...autoTree.warnings.map((w) => `Warning: ${w}`));
+
       const commitMsg =
         spaceProps.length === 1
           ? `memory(${spaceProps[0].action}): ${spaceProps[0].entryId} [${spaceProps[0].id}]`
@@ -483,7 +528,9 @@ export async function approveProposalsBatch(
         errors.push(...comp.errors);
         return { ok: false, approvedIds, messages, errors };
       }
-      messages.push(...(comp.engineWarnings || []).map((w) => `Warning: ${w}`));
+      for (const w of comp.warnings) {
+        messages.push(`Warning: ${w}`);
+      }
       recompiledL0 = true;
       personalCommitted = true;
       messages.push(
@@ -496,6 +543,8 @@ export async function approveProposalsBatch(
         spaceProps,
         homeDir,
         options.teamSubmitModeOverride,
+        options.treeClient,
+        options.envPath,
       );
       if (!res.ok) {
         errors.push(...res.errors);
@@ -559,6 +608,8 @@ async function approveNamedSpaceBatch(
   spaceProps: Proposal[],
   homeDir: string,
   overrideMode?: TeamSubmitMode,
+  treeClient?: ModelClient,
+  envPath?: string,
 ): Promise<ApproveOutcome> {
   const defaultBranch = space.defaultBranch || getDefaultBranch(space.path);
   const submitMode: TeamSubmitMode = overrideMode || space.submitMode || 'auto';
@@ -579,6 +630,12 @@ async function approveNamedSpaceBatch(
     for (const p of spaceProps) {
       touched.push(...applyProposalFilesToDir(space.path, '', p));
     }
+    const autoTree = await tryAutoUpdateTreeForSpace(config, space, space.path, spaceProps, {
+      treeClient,
+      envPath,
+    });
+    if (autoTree.treeWritten) touched.push(TREE_FILENAME);
+
     const commitMsg =
       spaceProps.length === 1
         ? `memory(${spaceProps[0].action}): ${spaceProps[0].entryId} [${spaceProps[0].id}]`
@@ -603,6 +660,7 @@ async function approveNamedSpaceBatch(
       ok: true,
       approvedIds: spaceProps.map((p) => p.id),
       messages: [
+        ...autoTree.warnings.map((w) => `Warning: ${w}`),
         `Committed ${spaceProps.length} proposal(s) to local space "${space.name}".`,
       ],
       errors: [],
@@ -618,10 +676,28 @@ async function approveNamedSpaceBatch(
   let worktreeDir: string | null = null;
   try {
     worktreeDir = createThrowawayWorktree(space.path, defaultBranch);
-    const touched: string[] = [];
+    const baseHead = getHeadSha(worktreeDir) || '';
+    const entryTouched: string[] = [];
     for (const p of spaceProps) {
-      touched.push(...applyProposalFilesToDir(worktreeDir, '', p));
+      entryTouched.push(...applyProposalFilesToDir(worktreeDir, '', p));
     }
+    const touched = [...entryTouched];
+    const extraWarnings: string[] = [];
+    let treeWritten = false;
+
+    // 10 FR-09: auto-update only in `auto` mode (never in `pr` mode, CTI-131)
+    if (submitMode === 'auto') {
+      const autoTree = await tryAutoUpdateTreeForSpace(config, space, worktreeDir, spaceProps, {
+        treeClient,
+        envPath,
+      });
+      if (autoTree.treeWritten) {
+        treeWritten = true;
+        touched.push(TREE_FILENAME);
+      }
+      extraWarnings.push(...autoTree.warnings);
+    }
+
     const commitMsg =
       spaceProps.length === 1
         ? `memory(${spaceProps[0].action}): ${spaceProps[0].entryId} [${spaceProps[0].id}]`
@@ -654,6 +730,7 @@ async function approveNamedSpaceBatch(
           ok: true,
           approvedIds: spaceProps.map((p) => p.id),
           messages: [
+            ...extraWarnings.map((w) => `Warning: ${w}`),
             `Pushed ${spaceProps.length} proposal(s) for space "${space.name}" directly to origin/${defaultBranch} and synced local L0.`,
           ],
           errors: [],
@@ -662,6 +739,53 @@ async function approveNamedSpaceBatch(
       }
 
       if (!isBranchProtectionRejection(directPush.stderr)) {
+        // 10 FR-09 / CTI-135: if push failed because memory-tree.json changed upstream, push entries alone!
+        if (treeWritten) {
+          const fetched = gitSync(['-C', worktreeDir, 'fetch', 'origin', defaultBranch]);
+          if (fetched.ok) {
+            const remoteTree = gitSync(['-C', worktreeDir, 'show', `FETCH_HEAD:${TREE_FILENAME}`]);
+            const localBaseTree = readHeadFile(space.path, TREE_FILENAME);
+            if (remoteTree.ok && remoteTree.stdout !== (localBaseTree ?? '')) {
+              gitSync(['-C', worktreeDir, 'reset', '--hard', 'FETCH_HEAD']);
+              const retryTouched: string[] = [];
+              for (const p of spaceProps) {
+                retryTouched.push(...applyProposalFilesToDir(worktreeDir, '', p));
+              }
+              gitCommitFiles(worktreeDir, retryTouched, commitMsg);
+              const retryPush = gitSync(['-C', worktreeDir, 'push', 'origin', `HEAD:${defaultBranch}`]);
+              if (retryPush.ok) {
+                for (const p of spaceProps) {
+                  deleteProposal(p, homeDir);
+                  appendMetric(
+                    {
+                      type: 'review_outcome',
+                      ts: new Date().toISOString(),
+                      scope: 'team',
+                      outcome: 'approved_pushed',
+                    },
+                    homeDir,
+                  );
+                }
+                const pull = await gitPullFfOnly(space.path, 5000);
+                let recompiledL0 = false;
+                if (pull.ok) {
+                  const comp = compileGlobalL0(config, { homeDir, trigger: 'approve' });
+                  if (comp.ok) recompiledL0 = true;
+                }
+                return {
+                  ok: true,
+                  approvedIds: spaceProps.map((p) => p.id),
+                  messages: [
+                    `Warning: ${TREE_FILENAME} changed upstream; pushed entries alone without the tree change (entries stay unplaced). Run "faber-memory tree update ${space.name}".`,
+                    `Pushed ${spaceProps.length} proposal(s) for space "${space.name}" directly to origin/${defaultBranch} and synced local L0.`,
+                  ],
+                  errors: [],
+                  recompiledL0,
+                };
+              }
+            }
+          }
+        }
         markPushFailed(spaceProps, directPush.stderr.trim() || 'git push failed', homeDir);
         return {
           ok: false,
@@ -672,7 +796,19 @@ async function approveNamedSpaceBatch(
           ],
         };
       }
-      // Fall through to PR branch push only on branch protection rejection (SPC-93)
+      // Fall through to PR branch push only on branch protection rejection (SPC-93, 10 FR-09 / CTI-133)
+      if (treeWritten && baseHead) {
+        // Drop the tree change from the PR branch so entry PRs never carry tree changes
+        gitSync(['-C', worktreeDir, 'reset', '--hard', baseHead]);
+        const retryTouched: string[] = [];
+        for (const p of spaceProps) {
+          retryTouched.push(...applyProposalFilesToDir(worktreeDir, '', p));
+        }
+        gitCommitFiles(worktreeDir, retryTouched, commitMsg);
+        extraWarnings.push(
+          `Direct push was rejected by branch protection; dropped the tree change from the pull request branch. Entries stay unplaced; run "faber-memory tree update ${space.name}".`,
+        );
+      }
     }
 
     const prPush = gitSync([
@@ -708,12 +844,15 @@ async function approveNamedSpaceBatch(
       );
     }
     const cleanRemote = remoteUrl ? stripRemoteCredentials(remoteUrl) : 'origin';
-    const prMessages = derivedUrl
-      ? [`Pushed branch ${branchName} to ${cleanRemote}.`, `Create PR: ${derivedUrl}`]
-      : [
-          `Pushed branch ${branchName} to ${cleanRemote}.`,
-          `Create PR: remote ${cleanRemote}, branch ${branchName} (into ${defaultBranch})`,
-        ];
+    const prMessages = [
+      ...extraWarnings.map((w) => `Warning: ${w}`),
+      ...(derivedUrl
+        ? [`Pushed branch ${branchName} to ${cleanRemote}.`, `Create PR: ${derivedUrl}`]
+        : [
+            `Pushed branch ${branchName} to ${cleanRemote}.`,
+            `Create PR: remote ${cleanRemote}, branch ${branchName} (into ${defaultBranch})`,
+          ]),
+    ];
     return {
       ok: true,
       approvedIds: spaceProps.map((p) => p.id),
@@ -736,6 +875,342 @@ async function approveNamedSpaceBatch(
       removeThrowawayWorktree(space.path, worktreeDir);
     }
   }
+}
+
+/**
+ * 10 FR-09: Places approved listed entries into the space's committed tree in one pass.
+ * Never throws or blocks entry approval; returns warnings on any failure or cap exceed.
+ */
+async function tryAutoUpdateTreeForSpace(
+  config: UserConfig,
+  space: SpaceConfig,
+  targetDir: string,
+  spaceProps: Proposal[],
+  options: { treeClient?: ModelClient; envPath?: string } = {},
+): Promise<{ treeWritten: boolean; warnings: string[] }> {
+  if (!isTreeAutoEnabled(config, space)) {
+    return { treeWritten: false, warnings: [] };
+  }
+  const currentLoaded = loadSpaceFromHead(space);
+  const loadedTree = loadSpaceTreeFromHead(space, currentLoaded.entries, config);
+  if (!loadedTree.valid || !loadedTree.tree) {
+    return { treeWritten: false, warnings: [] };
+  }
+
+  // Overlay approved proposals onto current entries
+  const entriesById = new Map<string, MemoryEntry>(currentLoaded.entries.map((e) => [e.id, { ...e }]));
+  const changedListedIds: string[] = [];
+  let anyTreeRelevantChange = false;
+
+  for (const p of spaceProps) {
+    const effectiveL0: L0Mode = p.l0 || 'line';
+    entriesById.set(p.entryId, {
+      id: p.entryId,
+      scope: p.scope,
+      space: space.name,
+      filePath: `${p.entryId}.md`,
+      summary: p.summary,
+      type: p.type,
+      tags: p.tags,
+      aliases: p.aliases,
+      status: 'active',
+      l0: effectiveL0,
+      body: p.body,
+      links: [],
+    });
+    if (effectiveL0 === 'line') {
+      changedListedIds.push(p.entryId);
+      anyTreeRelevantChange = true;
+    } else {
+      // If an entry changed to none/always/body and was in the tree, remove it
+      if (loadedTree.tree.categories.some((c) => c.members?.includes(p.entryId))) {
+        anyTreeRelevantChange = true;
+      }
+    }
+    if (p.action === 'supersede' && p.targetId && p.targetId !== p.entryId) {
+      const old = entriesById.get(p.targetId);
+      if (old) {
+        old.status = 'superseded';
+        old.l0 = 'none';
+      }
+      if (loadedTree.tree.categories.some((c) => c.members?.includes(p.targetId!))) {
+        anyTreeRelevantChange = true;
+      }
+    }
+  }
+
+  if (!anyTreeRelevantChange) {
+    return { treeWritten: false, warnings: [] };
+  }
+
+  const nextEntries = [...entriesById.values()];
+  const allItems = entriesToTreeItems(nextEntries);
+  const renderItemLine = makeMemoryItemLineRenderer(nextEntries);
+  const limits = getTreeLimitsFromConfig(config);
+
+  // If only removals (no new/changed listed entries to place), prune deterministically without calling a model
+  if (changedListedIds.length === 0) {
+    const activeIds = new Set(allItems.map((it) => it.id));
+    const pruned: SummaryTree = {
+      ...loadedTree.tree,
+      categories: loadedTree.tree.categories.map((c) => ({
+        ...c,
+        ...(c.members ? { members: c.members.filter((m) => activeIds.has(m)) } : {}),
+      })),
+    };
+    const refreshed = refreshFingerprints(pruned, allItems, renderItemLine);
+    fs.writeFileSync(path.join(targetDir, TREE_FILENAME), serializeTreeFile(refreshed), 'utf8');
+    return { treeWritten: true, warnings: [] };
+  }
+
+  let client = options.treeClient;
+  if (!client) {
+    const cli = createModelClientFromConfig(config, { envPath: options.envPath });
+    if (!cli.ok || !cli.client) {
+      return {
+        treeWritten: false,
+        warnings: [
+          `Skipped automatic tree placement for "${space.name}" (no model client available); entries stay unplaced.`,
+        ],
+      };
+    }
+    if (cli.resolved.needsConfirmation) {
+      return {
+        treeWritten: false,
+        warnings: [
+          `Skipped automatic tree placement for "${space.name}" because user client "${cli.resolved.activeDef?.name}" is not confirmed for unrestricted access.`,
+        ],
+      };
+    }
+    client = cli.client;
+  }
+
+  const res = await placeAndUpdateTree(loadedTree.tree, allItems, changedListedIds, client, {
+    limits,
+    renderItemLine,
+    estimateTokens: estimateTreeTokens,
+    checkHygiene: makeMemoryHygieneChecker(),
+    idPrefix: `${CATEGORY_ID_PREFIX}${space.name}:`,
+    refreshStale: false,
+  });
+
+  if (!res.ok || !res.tree) {
+    const reason = res.inputCapExceeded
+      ? `Automatic tree update exceeded treeInputCap (${limits.inputCap} tokens); entries stay unplaced. Run "faber-memory tree update ${space.name}".`
+      : `Automatic tree update failed (${res.errors.join('; ')}); entries stay unplaced. Run "faber-memory tree update ${space.name}".`;
+    return { treeWritten: false, warnings: [reason] };
+  }
+
+  fs.writeFileSync(path.join(targetDir, TREE_FILENAME), serializeTreeFile(res.tree), 'utf8');
+  return { treeWritten: true, warnings: res.warnings };
+}
+
+/**
+ * 10 FR-10: Approves a pending TreeProposal, re-checking against current HEAD.
+ */
+export async function approveTreeProposal(
+  config: UserConfig,
+  proposal: TreeProposal,
+  options: { homeDir?: string; teamSubmitModeOverride?: TeamSubmitMode } = {},
+): Promise<ApproveOutcome> {
+  const homeDir = options.homeDir || getHomeDir();
+  const space = findSpaceByUuid(config, proposal.rootUuid) || findSpaceByName(config, proposal.space);
+  if (!space) {
+    return {
+      ok: false,
+      approvedIds: [],
+      messages: [],
+      errors: [`Target space "${proposal.space}" is not configured.`],
+    };
+  }
+  if (space.readOnly) {
+    return {
+      ok: false,
+      approvedIds: [],
+      messages: [],
+      errors: [isDefaultSpace(space) ? READ_ONLY_MESSAGE : `Space "${space.name}" is read-only.`],
+    };
+  }
+
+  // FR-10 / CTI-203: refuse if memory-tree.json itself changed since the proposal was built
+  const currentTreeRaw = readHeadFile(space.path, TREE_FILENAME);
+  const currentTreeHash = currentTreeRaw !== null ? hashTreeContent(currentTreeRaw) : undefined;
+  if (currentTreeHash !== proposal.baseTreeHash) {
+    return {
+      ok: false,
+      approvedIds: [],
+      messages: [],
+      errors: [
+        `The tree file in space "${space.name}" changed since this proposal was created. Run "faber-memory tree build ${space.name}" or "faber-memory tree update ${space.name}" again.`,
+      ],
+    };
+  }
+
+  // Re-check against current HEAD entries: drop missing members (CTI-142), keep new entries unplaced (CTI-143)
+  const loaded = loadSpaceFromHead(space);
+  const activeItems = entriesToTreeItems(loaded.entries);
+  const activeIds = new Set(activeItems.map((it) => it.id));
+  const renderItemLine = makeMemoryItemLineRenderer(loaded.entries);
+  const limits = getTreeLimitsFromConfig(config);
+
+  const cleanedTree: SummaryTree = {
+    ...proposal.tree,
+    categories: proposal.tree.categories.map((c) => ({
+      ...c,
+      ...(c.members ? { members: c.members.filter((m) => activeIds.has(m)) } : {}),
+    })),
+  };
+
+  // Validate (hard errors refuse CTI-144; size warnings are accepted CTI-207)
+  const validation = validateTree(cleanedTree, activeItems, {
+    limits,
+    renderItemLine,
+    estimateTokens: estimateTreeTokens,
+    checkHygiene: makeMemoryHygieneChecker(),
+    idPrefix: `${CATEGORY_ID_PREFIX}${space.name}:`,
+  });
+  if (!validation.valid) {
+    return {
+      ok: false,
+      approvedIds: [],
+      messages: [],
+      errors: [
+        `Tree proposal ${proposal.id} no longer passes validation: ${validation.errors.map((e) => e.message).join('; ')}. Run "faber-memory tree update ${space.name}".`,
+      ],
+    };
+  }
+
+  const finalTree = refreshFingerprints(cleanedTree, activeItems, renderItemLine);
+  const treeJson = serializeTreeFile(finalTree);
+  const warnings = [
+    ...(proposal.warnings || []),
+    ...validation.warnings
+      .filter((w) => w.code === 'oversized_leaf' || w.code === 'oversized_branch')
+      .map((w) => w.message),
+  ];
+  const messages: string[] = warnings.map((w) => `Warning: ${w}`);
+
+  if (isDefaultSpace(space)) {
+    fs.writeFileSync(path.join(space.path, TREE_FILENAME), treeJson, 'utf8');
+    gitCommitFiles(space.path, [TREE_FILENAME], `memory(tree): update category tree [${proposal.id}]`);
+    deleteTreeProposal(proposal, homeDir);
+    const comp = compileGlobalL0(config, { homeDir, trigger: 'approve' });
+    if (!comp.ok) {
+      return { ok: false, approvedIds: [proposal.id], messages, errors: comp.errors };
+    }
+    messages.push(
+      `Approved tree proposal ${proposal.id} for ${getSpaceDisplayName(space)} and recompiled L0 (${comp.estimatedTokens}/${comp.budget} tokens).`,
+    );
+    return {
+      ok: true,
+      approvedIds: [proposal.id],
+      messages,
+      errors: [],
+      recompiledL0: true,
+      personalCommitted: true,
+    };
+  }
+
+  // Named space: submit mode auto or pr (CTI-132, CTI-140)
+  const defaultBranch = space.defaultBranch || getDefaultBranch(space.path);
+  const submitMode: TeamSubmitMode = options.teamSubmitModeOverride || space.submitMode || 'auto';
+  const spaceHasRemote = hasRemote(space.path);
+  const remoteUrl = space.remote || getRemoteUrl(space.path);
+
+  if (!spaceHasRemote) {
+    if (submitMode === 'pr') {
+      return {
+        ok: false,
+        approvedIds: [],
+        messages: [],
+        errors: [`Space "${space.name}" is in pr mode but has no Git remote.`],
+      };
+    }
+    fs.writeFileSync(path.join(space.path, TREE_FILENAME), treeJson, 'utf8');
+    gitCommitFiles(space.path, [TREE_FILENAME], `memory(tree): update category tree [${proposal.id}]`);
+    deleteTreeProposal(proposal, homeDir);
+    const comp = compileGlobalL0(config, { homeDir, trigger: 'approve' });
+    messages.push(`Committed tree proposal ${proposal.id} to local space "${space.name}".`);
+    return {
+      ok: true,
+      approvedIds: [proposal.id],
+      messages,
+      errors: [],
+      recompiledL0: comp.ok,
+    };
+  }
+
+  const branchName = `memory/tree-${proposal.id}`;
+  let worktreeDir: string | null = null;
+  try {
+    worktreeDir = createThrowawayWorktree(space.path, defaultBranch);
+    fs.writeFileSync(path.join(worktreeDir, TREE_FILENAME), treeJson, 'utf8');
+    gitCommitFiles(worktreeDir, [TREE_FILENAME], `memory(tree): update category tree [${proposal.id}]`);
+
+    if (submitMode === 'auto') {
+      const directPush = gitSync(['-C', worktreeDir, 'push', 'origin', `HEAD:${defaultBranch}`]);
+      if (directPush.ok) {
+        deleteTreeProposal(proposal, homeDir);
+        const pull = await gitPullFfOnly(space.path, 5000);
+        let recompiledL0 = false;
+        if (pull.ok) {
+          const comp = compileGlobalL0(config, { homeDir, trigger: 'approve' });
+          if (comp.ok) recompiledL0 = true;
+        }
+        messages.push(`Pushed tree proposal ${proposal.id} directly to origin/${defaultBranch} for space "${space.name}".`);
+        return { ok: true, approvedIds: [proposal.id], messages, errors: [], recompiledL0 };
+      }
+      if (!isBranchProtectionRejection(directPush.stderr)) {
+        return {
+          ok: false,
+          approvedIds: [],
+          messages,
+          errors: [`Tree push failed: ${directPush.stderr.trim() || 'unknown remote error'}`],
+        };
+      }
+    }
+
+    const prPush = gitSync(['-C', worktreeDir, 'push', 'origin', `HEAD:refs/heads/${branchName}`]);
+    if (!prPush.ok) {
+      return {
+        ok: false,
+        approvedIds: [],
+        messages,
+        errors: [`Tree PR branch push failed: ${prPush.stderr.trim() || 'unknown remote error'}`],
+      };
+    }
+
+    deleteTreeProposal(proposal, homeDir);
+    const derivedUrl = tryBuildCompareUrl(remoteUrl, defaultBranch, branchName);
+    const cleanRemote = remoteUrl ? stripRemoteCredentials(remoteUrl) : 'origin';
+    if (derivedUrl) {
+      messages.push(`Pushed tree branch ${branchName} to ${cleanRemote}.`, `Create PR: ${derivedUrl}`);
+    } else {
+      messages.push(
+        `Pushed tree branch ${branchName} to ${cleanRemote}.`,
+        `Create PR: remote ${cleanRemote}, branch ${branchName} (into ${defaultBranch})`,
+      );
+    }
+    return {
+      ok: true,
+      approvedIds: [proposal.id],
+      messages,
+      errors: [],
+      compareUrl: derivedUrl || `${cleanRemote} (${branchName})`,
+      recompiledL0: false,
+    };
+  } finally {
+    if (worktreeDir) removeThrowawayWorktree(space.path, worktreeDir);
+  }
+}
+
+export function rejectTreeProposal(id: string, homeDir = getHomeDir()): TreeProposal {
+  const proposal = findTreeProposalById(id, homeDir);
+  if (!proposal) {
+    throw new Error(`Tree proposal "${id}" not found in pre-memory.`);
+  }
+  deleteTreeProposal(proposal, homeDir);
+  return proposal;
 }
 
 function markPushFailed(proposals: Proposal[], error: string, homeDir: string): void {

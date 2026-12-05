@@ -46,6 +46,9 @@ export function getWebIndexHtml(): string {
           <button class="tab" data-view="health" role="tab" aria-selected="false">
             Health <span id="tab-health-dot" class="status-dot"></span>
           </button>
+          <button class="tab" data-view="tree" role="tab" aria-selected="false">
+            Tree
+          </button>
         </nav>
       </div>
       <div class="topbar-right">
@@ -133,6 +136,32 @@ export function getWebIndexHtml(): string {
               <span id="stats-ledger-pill" class="pill pill-muted"></span>
             </div>
             <div id="stats-body" class="stats-body"></div>
+          </section>
+        </div>
+      </section>
+
+      <!-- TREE VIEW (10 FR-11) -->
+      <section id="view-tree" class="view hidden" aria-label="Category Tree Editor">
+        <div class="toolbar">
+          <div class="toolbar-left">
+            <label for="tree-space-select">Space:</label>
+            <select id="tree-space-select" class="input"></select>
+            <button id="btn-tree-add-cat" class="btn btn-secondary">Add category</button>
+            <button id="btn-tree-save" class="btn btn-primary">Save as proposal</button>
+          </div>
+          <div class="toolbar-right">
+            <span id="tree-size-pill" class="pill pill-muted"></span>
+          </div>
+        </div>
+        <p id="tree-responsibility-note" class="kpi-sub"></p>
+        <div class="health-grid">
+          <section class="panel">
+            <div class="panel-header"><h2>Categories</h2></div>
+            <div id="tree-categories-list"></div>
+          </section>
+          <section class="panel">
+            <div class="panel-header"><h2>Live Index Preview</h2></div>
+            <pre id="tree-preview-output" class="code-preview"></pre>
           </section>
         </div>
       </section>
@@ -743,11 +772,103 @@ export function getWebClientJs(): string {
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-selected', String(active));
     });
-    ['review', 'browse', 'health'].forEach((v) => {
-      $('view-' + v).classList.toggle('hidden', v !== view);
+    ['review', 'browse', 'health', 'tree'].forEach((v) => {
+      const el = $('view-' + v);
+      if (el) el.classList.toggle('hidden', v !== view);
     });
     if (view === 'browse' && state.memories.length === 0) {
       loadMemories();
+    }
+    if (view === 'tree') {
+      loadTreeView();
+    }
+  }
+
+  let treeDraft = null;
+  let treeSpace = 'personal';
+
+  async function loadTreeView(spaceName) {
+    try {
+      const qs = spaceName ? '?space=' + encodeURIComponent(spaceName) : '';
+      const data = await apiJson('/api/tree' + qs);
+      treeSpace = data.space;
+      treeDraft = data.tree;
+      const sel = $('tree-space-select');
+      if (sel) {
+        sel.innerHTML = (data.spaces || []).map((s) => '<option value="' + escapeHtml(s) + '"' + (s === treeSpace ? ' selected' : '') + '>' + escapeHtml(s) + '</option>').join('');
+        sel.onchange = () => loadTreeView(sel.value);
+      }
+      const note = $('tree-responsibility-note');
+      if (note) note.textContent = data.responsibilityNote || '';
+      renderTreeEditor(data.status?.staleSlugs || []);
+      updateTreePreview();
+    } catch (err) {
+      showBanner('err', err.message || 'Failed to load category tree.');
+    }
+  }
+
+  function renderTreeEditor(staleSlugs) {
+    const list = $('tree-categories-list');
+    if (!list || !treeDraft) return;
+    const staleSet = new Set(staleSlugs || []);
+    if (!treeDraft.categories || treeDraft.categories.length === 0) {
+      list.innerHTML = '<p class="kpi-sub">No categories yet. Click "Add category" to start a hand-kept tree.</p>';
+      return;
+    }
+    list.innerHTML = treeDraft.categories.map((cat, idx) => {
+      const staleBadge = staleSet.has(cat.slug) ? ' <span class="pill pill-warn">stale</span>' : '';
+      return '<div class="card" style="margin-bottom:8px;padding:10px">' +
+        '<strong>' + escapeHtml(cat.slug) + '</strong>' + staleBadge +
+        '<div><input class="input tree-title-input" data-idx="' + idx + '" value="' + escapeHtml(cat.title) + '" placeholder="Title" /></div>' +
+        '<div><input class="input tree-desc-input" data-idx="' + idx + '" value="' + escapeHtml(cat.description) + '" placeholder="Description" /></div>' +
+        '<div style="margin-top:4px"><label><input type="checkbox" class="tree-open-input" data-idx="' + idx + '"' + (cat.alwaysOpen ? ' checked' : '') + ' /> Always open</label>' +
+        ' <button class="btn btn-ghost tree-del-btn" data-idx="' + idx + '">Delete</button></div>' +
+      '</div>';
+    }).join('');
+    list.querySelectorAll('.tree-title-input').forEach((inp) => {
+      inp.addEventListener('input', () => { treeDraft.categories[Number(inp.dataset.idx)].title = inp.value; updateTreePreview(); });
+    });
+    list.querySelectorAll('.tree-desc-input').forEach((inp) => {
+      inp.addEventListener('input', () => { treeDraft.categories[Number(inp.dataset.idx)].description = inp.value; updateTreePreview(); });
+    });
+    list.querySelectorAll('.tree-open-input').forEach((inp) => {
+      inp.addEventListener('change', () => { treeDraft.categories[Number(inp.dataset.idx)].alwaysOpen = inp.checked; updateTreePreview(); });
+    });
+    list.querySelectorAll('.tree-del-btn').forEach((btn) => {
+      btn.addEventListener('click', () => { treeDraft.categories.splice(Number(btn.dataset.idx), 1); renderTreeEditor(staleSlugs); updateTreePreview(); });
+    });
+    const addBtn = $('btn-tree-add-cat');
+    if (addBtn) {
+      addBtn.onclick = () => {
+        const slug = 'category-' + (treeDraft.categories.length + 1);
+        treeDraft.categories.push({ slug, title: 'New Category', description: 'Describe what belongs here.', members: [], fingerprint: '', origin: 'manual' });
+        renderTreeEditor(staleSlugs);
+        updateTreePreview();
+      };
+    }
+    const saveBtn = $('btn-tree-save');
+    if (saveBtn) {
+      saveBtn.onclick = async () => {
+        try {
+          const res = await apiJson('/api/tree/save', { method: 'POST', body: JSON.stringify({ space: treeSpace, tree: treeDraft }) });
+          showBanner('ok', 'Saved tree proposal ' + res.proposal.id + '.');
+        } catch (err) {
+          showBanner('err', err.message || 'Failed to save tree proposal.');
+        }
+      };
+    }
+  }
+
+  async function updateTreePreview() {
+    if (!treeDraft) return;
+    try {
+      const res = await apiJson('/api/tree/preview', { method: 'POST', body: JSON.stringify({ space: treeSpace, tree: treeDraft }) });
+      const pill = $('tree-size-pill');
+      if (pill) pill.textContent = '~' + res.estimatedTokens + ' / ' + res.treeBudget + ' tokens';
+      const pre = $('tree-preview-output');
+      if (pre) pre.textContent = res.valid ? (res.text || '(empty)') : ('Errors:\n' + (res.errors || []).join('\n'));
+    } catch {
+      // ignore transient preview error
     }
   }
 

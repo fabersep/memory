@@ -82,7 +82,15 @@ export function countRecentDirectSaves(
 }
 
 export type DirectSaveResult =
-  | { ok: true; commit: string; estimatedTokens: number; budget: number }
+  | {
+      ok: true;
+      commit: string;
+      estimatedTokens: number;
+      budget: number;
+      inStartupIndex: boolean;
+      treeMode: boolean;
+      compileWarnings: string[];
+    }
   | { ok: false; stagedReason: StagedReason; errors: string[] };
 
 function headSha(repoDir: string): string {
@@ -146,6 +154,10 @@ export function directSavePersonal(
     return { ok: false, stagedReason: budget ? 'l0_budget' : 'compile_error', errors: comp.errors };
   }
 
+  const inStartupIndex =
+    comp.shownEntryIdsBySpace?.get('personal')?.has(proposal.entryId) ?? true;
+  const treeMode = comp.treeSpaces?.includes('personal') ?? false;
+
   appendRecord(
     {
       type: 'save',
@@ -158,7 +170,15 @@ export function directSavePersonal(
     },
     homeDir,
   );
-  return { ok: true, commit, estimatedTokens: comp.estimatedTokens, budget: comp.budget };
+  return {
+    ok: true,
+    commit,
+    estimatedTokens: comp.estimatedTokens,
+    budget: comp.budget,
+    inStartupIndex,
+    treeMode,
+    compileWarnings: comp.warnings,
+  };
 }
 
 /**

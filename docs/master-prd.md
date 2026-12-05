@@ -2,7 +2,7 @@
 id: project.faber-memory.master-prd
 type: master-prd
 status: approved
-last_updated: 2026-11-26
+last_updated: 2026-12-04
 ---
 
 # FaberSEP Memory (`@fabersep/memory`) — Master PRD
@@ -20,7 +20,7 @@ last_updated: 2026-11-26
 ## 3. Core Capabilities (v0.1)
 
 1. **Multi-scope Git-backed storage:** `personal` (auto-git solo folder), `team` (read-only serving clone of a shared private repo), and `project` (`.faber/memory/` in a project repo).
-2. **Deterministic L0 compiler:** Compiles active `team` + `personal` entries from committed `HEAD` trees into an uncommitted local-state `MEMORY.md` with strict ordering, no dates/paths/counts, and a hard estimated-token budget (`ceil(utf8_bytes / 4)` <= 1500).
+2. **Deterministic L0 compiler:** Compiles active spaces from committed `HEAD` trees into an uncommitted local-state `MEMORY.md` with strict ordering and no dates, paths, or counts. The startup index size is the flat budget (`tokenBudget`, default 1,500 estimated tokens) plus, in tree mode, the tree slice (`treeBudget`, default 1,500 estimated tokens).
 3. **3-tool pure-JS BM25 MCP server:** `memory_search`, `memory_get`, `memory_propose` over stdio with zero native addons and automatic `HEAD`-change reindexing.
 4. **Human-gated `pre-memory` workflow:** Proposals live in a UUID-keyed local state directory; humans `review` (with batching), `approve` (personal commit / team throwaway worktree direct push or PR fallback / project uncommitted file), or `reject`.
 5. **Deterministic hygiene scan:** Blocks secrets and machine-specific absolute paths on `propose`, `approve`, and `compile --check` with redacted diagnostics.
@@ -39,3 +39,5 @@ last_updated: 2026-11-26
 - [02-metrics-and-stats](features/02-metrics-and-stats/prd.md) — Local observability, prompt-cache measurement, anonymized benchmark card, and read-only `doctor` v0.2 specification (`FR-01`–`FR-06`, 34 BDD scenarios).
 - [03-personal-remote](features/03-personal-remote/prd.md) — Personal Git remote linking, push-after-approve, unpushed reminders, and read-only host mode v0.3 (`FR-01`–`FR-05`, 14 BDD scenarios).
 - [04-web-ui](features/04-web-ui/prd.md) — Optional loopback-only local web UI (`review --web` / `web`) for proposal review, active memory browsing/search, and health summary v0.4 (`FR-01`–`FR-07`, 20 BDD scenarios).
+- [10-category-tree-index](features/10-category-tree-index/prd.md) — Category tree index keeping every listed entry reachable from the startup index at any store size, backed by a reusable summary tree library.
+- [11-spaces](features/11-spaces/prd.md) — Named spaces (default space plus named spaces enabled everywhere or per project), project indexes, move, and portable settings export/import.

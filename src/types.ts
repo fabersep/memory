@@ -1,4 +1,5 @@
 import { getPackageVersion } from './version.js';
+import type { ClientDefinition, SummaryTree } from './summary-tree/types.js';
 export type Scope = 'personal' | 'team' | 'project';
 
 export type EntryType = 'rule' | 'decision' | 'lesson' | 'preference' | 'reference';
@@ -25,6 +26,15 @@ export type ProjectRootSource = 'mcp-roots' | 'cwd' | 'none';
 
 export const COMPILER_VERSION = getPackageVersion();
 export const DEFAULT_TOKEN_BUDGET = 1500;
+export const DEFAULT_TREE_BUDGET = 1500;
+export const DEFAULT_LEAF_BUDGET = 1500;
+export const DEFAULT_TREE_INPUT_CAP = 100000;
+export const MIN_TREE_BUDGET = 500;
+export const MAX_TREE_BUDGET = 4000;
+export const MIN_LEAF_BUDGET = 500;
+export const MAX_LEAF_BUDGET = 3000;
+export const MIN_TREE_INPUT_CAP = 10000;
+export const MAX_TREE_INPUT_CAP = 1000000;
 export const DEFAULT_STALE_DAYS = 14;
 export const DEFAULT_SIMILARITY_THRESHOLD = 0.45;
 export const DEFAULT_SIMILARITY_HINT_FLOOR = 0.25;
@@ -43,7 +53,7 @@ export const VALID_STATUSES: readonly EntryStatus[] = [
 export const VALID_L0_MODES: readonly L0Mode[] = ['none', 'line', 'body', 'always'];
 export const DEFAULT_SPACE_NAME = 'personal';
 export const DEFAULT_SPACE_LABEL = 'Personal (default)';
-export const RESERVED_SPACE_NAMES: ReadonlySet<string> = new Set(['project', 'all']);
+export const RESERVED_SPACE_NAMES: ReadonlySet<string> = new Set(['project', 'all', 'cat']);
 
 export interface SpaceConfig {
   uuid: string;
@@ -114,6 +124,22 @@ export interface UserConfig {
   projects?: Record<string, ProjectConfig>;
   /** Feature 10 / 11 FR-14: portable tree builder preferences. */
   tree?: TreePreferences;
+  /** Feature 10 FR-15: tree slice budget (500..4000, default 1500). */
+  treeBudget?: number;
+  /** Feature 10 FR-15: leaf token budget (500..3000, default 1500). */
+  leafBudget?: number;
+  /** Feature 10 FR-15: max input tokens per build/update (10000..1000000, default 100000). */
+  treeInputCap?: number;
+  /** Feature 10 FR-15: chosen tree model client name (or 'none' for manual only). */
+  treeClient?: string;
+  /** Feature 10 FR-15: chosen tree model name. */
+  treeModel?: string;
+  /** Feature 10 FR-07/FR-15: user-defined CLI model clients. */
+  treeClients?: ClientDefinition[];
+  /** Feature 10 FR-15: per-space auto-update map (fallback to SpaceConfig.treeAutoUpdate). */
+  treeAuto?: Record<string, boolean>;
+  /** Feature 10 FR-07: confirmation hashes for unrestricted user client definitions. */
+  treeConfirmedClients?: Record<string, string>;
   /** Feature 11 FR-16: true once migration from roots to spaces has completed with a successful compile. */
   spacesMigrated?: boolean;
 }
@@ -214,4 +240,33 @@ export interface SearchResultItem {
   shadow_warning?: string;
   /** 09 FR-05: short body inlined for the top results. */
   body?: string;
+  /** 10 FR-06: leaf paths this entry belongs to (e.g. ["Billing > Timeouts"]). */
+  in?: string[];
+}
+
+/** 10 FR-06: category match returned in a separate group of memory_search. */
+export interface CategorySearchResult {
+  id: string;
+  space: string;
+  slug: string;
+  title: string;
+  description: string;
+  path: string[];
+}
+
+/** 10 FR-10: staged category tree proposal stored in pre-memory. */
+export interface TreeProposal {
+  id: string;
+  kind: 'tree';
+  rootUuid: string;
+  scope: 'personal' | 'team';
+  space: string;
+  baseCommit: string;
+  baseTreeHash?: string;
+  tree: SummaryTree;
+  source: 'build' | 'update' | 'manual';
+  status: ProposalStatus;
+  createdAt: string;
+  warnings?: string[];
+  error?: string;
 }

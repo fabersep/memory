@@ -310,11 +310,11 @@ test('UDM-25: an agent rule or preference with l0 none is staged as line with a 
   assert.equal(byS('Run the linter before each commit').l0, 'none');
 });
 
-test('UDM-26: the memory_propose schema describes l0 line and none', () => {
+test('UDM-26 (updated by 10 FR-01 / OQ-2): the memory_propose schema describes l0 line and always', () => {
   const propose = MCP_TOOLS.find((t) => t.name === 'memory_propose')!;
   const l0 = (propose.inputSchema.properties as Record<string, { description?: string }>).l0;
-  assert.match(String(l0.description), /"line".*startup index.*rules and preferences/s);
-  assert.match(String(l0.description), /"none".*search/s);
+  assert.match(String(l0.description), /"line".*startup index/s);
+  assert.match(String(l0.description), /"always".*pinned/s);
 });
 
 test('UDM-13: user-dictated project calls are staged with source, quote and reason scope', () => {

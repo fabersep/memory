@@ -387,6 +387,40 @@ This repository follows the [FaberSEP Spec](https://github.com/fabersep/spec) st
 - [06 User-dictated memory](features/06-user-dictated-memory/prd.md) and its [acceptance criteria](features/06-user-dictated-memory/acceptance_criteria.md)
 - [07 Instruction-file history](features/07-instruction-file-history/prd.md) and its [acceptance criteria](features/07-instruction-file-history/acceptance_criteria.md)
 - [09 Search and lookup efficiency](features/09-search-and-lookup-efficiency/prd.md) and its [acceptance criteria](features/09-search-and-lookup-efficiency/acceptance_criteria.md)
+- [10 Category tree index](features/10-category-tree-index/prd.md) and its [acceptance criteria](features/10-category-tree-index/acceptance_criteria.md)
+- [11 Spaces](features/11-spaces/prd.md) and its [acceptance criteria](features/11-spaces/acceptance_criteria.md)
+- [Category Tree Visual Explainer](category-tree-explainer.md)
+
+## Category tree index
+
+When a store's listed entries fit the flat budget (`tokenBudget`, default 1,500 estimated tokens), the startup index stays in **flat mode** with one line per listed entry. When listed entries exceed the flat budget:
+
+- **Without a tree:** `compile` still succeeds, prints pinned entries plus as many listed lines as fit in identifier order, writes the closing line (`Some entries are not listed here; use memory_search for anything not covered above.`), and warns with the omitted count. At 80% of the flat budget with no tree, `compile`, `doctor`, and `approve` warn and suggest `faber-memory tree build`.
+- **With a committed `memory-tree.json`:** the space switches to **tree mode**. Pinned entries (`always` and `body`) stay in the flat budget; categories, always-open blocks, unplaced entries, and the guidance line use the separate tree slice (`treeBudget`, default 1,500, allowed 500–4,000). Agents open categories with `memory_get` using `cat:<space>:<slug>` identifiers, and `memory_search` also searches category titles and descriptions.
+
+### Entry modes (`l0`)
+
+| Mode | Behavior |
+| --- | --- |
+| `line` | Default. Printed in flat mode; reached through its category in tree mode. |
+| `always` | Pinned one-line entry, always printed in both flat and tree mode (counts against flat budget). |
+| `body` | Pinned full-body entry, always printed in both flat and tree mode (counts against flat budget). |
+| `none` | Search-only; never printed and never placed in a tree. |
+
+### Building, reviewing, editing, and repairing a tree
+
+- `faber-memory tree build [<space>]` builds a new tree proposal in `pre-memory` using your configured model CLI (default order: Claude Code, Antigravity, Codex, or custom `treeClients`). Pass `--yes` to skip confirmation, `--force` to build when flat fits, and `--allow-large` when input exceeds `treeInputCap` (default 100,000 tokens).
+- `faber-memory review` shows the readable tree diff (categories added/removed/changed, entries placed/moved, and before/after index preview). Approve with `faber-memory approve <id>` or discard with `faber-memory reject <id>`.
+- `faber-memory tree update [<space>]` places unplaced entries, removes inactive ones, and refreshes stale descriptions. When auto-update is enabled (`faber-memory config set-tree-auto on|off [<space>]`), approving entries in the default space or an `auto` space updates the tree in the same commit/push.
+- **Pull request mode (`pr`):** entry pull requests never carry tree changes, and auto-update is always off. Tree changes go through their own `faber-memory tree update` proposal on a separate `memory/tree-<id>` branch.
+- **Manual editing & repair:** edit categories visually on the Tree tab of `faber-memory web` (saving creates a tree proposal), or edit `memory-tree.json` by hand and validate with `faber-memory tree check [file]`. Check health with `faber-memory tree status [<space>]` and `faber-memory doctor`.
+
+### Privacy, limits, and size model
+
+- **What is sent to the model:** only entry identifiers, types, and summary lines, plus existing category titles and descriptions. Entry bodies, file paths, configuration, and credentials are never sent; outgoing prompts pass the hygiene scan, and the CLI runs in an empty temporary directory with its tools limited: Claude Code without built-in tools or MCP servers, Antigravity in its sandbox, Codex in its read-only sandbox (it can still read files). A custom client without `disableToolsArgs` asks for confirmation first.
+- **Limits:** `treeBudget` (500–4,000, default 1,500), `leafBudget` (500–3,000, default 1,500), `treeInputCap` (10,000–1,000,000, default 100,000), max 3 levels, max 3 leaves per entry (1 by default), branch view <= 500 tokens.
+- **Size model:** up to ~100,000 tokens of entry lines (~2,200–4,000 entries) stays reachable in 2–3 tool calls (~3,000–3,500 tokens per lookup).
+- **Inlined engines & Codex:** the default flat budget plus tree slice is about 12 KB inside the global instruction file of engines that inline the index. Codex reads its global `~/.codex/AGENTS.md` (the only Codex file the tool writes) whole; its 32 KiB `project_doc_max_bytes` cap applies only to project instruction files, which the tool never writes, so the inlined index is not cut.
 
 ## Recover global instruction files
 

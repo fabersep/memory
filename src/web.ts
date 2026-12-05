@@ -32,13 +32,40 @@ import {
 } from './personal-remote.js';
 import {
   approveProposalsBatch,
+  approveTreeProposal,
   CACHE_GUIDANCE_NOTE,
   findProposalById,
   reconcileAwaitingCommitProposals,
   rejectProposal,
+  rejectTreeProposal,
   retargetProposal,
   saveProposal,
 } from './proposals.js';
+import {
+  CATEGORY_ID_PREFIX,
+  entriesToTreeItems,
+  estimateTreeTokens,
+  findTreeProposalById,
+  findTreeProposalForSpace,
+  formatTreeDiff,
+  getActiveListedEntries,
+  getSpaceTreeStatus,
+  getTreeLimitsFromConfig,
+  loadSpaceTreeFromHead,
+  makeMemoryHygieneChecker,
+  makeMemoryItemLineRenderer,
+  resolveTreeClient,
+  runTreeBuild,
+  runTreeUpdate,
+  saveTreeProposal,
+} from './tree.js';
+import {
+  refreshFingerprints,
+  renderTreeSection,
+  SUMMARY_TREE_FORMAT_VERSION,
+  SummaryTree,
+  validateTree,
+} from './summary-tree/index.js';
 import { startMove } from './move.js';
 import {
   refreshAllRememberedProjectIndexes,
@@ -1268,6 +1295,226 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           entry,
           directSave: rec ? { quote: rec.quote || '', ts: rec.ts, commit: rec.commit.slice(0, 7) } : null,
         });
+        return;
+      }
+
+      // GET /api/tree?space=<name> (10 FR-11 / CTI-146..CTI-150)
+      if (method === 'GET' && pathname === '/api/tree') {
+        const config = loadConfig(homeDir);
+        const allSpaces = getSpaces(config);
+        const requested = url.searchParams.get('space') || 'personal';
+        const space = findSpaceByName(config, requested) || allSpaces[0];
+        if (!space) {
+          sendJson(res, 404, { error: `Space "${requested}" is not configured.` });
+          return;
+        }
+        const loadedSp = loadSpaceFromHead(space);
+        const listed = getActiveListedEntries(loadedSp.entries);
+        const items = entriesToTreeItems(loadedSp.entries);
+        const renderItemLine = makeMemoryItemLineRenderer(loadedSp.entries);
+        const limits = getTreeLimitsFromConfig(config);
+        const loadedTree = loadSpaceTreeFromHead(space, loadedSp.entries, config);
+        const activeTree: SummaryTree = loadedTree.tree || {
+          formatVersion: SUMMARY_TREE_FORMAT_VERSION,
+          categories: [],
+        };
+        const rendered = renderTreeSection(activeTree, items, {
+          idPrefix: `${CATEGORY_ID_PREFIX}${space.name}:`,
+          budget: limits.treeBudget,
+          renderItemLine,
+          estimateTokens: estimateTreeTokens,
+          limits,
+        });
+        const status = getSpaceTreeStatus(config, space, homeDir);
+        const pendingProposal = findTreeProposalForSpace(space.uuid, homeDir);
+        const pendingDiff = pendingProposal
+          ? formatTreeDiff(loadedTree.tree, pendingProposal.tree, loadedSp.entries, space.name, config)
+          : null;
+        const resolvedClient = resolveTreeClient(config);
+
+        sendJson(res, 200, {
+          spaces: allSpaces.map((s) => s.name),
+          space: space.name,
+          status,
+          tree: activeTree,
+          entries: listed.map((e) => ({ id: e.id, type: e.type, summary: e.summary })),
+          rendered: {
+            text: rendered.text,
+            estimatedTokens: rendered.estimatedTokens,
+            treeBudget: limits.treeBudget,
+            anyDropped: rendered.anyDropped,
+          },
+          pendingProposal: pendingProposal ? { ...pendingProposal, diff: pendingDiff } : null,
+          responsibilityNote:
+            'A hand-kept tree is your responsibility; stale categories are marked below.',
+          client: {
+            disabled: resolvedClient.disabled,
+            name: resolvedClient.activeDef?.name || null,
+            label: resolvedClient.activeDef?.label || null,
+            model: resolvedClient.activeModel || null,
+            installed: resolvedClient.installed,
+          },
+        });
+        return;
+      }
+
+      // POST /api/tree/preview (10 FR-11 / CTI-148)
+      if (method === 'POST' && pathname === '/api/tree/preview') {
+        const config = loadConfig(homeDir);
+        const body = (await readJsonBody(req)) as { space?: string; tree?: SummaryTree };
+        const spaceName = body.space || 'personal';
+        const space = findSpaceByName(config, spaceName);
+        if (!space) {
+          sendJson(res, 404, { error: `Space "${spaceName}" is not configured.` });
+          return;
+        }
+        const loadedSp = loadSpaceFromHead(space);
+        const items = entriesToTreeItems(loadedSp.entries);
+        const renderItemLine = makeMemoryItemLineRenderer(loadedSp.entries);
+        const limits = getTreeLimitsFromConfig(config);
+        const draft = body.tree;
+        const validation = validateTree(draft, items, {
+          limits,
+          renderItemLine,
+          estimateTokens: estimateTreeTokens,
+          checkHygiene: makeMemoryHygieneChecker(),
+          idPrefix: `${CATEGORY_ID_PREFIX}${space.name}:`,
+        });
+        const rendered =
+          validation.valid && draft
+            ? renderTreeSection(draft, items, {
+                idPrefix: `${CATEGORY_ID_PREFIX}${space.name}:`,
+                budget: limits.treeBudget,
+                renderItemLine,
+                estimateTokens: estimateTreeTokens,
+                limits,
+              })
+            : null;
+        sendJson(res, 200, {
+          valid: validation.valid,
+          errors: validation.errors.map((e) => e.message),
+          warnings: validation.warnings.map((w) => w.message),
+          text: rendered?.text || '',
+          estimatedTokens: rendered?.estimatedTokens || 0,
+          treeBudget: limits.treeBudget,
+          anyDropped: rendered?.anyDropped || false,
+        });
+        return;
+      }
+
+      // POST /api/tree/save (10 FR-11 / CTI-146, CTI-147, CTI-150)
+      if (method === 'POST' && pathname === '/api/tree/save') {
+        const ro = effectiveReadOnly();
+        if (ro.readOnly) {
+          sendJson(res, 403, { error: ro.reason || READ_ONLY_MESSAGE });
+          return;
+        }
+        const config = loadConfig(homeDir);
+        const body = (await readJsonBody(req)) as { space?: string; tree?: SummaryTree };
+        const spaceName = body.space || 'personal';
+        const space = findSpaceByName(config, spaceName);
+        if (!space) {
+          sendJson(res, 404, { error: `Space "${spaceName}" is not configured.` });
+          return;
+        }
+        const loadedSp = loadSpaceFromHead(space);
+        const items = entriesToTreeItems(loadedSp.entries);
+        const renderItemLine = makeMemoryItemLineRenderer(loadedSp.entries);
+        const limits = getTreeLimitsFromConfig(config);
+        const validation = validateTree(body.tree, items, {
+          limits,
+          renderItemLine,
+          estimateTokens: estimateTreeTokens,
+          checkHygiene: makeMemoryHygieneChecker(),
+          idPrefix: `${CATEGORY_ID_PREFIX}${space.name}:`,
+        });
+        if (!validation.valid || !body.tree) {
+          sendJson(res, 400, {
+            error: validation.errors.map((e) => e.message).join('; ') || 'Invalid tree.',
+          });
+          return;
+        }
+        const refreshed = refreshFingerprints(body.tree, items, renderItemLine);
+        const proposal = saveTreeProposal(config, space, refreshed, 'manual', {
+          homeDir,
+          warnings: validation.warnings.map((w) => w.message),
+        });
+        const currentTree = loadSpaceTreeFromHead(space, loadedSp.entries, config).tree;
+        const diff = formatTreeDiff(currentTree, refreshed, loadedSp.entries, space.name, config);
+        sendJson(res, 200, { ok: true, proposal, diff });
+        return;
+      }
+
+      // POST /api/tree/build or /api/tree/update
+      if (method === 'POST' && (pathname === '/api/tree/build' || pathname === '/api/tree/update')) {
+        const ro = effectiveReadOnly();
+        if (ro.readOnly) {
+          sendJson(res, 403, { error: ro.reason || READ_ONLY_MESSAGE });
+          return;
+        }
+        const config = loadConfig(homeDir);
+        const body = (await readJsonBody(req)) as {
+          space?: string;
+          force?: boolean;
+          allowLarge?: boolean;
+        };
+        const spaceName = body.space || 'personal';
+        const resOutcome =
+          pathname === '/api/tree/build'
+            ? await runTreeBuild(config, spaceName, {
+                homeDir,
+                force: Boolean(body.force),
+                allowLarge: Boolean(body.allowLarge),
+              })
+            : await runTreeUpdate(config, spaceName, {
+                homeDir,
+                allowLarge: Boolean(body.allowLarge),
+              });
+        if (!resOutcome.ok) {
+          sendJson(res, 400, {
+            error: resOutcome.errors.join('; '),
+            warnings: resOutcome.warnings,
+            exceedsCap: resOutcome.exceedsCap,
+          });
+          return;
+        }
+        sendJson(res, 200, {
+          ok: true,
+          notNeeded: resOutcome.notNeeded,
+          proposal: resOutcome.proposal,
+          summary: resOutcome.summary,
+          warnings: resOutcome.warnings,
+        });
+        return;
+      }
+
+      // POST /api/tree/proposals/:id/approve or /reject
+      const treePropMatch = /^\/api\/tree\/proposals\/([^/]+)\/(approve|reject)$/.exec(pathname);
+      if (method === 'POST' && treePropMatch) {
+        const ro = effectiveReadOnly();
+        if (ro.readOnly) {
+          sendJson(res, 403, { error: ro.reason || READ_ONLY_MESSAGE });
+          return;
+        }
+        const config = loadConfig(homeDir);
+        const id = decodeURIComponent(treePropMatch[1]);
+        const action = treePropMatch[2];
+        const tp = findTreeProposalById(id, homeDir);
+        if (!tp) {
+          sendJson(res, 404, { error: `Tree proposal "${id}" not found.` });
+          return;
+        }
+        if (action === 'reject') {
+          rejectTreeProposal(id, homeDir);
+          sendJson(res, 200, { ok: true, id });
+          return;
+        }
+        const outcome = await approveTreeProposal(config, tp, { homeDir });
+        if (!outcome.ok) {
+          sendJson(res, 400, { error: outcome.errors.join('; '), messages: outcome.messages });
+          return;
+        }
+        sendJson(res, 200, { ok: true, messages: outcome.messages, compareUrl: outcome.compareUrl });
         return;
       }
 

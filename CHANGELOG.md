@@ -2,6 +2,14 @@
 
 All notable changes to `@fabersep/memory`. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.7.1](https://github.com/fabersep/memory/compare/v0.7.0...v0.7.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* web UI page loads again (client script syntax error) ([073ff1d](https://github.com/fabersep/memory/commit/073ff1db6bb92b1f89a0ffa8f40c3073f099e471))
+* web UI page loads again (client script syntax error) ([6c04fa1](https://github.com/fabersep/memory/commit/6c04fa1dfc8e9a0adf10f057a88fc289f3151df7))
+
 ## [0.7.0](https://github.com/fabersep/memory/compare/v0.6.0...v0.7.0) (2026-12-05)
 
 

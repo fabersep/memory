@@ -1,4 +1,5 @@
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import {
   generateUuid,
@@ -419,6 +420,14 @@ export interface SpaceOperationResult {
   errors: string[];
 }
 
+/** A folder typed as "~" or "~/..." (in a prompt or the web UI, where no shell expands it) means the user's home. */
+export function expandHomeDir(folder: string): string {
+  const home = process.env.FABER_USER_HOME || os.homedir();
+  if (folder === '~') return home;
+  if (folder.startsWith('~/')) return path.join(home, folder.slice(2));
+  return folder;
+}
+
 export function addSpace(
   config: UserConfig,
   options: AddSpaceOptions,
@@ -443,7 +452,7 @@ export function addSpace(
     };
   }
 
-  const folder = path.resolve(options.folder?.trim() || getDefaultSpacePath(options.name));
+  const folder = path.resolve(expandHomeDir(options.folder?.trim() || getDefaultSpacePath(options.name)));
   const everywhere = Boolean(options.everywhere);
   const readOnly = Boolean(options.readOnly);
 

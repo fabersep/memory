@@ -3,7 +3,7 @@ id: feature.web-ui.acceptance_criteria
 type: acceptance_criteria
 feature: web-ui
 status: approved
-last_updated: 2026-11-30
+last_updated: 2026-12-05
 ---
 
 # FaberSEP Memory v0.4: Local Web UI — Acceptance Criteria (BDD)
@@ -40,6 +40,9 @@ last_updated: 2026-11-30
 | `WUI-22` | `FR-04` | Error Handling | Editing an active memory with a secret or machine path is blocked by hygiene with no Git commit | `Passed` |
 | `WUI-23` | `FR-04` | Happy Path | Deleting an active personal memory from Browse removes the file, commits, and updates the startup index | `Passed` |
 | `WUI-24` | `FR-04`, `FR-06` | Error Handling | Read-only mode blocks Browse memory edit and delete endpoints with `403 Forbidden` | `Passed` |
+| `WUI-25` | `FR-08` | Happy Path | Part of a word finds the entry | `Passed` |
+| `WUI-26` | `FR-08` | Edge Case | Partial search ignores case and accents | `Passed` |
+| `WUI-27` | `FR-08` | Edge Case | BM25 matches come before partial matches | `Passed` |
 
 ---
 
@@ -138,6 +141,21 @@ last_updated: 2026-11-30
 - **GIVEN:** committed memory entries across scopes
 - **WHEN:** an authenticated client requests `GET /api/memories/search?q=<keyword>` and then `GET /api/memories/<scope>/<id>`
 - **THEN:** the search returns BM25-ranked matching entries and the detail response returns the entry's full L2 Markdown body, frontmatter fields, and outgoing links
+
+#### Scenario WUI-25: Part of a word finds the entry
+- **GIVEN:** an active entry whose summary contains "Turkish" and no entry containing the word "turk" on its own
+- **WHEN:** an authenticated client requests `GET /api/memories/search?q=turk`
+- **THEN:** the entry is in the results
+
+#### Scenario WUI-26: Partial search ignores case and accents
+- **GIVEN:** an active entry whose body contains "Türkçe"
+- **WHEN:** an authenticated client searches for `TURK`
+- **THEN:** the entry is in the results
+
+#### Scenario WUI-27: BM25 matches come before partial matches
+- **GIVEN:** one entry containing the word "deploy" and another containing only "deployment"
+- **WHEN:** an authenticated client searches for `deploy`
+- **THEN:** both are returned and the first one comes first
 
 ---
 

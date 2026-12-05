@@ -88,18 +88,22 @@ function upsertMove(record: MoveRecord, homeDir: string): void {
   saveMoves(moves, homeDir);
 }
 
-function commitEntryToSpace(
+/** Commits one entry file to a space (local commit, or push/PR branch for a space with a remote). */
+export function commitEntryToSpace(
   space: SpaceConfig,
   entryId: string,
   content: string,
   commitMsg: string,
+  relPathOverride?: string,
+  branchPrefix = 'memory/move',
 ): { live: boolean; branch?: string; messages: string[]; error?: string } {
-  const relPath = `${entryId}.md`;
+  const relPath = relPathOverride || `${entryId}.md`;
   const spaceHasRemote = hasRemote(space.path);
   const defaultBranch = space.defaultBranch || getDefaultBranch(space.path);
   const remoteUrl = space.remote || getRemoteUrl(space.path);
 
   if (isDefaultSpace(space) || !spaceHasRemote) {
+    fs.mkdirSync(path.dirname(path.join(space.path, relPath)), { recursive: true });
     fs.writeFileSync(path.join(space.path, relPath), content, 'utf8');
     gitCommitFiles(space.path, [relPath], commitMsg);
     if (isDefaultSpace(space) && spaceHasRemote) {
@@ -120,10 +124,11 @@ function commitEntryToSpace(
   }
 
   const submitMode = space.submitMode || 'auto';
-  const branchName = `memory/move-${entryId}-${crypto.randomBytes(2).toString('hex')}`;
+  const branchName = `${branchPrefix}-${entryId}-${crypto.randomBytes(2).toString('hex')}`;
   let wt: string | null = null;
   try {
     wt = createThrowawayWorktree(space.path, defaultBranch);
+    fs.mkdirSync(path.dirname(path.join(wt, relPath)), { recursive: true });
     fs.writeFileSync(path.join(wt, relPath), content, 'utf8');
     gitCommitFiles(wt, [relPath], commitMsg);
 
@@ -153,18 +158,20 @@ function commitEntryToSpace(
     const url = tryBuildCompareUrl(remoteUrl, defaultBranch, branchName);
     const cleanRemote = remoteUrl ? stripRemoteCredentials(remoteUrl) : 'origin';
     const msgs = url
-      ? [`Pushed move branch ${branchName} to ${space.name}.`, `Create PR: ${url}`]
-      : [`Pushed move branch ${branchName} to ${cleanRemote} (branch: ${branchName}).`];
+      ? [`Pushed branch ${branchName} to ${space.name}.`, `Create PR: ${url}`]
+      : [`Pushed branch ${branchName} to ${cleanRemote}.`];
     return { live: false, branch: branchName, messages: msgs };
   } finally {
     if (wt) removeThrowawayWorktree(space.path, wt);
   }
 }
 
-function removeEntryFromSpace(
+/** Removes one entry file from a space (local commit, or push/PR branch for a space with a remote). */
+export function removeEntryFromSpace(
   space: SpaceConfig,
   entryId: string,
   commitMsg: string,
+  branchPrefix = 'memory/move-remove',
 ): { removed: boolean; branch?: string; messages: string[]; error?: string } {
   const relPath = findHeadEntryPath(space.path, entryId) || `${entryId}.md`;
   const spaceHasRemote = hasRemote(space.path);
@@ -197,7 +204,7 @@ function removeEntryFromSpace(
   }
 
   const submitMode = space.submitMode || 'auto';
-  const branchName = `memory/move-remove-${entryId}-${crypto.randomBytes(2).toString('hex')}`;
+  const branchName = `${branchPrefix}-${entryId}-${crypto.randomBytes(2).toString('hex')}`;
   let wt: string | null = null;
   try {
     wt = createThrowawayWorktree(space.path, defaultBranch);

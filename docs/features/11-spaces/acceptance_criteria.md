@@ -3,7 +3,7 @@ id: feature.spaces.acceptance_criteria
 type: acceptance_criteria
 feature: spaces
 status: approved
-last_updated: 2026-12-04
+last_updated: 2026-12-05
 ---
 
 # FaberSEP Memory: Spaces — Acceptance Criteria (BDD)
@@ -119,6 +119,11 @@ last_updated: 2026-12-04
 | `SPC-134` | `FR-13` | Error Handling | An edited source stops the move | `Pending` |
 | `SPC-140` | `FR-13` | Edge Case | Cancel names a pushed removal branch | `Pending` |
 | `SPC-141` | `FR-13` | Error Handling | doctor reports an entry lost from both spaces | `Pending` |
+| `SPC-142` | `FR-03` | Happy Path | `space add` without a name asks for it | `Passed` |
+| `SPC-143` | `FR-03` | Happy Path | `space add` inside a project turns the space on there | `Passed` |
+| `SPC-144` | `FR-03` | Edge Case | A folder typed with `~/` means the home folder | `Passed` |
+| `SPC-145` | `FR-15` | Happy Path | An entry of a named space is edited and deleted from the web UI | `Passed` |
+| `SPC-146` | `FR-15` | Happy Path | The web page has the Spaces tab and the space filter | `Passed` |
 | `SPC-69` | `FR-14` | Happy Path | Export writes portable settings | `Pending` |
 | `SPC-70` | `FR-14` | Happy Path | Export leaves out local data | `Pending` |
 | `SPC-71` | `FR-14` | Happy Path | Import sets up a new machine | `Pending` |
@@ -131,7 +136,7 @@ last_updated: 2026-12-04
 | `SPC-118` | `FR-14` | Happy Path | Export defaults to the home folder | `Pending` |
 | `SPC-135` | `FR-14` | Error Handling | Enables of a skipped space are not applied | `Pending` |
 | `SPC-136` | `FR-14` | Happy Path | A project with a local-path origin is not exported | `Pending` |
-| `SPC-75` | `FR-15` | Happy Path | The sidebar lists spaces with state | `Pending` |
+| `SPC-75` | `FR-15` | Happy Path | The Spaces tab lists spaces with state | `Pending` |
 | `SPC-76` | `FR-15` | Happy Path | Selecting a space shows its entries | `Pending` |
 | `SPC-77` | `FR-15` | Happy Path | Projects page toggles a space | `Pending` |
 | `SPC-78` | `FR-15` | Happy Path | The edit page moves an entry | `Pending` |
@@ -272,6 +277,21 @@ last_updated: 2026-12-04
 - **GIVEN:** no space named acme
 - **WHEN:** the user runs `faber-memory space add acme --submit-mode pr --yes` without a remote
 - **THEN:** the command stops with a message and acme is not registered
+
+#### Scenario SPC-142: `space add` without a name asks for it
+- **GIVEN:** an interactive terminal
+- **WHEN:** the user runs `faber-memory space add`, types an invalid name, then `acme`, and presses Enter for the other questions
+- **THEN:** the invalid name is refused with the naming rule and acme is registered with the default folder
+
+#### Scenario SPC-143: `space add` inside a project turns the space on there
+- **GIVEN:** an interactive terminal inside a Git repository with a remote
+- **WHEN:** the user adds acme, answers no to "on everywhere" and presses Enter at "turn it on in this project now?"
+- **THEN:** acme is enabled for that project and its index files are written
+
+#### Scenario SPC-144: A folder typed with `~/` means the home folder
+- **GIVEN:** the folder answer `~/spaces/acme`
+- **WHEN:** the space is added
+- **THEN:** its folder is `spaces/acme` inside the user's home folder, not a folder named `~`
 
 ### FR-04
 
@@ -779,10 +799,10 @@ last_updated: 2026-12-04
 
 ### FR-15
 
-#### Scenario SPC-75: The sidebar lists spaces with state
+#### Scenario SPC-75: The Spaces tab lists spaces with state
 - **GIVEN:** the default space and acme
 - **WHEN:** the user opens the web UI
-- **THEN:** the sidebar shows both, the default first, with entry counts, activation, remote and sync state
+- **THEN:** the Spaces tab shows both, the default first, with entry counts, activation, remote and sync state
 
 #### Scenario SPC-76: Selecting a space shows its entries
 - **GIVEN:** acme with entries
@@ -833,6 +853,16 @@ last_updated: 2026-12-04
 - **GIVEN:** an edit that adds a machine path to an entry and picks acme in the dropdown
 - **WHEN:** the user saves
 - **THEN:** the save is blocked with the hygiene message and no move starts
+
+#### Scenario SPC-145: An entry of a named space is edited and deleted from the web UI
+- **GIVEN:** a local-only space acme (not named `team`) with an entry, not on in the server's folder
+- **WHEN:** the user opens, edits and then deletes the entry from the web UI
+- **THEN:** the edit and the removal are committed in acme's folder, and the default space is unchanged
+
+#### Scenario SPC-146: The web page has the Spaces tab and the space filter
+- **GIVEN:** the web UI
+- **WHEN:** the page loads
+- **THEN:** it has a Spaces tab with the add-space form and the projects list, a space filter on Browse, and a space choice in the edit form
 
 ### FR-16
 

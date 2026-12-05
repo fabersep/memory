@@ -58,10 +58,11 @@ FaberSEP Memory organizes rules into **spaces**. Each space is a Git repository 
 
 ### Everywhere versus enabled projects
 
-Add named spaces for a company, client, or team with `faber-memory space add <name>`:
+Add named spaces for a company, client, or team with `faber-memory space add`. On a terminal it asks, one question at a time with a default for each: the name, the folder (`~/.faber/spaces/<name>`), the Git remote (Enter keeps the space on this machine only), whether changes are saved directly or as pull requests, whether the space is on everywhere and, inside a project, whether to turn it on there now. Flags give the answers without questions, for scripts:
 
 ```bash
-faber-memory space add acme --remote git@github.com:acme/memory.git
+faber-memory space add                                          # interactive
+faber-memory space add acme --remote git@github.com:acme/memory.git --yes
 faber-memory space set acme everywhere on|off
 faber-memory space enable acme    # run inside a project repository
 faber-memory space disable acme
@@ -71,6 +72,8 @@ faber-memory space remove acme
 
 - **Everywhere:** compiled into the global startup index loaded in every session.
 - **Enabled projects:** loaded only in the projects where you enabled the space (via `CLAUDE.local.md` for Claude Code, `.agents/rules/faber-memory-spaces.md` for Antigravity, or `memory_get("index:project")` for Codex).
+
+The **Spaces** tab of `faber-memory web` does the same: it lists every space with its entries, where it is on, its remote and sync state; adds, changes and removes spaces; and turns spaces on or off per remembered project. The Browse tab's space filter shows any space's entries, also one that is off in the current folder.
 
 ### Write target and precedence
 
@@ -335,7 +338,7 @@ npm link
 | `setup [path]` | Create a personal memory Git repo only, without connecting engines (`init` does this for you). |
 | `setup --team <url\|org/repo> [--path <dir>] [--submit-mode auto\|pr]` | Clone a shared team repo as a space named `team`, on everywhere. |
 | `space [list]` | List spaces, their repos and where they are on; inside a project, also whether each is enabled there. |
-| `space add <name> [--path <dir>] [--remote <url>] [--submit-mode auto\|pr] [--everywhere] [--read-only] [--yes]` | Add a named space (asks folder, remote, submit mode and "on everywhere?" when interactive). |
+| `space add [<name>] [--path <dir>] [--remote <url>] [--submit-mode auto\|pr] [--everywhere] [--read-only] [--yes]` | Add a named space (asks name, folder, remote, submit mode, "on everywhere?" and, inside a project, "turn it on here?" when interactive). |
 | `space set <name> everywhere on\|off` / `space set <name> submit-mode auto\|pr` | Change where a space is on, or how its approvals are pushed. |
 | `space enable\|disable <name>` | Turn a space on or off in the current project. |
 | `space remove <name>` | Forget a named space (its files stay). |

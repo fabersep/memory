@@ -79,12 +79,15 @@ last_updated: 2026-12-05
 - With `--yes` or without an interactive terminal it uses the defaults (default folder, no remote) or the values given by `init [folder] --remote <url>`, and prints what it chose.
 - A rerun of `init` shows the current folder and remote as defaults and changes nothing the user keeps.
 
-### FR-03: Adding a space (`faber-memory space add <name>`)
+### FR-03: Adding a space (`faber-memory space add [<name>]`)
+- On an interactive terminal, without a name, it first asks for the name (checked against FR-01, up to three tries).
 - Asks, as numbered questions on an interactive terminal:
-  1. Folder; Enter takes `~/.faber/spaces/<name>`.
+  1. Folder; Enter takes `~/.faber/spaces/<name>`. A folder typed as `~/...` means the user's home folder.
   2. Git remote; Enter skips it (a local-only space).
   3. Submit mode: `auto` (default) or `pr`. `pr` is offered only when a remote was given; a local-only space is always `auto` (a local commit).
   4. On everywhere? Default **no**.
+  5. Only when the answer to 4 is no and the command runs inside a Git repository: turn it on in this project now? Default **yes** (as `space enable`, FR-06).
+- When the space is not on everywhere and was not turned on in a project, the command prints the `space enable` next step.
 - When the remote holds entries, the space is cloned; when the folder is already a Git repository, it is reused; otherwise an empty space repository is created and, with a remote, linked and pushed.
 - Flags `--path`, `--remote`, `--submit-mode`, `--everywhere`, `--read-only` and `--yes` give the answers without questions.
 - An invalid or duplicate name, `pr` without a remote, a remote that cannot be reached, or a folder that is a Git repository holding something other than memory entries stops the command with a message; nothing is registered.
@@ -177,12 +180,12 @@ Placement was checked with the engines' current versions on 2026-12-04 (DEP-01).
 - The export file may name company repositories; the export command says so.
 
 ### FR-15: Web UI
-- A sidebar lists the spaces, the default first, each with its number of active entries, where it is on (everywhere, or the number of enabled projects), its remote and its sync state (up to date, unpushed commits, behind).
-- Selecting a space shows its entries, grouped by category when it has a feature 10 tree and by type otherwise.
-- A Projects page lists remembered projects with their enabled spaces and lets the user toggle them (with the effects of FR-06).
+- A **Spaces** tab lists the spaces, the default first, each with its number of active entries, where it is on (everywhere, or the number of enabled projects), its remote and its sync state (up to date, unpushed commits, behind).
+- Selecting a space ("Show entries", or the space filter on Browse) shows its entries, also when the space is not on in the folder the server runs in; such entries can be opened, edited and deleted. An edit or delete in a named space goes through that space's own folder and submit mode (a local commit, a direct push, or a pull-request branch), as a move does (FR-13).
+- The Spaces tab lists remembered projects with their enabled spaces and lets the user toggle them (with the effects of FR-06).
 - The review page shows each proposal's target space with a dropdown to change it (FR-09).
 - The edit page has the move dropdown of FR-13.
-- A Spaces settings page adds a space (the questions of FR-03), changes everywhere and submit mode, and removes a named space. The default space is shown locked.
+- The Spaces tab adds a space (the questions of FR-03), changes everywhere and submit mode, and removes a named space (after confirmation). The default space is shown locked.
 - The existing security rules of feature 04 (loopback only, token, CSRF) apply to every new action.
 
 ### FR-16: Migration

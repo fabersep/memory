@@ -2,6 +2,29 @@
 
 All notable changes to `@fabersep/memory`. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.7.0](https://github.com/fabersep/memory/compare/v0.6.0...v0.7.0) (2026-12-05)
+
+
+### Features
+
+* **benchmark:** add scale benchmarking tool and documentation ([9160b5f](https://github.com/fabersep/memory/commit/9160b5f21084d91b6171abf0693e38b9a28b1570))
+* **benchmark:** scale benchmark, Codex pilot and benchmark evidence spec (08) ([b5e62ac](https://github.com/fabersep/memory/commit/b5e62accded57075fa85bdd12eb10c775c226e68))
+* category tree index and reusable summary-tree library ([5f38064](https://github.com/fabersep/memory/commit/5f380646a9357c936db8e8a49906ff5b32bd5caf))
+* category tree index and reusable summary-tree library ([45bcf53](https://github.com/fabersep/memory/commit/45bcf5369aae0335a66847b7a3cb8ed28734da89))
+* category tree index and reusable summary-tree library ([#35](https://github.com/fabersep/memory/issues/35)) ([5f38064](https://github.com/fabersep/memory/commit/5f380646a9357c936db8e8a49906ff5b32bd5caf))
+* search and lookup efficiency (aliases, weighted ranking, inlined index) ([8f29432](https://github.com/fabersep/memory/commit/8f2943298f07ed915120af0715b1c2ddc9f70334))
+* search and lookup efficiency (aliases, weighted ranking, inlined index) ([6c80fd2](https://github.com/fabersep/memory/commit/6c80fd26b35afd7babfed06d7c4df6c324cdccfc))
+* spaces (default space, named spaces, project index, move, export/import) ([ee3e344](https://github.com/fabersep/memory/commit/ee3e344fe68150e6d73e8c0203b44a660366649b))
+* spaces (default space, named spaces, project index, move, export/import) ([b48bdb6](https://github.com/fabersep/memory/commit/b48bdb6709078e3ed96226f0fe39b7fbe98cc99f))
+* spaces (default space, named spaces, project index, move, export/import) ([#34](https://github.com/fabersep/memory/issues/34)) ([ee3e344](https://github.com/fabersep/memory/commit/ee3e344fe68150e6d73e8c0203b44a660366649b))
+
+
+### Bug Fixes
+
+* keep space settings on save, find moved entries in subfolders ([b5a64b8](https://github.com/fabersep/memory/commit/b5a64b88c8da88db58dbc4d4ccad9dadc69dafaa))
+* make the built-in tree clients run, and keep a failing client from crashing approve ([d254ff5](https://github.com/fabersep/memory/commit/d254ff58d6597883a1868220610e1778271b243c))
+* request MCP roots over stdio so the project comes from the client's folders ([1cd3820](https://github.com/fabersep/memory/commit/1cd382028aaa75c45e1950a23b4349b8c87308c6))
+
 ## [0.6.0](https://github.com/fabersep/memory/compare/v0.5.2...v0.6.0) (2026-12-04)
 
 

@@ -515,6 +515,6 @@ Each scenario observes one outcome. Tasks and expected artifacts are synthetic a
 - **THEN** the smoke cell fails and the release pull request is not merged unless the owner records a waiver.
 
 #### AC-81 — A failed core block stops the run
-- **GIVEN** a v2 run whose core block has a failed or invalid cell.
+- **GIVEN** a v2 run whose core block has a failed C cell or an invalid cell (a valid failed A control is its expected measurement, not a core failure).
 - **WHEN** the runner would start the next cell.
 - **THEN** no further cell starts, and the report lists the remaining cells as unstarted with the core failure as the reason.

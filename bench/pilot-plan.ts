@@ -58,6 +58,31 @@ export function createLedger(directory: string, limit = SESSION_LIMIT) {
   };
 }
 
+/** Creates the next `run-<n>` directory exclusively; earlier runs are never reused or overwritten. */
+export function createRunDirectory(directory: string): string {
+  for (;;) {
+    const taken = fs.readdirSync(directory).map((name) => /^run-(\d+)$/.exec(name)?.[1])
+      .filter((value) => value !== undefined).map(Number);
+    const next = path.join(directory, `run-${String(Math.max(0, ...taken) + 1).padStart(2, '0')}`);
+    try {
+      fs.mkdirSync(next, { mode: 0o700 });
+      return next;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
+  }
+}
+
+/**
+ * A core cell stops the run unless it passed. The no-memory A control cannot know a taught or seeded rule, so its
+ * valid failed artifact is the expected control measurement; an invalid A session or any stop request still stops.
+ */
+export function coreStops(candidate: Cell, result: Outcome): boolean {
+  if (result.stop) return true;
+  if (result.status === 'passed') return false;
+  return !(candidate.setup === 'A' && result.status === 'failed');
+}
+
 export function executePlan(
   run: (candidate: Cell) => Outcome,
   available: () => number,
@@ -86,7 +111,7 @@ export function executePlan(
     }
     const result = execute(candidate);
     save({ ...candidate, ...result });
-    if (result.status !== 'passed' || result.stop) {
+    if (coreStops(candidate, result)) {
       stopped = `Core block stopped at ${candidate.id}: ${result.reason ?? result.status}`;
     }
   }

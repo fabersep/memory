@@ -6,7 +6,7 @@ import * as path from 'node:path';
 import { test } from 'node:test';
 import { assertProfile, profile } from '../bench/codex-session.js';
 import { HomeGuard, snapshotHome } from '../bench/guard.js';
-import { cell, createLedger, executePlan, scoreNewChat, scoreNoise, scoreSpaces } from '../bench/pilot-plan.js';
+import { cell, coreStops, createLedger, createRunDirectory, executePlan, scoreNewChat, scoreNoise, scoreSpaces } from '../bench/pilot-plan.js';
 import { scoreArtifact } from '../bench/pilot-scenarios.js';
 import { resolvePublishedFile } from '../bench/published.js';
 
@@ -115,6 +115,31 @@ test('AC-81: every unsuccessful core result stops the core and every later block
     assert.match(stop ?? '', /Core block stopped/);
     assert.deepEqual(results, [status, 'unstarted', 'unstarted']);
   }
+});
+
+test('AC-81: a valid failed A control is a measurement, an invalid one stops the core', () => {
+  const control = cell('S-new-chat', 'A', 300);
+  const treatment = cell('S-new-chat', 'C', 300);
+  assert.equal(coreStops(control, { status: 'failed', reason: 'Application miss' }), false);
+  assert.equal(coreStops(control, { status: 'invalid' }), true);
+  assert.equal(coreStops(control, { status: 'unavailable' }), true);
+  assert.equal(coreStops(control, { status: 'failed', stop: true }), true);
+  assert.equal(coreStops(treatment, { status: 'failed' }), true);
+  const results: string[] = [];
+  const stop = executePlan((candidate) => ({ status: candidate.setup === 'A' ? 'failed' : 'passed' }), () => 30,
+    (result) => results.push(`${result.id}:${result.status}`), () => assert.fail('Must not build a tree'),
+    [treatment, control], [[cell('S-noise', 'C', 20)]]);
+  assert.equal(stop, undefined);
+  assert.deepEqual(results, ['S-new-chat-300-C:passed', 'S-new-chat-300-A:failed', 'S-noise-20-C:passed']);
+});
+
+test('AC-57, AC-81: a rerun gets its own run directory and keeps the shared session count', () => {
+  fixture((root) => {
+    createLedger(path.join(root, 'sessions'), 30).reserve('first-run');
+    assert.equal(path.basename(createRunDirectory(root)), 'run-01');
+    assert.equal(path.basename(createRunDirectory(root)), 'run-02');
+    assert.equal(createLedger(path.join(root, 'sessions'), 30).available(), 29);
+  });
 });
 
 test('AC-47, AC-63, AC-64, AC-73, AC-77: artifact and capture verdicts stay independent', () => {

@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configureCodex, executablePath, inspectCodex, officialSession, probeRequest, profile } from './codex-session.js';
 import { HomeGuard } from './guard.js';
-import { cell, core, createLedger, executePlan, remaining, SESSION_LIMIT, type Outcome } from './pilot-plan.js';
+import { cell, core, createLedger, createRunDirectory, executePlan, remaining, SESSION_LIMIT, type Outcome } from './pilot-plan.js';
 import { buildFrozenTree, runScenario } from './pilot-scenarios.js';
 import { loadPublished, type PublishedMemory } from './published.js';
 import { buildScaleCorpus, renderFullScaleInstructions, seedScaleStore } from './scale-fixture.js';
@@ -124,26 +124,27 @@ function offlineArtifact(name: string, prepared: ReturnType<typeof configureCode
 }
 
 function livePilot(memory: PublishedMemory, executable: string, cliVersion: string, guard: HomeGuard, root: string) {
-  // The same dated pilot directory is used across invocations. A run lock and append-only
-  // session reservations prevent accidental duplicate blocks or a fresh session allowance on retry.
+  // Every invocation shares one pilot directory and its append-only session reservations, so a rerun after a
+  // fix keeps counting against the same ceiling. Each invocation writes its records under its own run directory.
   const directory = path.join(root, 'protocol-v2-pilot');
-  fs.mkdirSync(directory, { mode: 0o700 });
+  fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
   const ledger = createLedger(path.join(directory, 'sessions'));
+  const run = createRunDirectory(directory);
   const auth = path.join(process.env.CODEX_HOME ?? path.join(os.homedir(), '.codex'), 'auth.json');
   const results: Array<Outcome & { id: string }> = [];
   const sessions: Array<{ cell: string; id: string; usage: Record<string, unknown> | null; state: string }> = [];
   let tree: Outcome | undefined;
   let frozen: string | undefined;
 
-  save(path.join(directory, 'manifest.json'), {
-    protocol: 2, date: new Date().toISOString(), ownerApproval, profile, cliVersion,
+  save(path.join(run, 'manifest.json'), {
+    protocol: 2, run: path.basename(run), date: new Date().toISOString(), ownerApproval, profile, cliVersion,
     package: memory.metadata, sessionLimit: SESSION_LIMIT, nativeMemory,
     core, remaining,
   });
 
   const launch = (cellId: string) => (name: string, prepared: ReturnType<typeof configureCodex>, prompt: string) => {
     const id = `${cellId}-${name}`;
-    const evidence = path.join(directory, id);
+    const evidence = path.join(run, id);
     fs.mkdirSync(evidence, { mode: 0o700 });
     const isolatedAuth = path.join(prepared.env.CODEX_HOME, 'auth.json');
     fs.copyFileSync(auth, isolatedAuth, fs.constants.COPYFILE_EXCL);
@@ -171,7 +172,7 @@ function livePilot(memory: PublishedMemory, executable: string, cliVersion: stri
       return operation();
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Harness error';
-      save(path.join(directory, `${id}-error.json`), { message });
+      save(path.join(run, `${id}-error.json`), { message });
       const reason = message.startsWith('Real-home') ? message : 'Harness error; see private evidence';
       return { status: 'invalid', reason, stop: true };
     }
@@ -182,7 +183,7 @@ function livePilot(memory: PublishedMemory, executable: string, cliVersion: stri
       runScenario(candidate, workspace, executable, memory, corpus(memory, candidate.size), launch(candidate.id), frozen))),
     ledger.available,
     (result) => {
-      save(path.join(directory, `${result.id}.json`), result);
+      save(path.join(run, `${result.id}.json`), result);
       results.push(result);
       console.log(`${result.id} ${result.status}${result.reason ? ` (${result.reason})` : ''}`);
     },
@@ -190,10 +191,10 @@ function livePilot(memory: PublishedMemory, executable: string, cliVersion: stri
       tree = track('tree-build', () => withWorkspace((workspace) => {
         const result = buildFrozenTree(workspace, executable, memory, corpus(memory, 300), launch('tree-300'));
         frozen = result.frozen;
-        if (frozen !== undefined) fs.writeFileSync(path.join(directory, 'frozen-tree-300.json'), frozen, { mode: 0o600 });
+        if (frozen !== undefined) fs.writeFileSync(path.join(run, 'frozen-tree-300.json'), frozen, { mode: 0o600, flag: 'wx' });
         return result.outcome;
       }));
-      save(path.join(directory, 'tree-build.json'), tree);
+      save(path.join(run, 'tree-build.json'), tree);
       return tree;
     },
   );
@@ -202,13 +203,13 @@ function livePilot(memory: PublishedMemory, executable: string, cliVersion: stri
   const treePaired = flat?.renderedMode === 'flat' && treeCell?.renderedMode === 'tree'
     && flat.corpusHash === treeCell.corpusHash && flat.taskHash === treeCell.taskHash;
   const summary = {
-    protocol: 2, cliVersion, profile, packageVersion: memory.metadata.version,
+    protocol: 2, run: path.basename(run), cliVersion, profile, packageVersion: memory.metadata.version,
     sessionsUsed: ledger.used(), stopped: stopped ?? null, tree: tree ?? null, results, nativeMemory,
     scaleComparison: treePaired ? { flat: flat?.targets, tree: treeCell?.targets } : 'unpaired',
     taskUsage: sessions.filter(({ cell }) => cell !== 'tree-300'),
     treeBuildUsage: sessions.filter(({ cell }) => cell === 'tree-300'),
   };
-  save(path.join(directory, 'summary.json'), summary);
+  save(path.join(run, 'summary.json'), summary);
   if (stopped !== undefined) process.exitCode = 1;
 }
 

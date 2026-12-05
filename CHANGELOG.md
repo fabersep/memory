@@ -2,6 +2,14 @@
 
 All notable changes to `@fabersep/memory`. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.8.0](https://github.com/fabersep/memory/compare/v0.7.1...v0.8.0) (2026-12-05)
+
+
+### Features
+
+* web Spaces tab, interactive space add, partial-word web search ([2f175f4](https://github.com/fabersep/memory/commit/2f175f43fc0ee45d1ea85522815f5d67e5c3536e))
+* web Spaces tab, interactive space add, partial-word web search ([997dbca](https://github.com/fabersep/memory/commit/997dbca9afabe07a3cbd36bd76cdd49cfb0d66a3))
+
 ## [0.7.1](https://github.com/fabersep/memory/compare/v0.7.0...v0.7.1) (2026-12-05)
 
 

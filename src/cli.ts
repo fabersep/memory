@@ -88,6 +88,7 @@ import {
   setSpaceEverywhere,
   setSpaceSubmitMode,
   stripRemoteCredentials,
+  validateSpaceName,
 } from './spaces.js';
 import {
   buildShareableBenchmark,
@@ -437,14 +438,14 @@ async function main(): Promise<number> {
     }
 
     if (sub === 'add') {
-      const name = positional[1];
-      if (!name) {
+      const interactive = isInteractive() && !flags.yes;
+      let name = positional[1];
+      if (!name && !interactive) {
         console.error(
-          'Usage: faber-memory space add <name> [--path <dir>] [--remote <url>] [--submit-mode auto|pr] [--everywhere] [--read-only] [--yes]',
+          'Usage: faber-memory space add [<name>] [--path <dir>] [--remote <url>] [--submit-mode auto|pr] [--everywhere] [--read-only] [--yes]',
         );
         return 1;
       }
-      const interactive = isInteractive() && !flags.yes;
       let folder = typeof flags.path === 'string' ? flags.path : undefined;
       let remote = typeof flags.remote === 'string' ? flags.remote : undefined;
       let submitMode =
@@ -453,30 +454,53 @@ async function main(): Promise<number> {
           : undefined;
       let everywhere = flags.everywhere === true ? true : undefined;
       const readOnly = Boolean(flags['read-only']);
+      let enableHere = false;
 
       if (interactive) {
         const prompter = createPrompter();
         try {
+          // 11 FR-03: the name is asked too, so `space add` alone is enough.
+          if (!name) {
+            console.log(c.bold('Add a space: rules for a team, a company or a client. Enter takes the [default].'));
+            for (let tries = 0; tries < 3 && !name; tries++) {
+              const ans = await prompter.ask('Name (lowercase letters, digits, dashes; e.g. acme): ');
+              const err = ans ? validateSpaceName(ans) : 'A name is needed.';
+              if (err) console.error(c.red(err));
+              else name = ans;
+            }
+            if (!name) return 1;
+          }
           const defaultFolder = getDefaultSpacePath(name);
           if (folder === undefined) {
             const ans = await prompter.ask(`1. Folder [${defaultFolder}]: `);
             folder = ans || defaultFolder;
           }
           if (remote === undefined) {
-            const ans = await prompter.ask('2. Git remote (Enter to skip for a local-only space): ');
+            const ans = await prompter.ask(
+              '2. Git remote to share it, e.g. git@github.com:acme/memory.git (Enter: this machine only): ',
+            );
             remote = ans || undefined;
           }
           if (submitMode === undefined) {
             if (remote) {
-              const ans = (await prompter.ask('3. Submit mode (auto/pr) [auto]: ')).toLowerCase();
+              const ans = (
+                await prompter.ask('3. Save changes directly (auto) or as a pull request (pr)? [auto]: ')
+              ).toLowerCase();
               submitMode = ans === 'pr' ? 'pr' : 'auto';
             } else {
               submitMode = 'auto';
             }
           }
           if (everywhere === undefined) {
-            const ans = (await prompter.ask('4. On everywhere? [y/N]: ')).toLowerCase();
+            const ans = (
+              await prompter.ask('4. On everywhere (every project)? No means only in projects you turn it on in [y/N]: ')
+            ).toLowerCase();
             everywhere = ans === 'y' || ans === 'yes';
+          }
+          // 11 FR-03: inside a project, offer to turn a not-everywhere space on here right away.
+          if (!everywhere && findGitRoot(process.cwd())) {
+            const ans = (await prompter.ask('5. Turn it on in this project now? [Y/n]: ')).toLowerCase();
+            enableHere = !(ans === 'n' || ans === 'no');
           }
         } finally {
           prompter.close();
@@ -508,6 +532,22 @@ async function main(): Promise<number> {
         }
         console.log(
           c.green(`Compiled global index (${comp.estimatedTokens}/${comp.budget} estimated tokens).`),
+        );
+      }
+      if (enableHere && res.space) {
+        const gitRoot = findGitRoot(process.cwd());
+        if (gitRoot) {
+          const en = enableSpaceInProject(config, res.space.name, gitRoot, homeDir);
+          for (const m of en.messages) console.log(c.green(m));
+          for (const e of en.errors) printErrorWithHelp(e);
+          if (en.ok && en.project) {
+            const synced = syncProjectIndexFilesForFolder(config, en.project.id, gitRoot, { homeDir });
+            for (const w of synced.warnings) console.warn(c.yellow(`Warning: ${w}`));
+          }
+        }
+      } else if (res.space && !res.space.everywhere) {
+        console.log(
+          c.dim(`Next: run "faber-memory space enable ${res.space.name}" inside a project to use its rules there.`),
         );
       }
       return 0;
@@ -1865,7 +1905,7 @@ Commands:
   setup --team <git-url|org/repo> [--path <dir>] [--submit-mode auto|pr]   (adds a space named team, on everywhere)
   setup --read-only <git-url> [path]     (a host that only reads, e.g. a server)
   space [list]                           (inside a project: spaces and where they are on)
-  space add <name> [--path <dir>] [--remote <url>] [--submit-mode auto|pr] [--everywhere] [--read-only] [--yes]
+  space add [<name>] [--path <dir>] [--remote <url>] [--submit-mode auto|pr] [--everywhere] [--read-only] [--yes]
   space set <name> everywhere on|off | space set <name> submit-mode auto|pr
   space enable|disable <name>            (run inside a project)
   space remove <name>

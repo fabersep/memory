@@ -9,17 +9,7 @@ import { getCompiledL0Path, getHomeDir, loadConfig } from './config.js';
 import { getActiveDirectSaves, undoDirectSave } from './direct-save.js';
 import { runDoctor } from './doctor.js';
 import { serializeEntryMarkdown } from './frontmatter.js';
-import {
-  buildCompareUrl,
-  createThrowawayWorktree,
-  getDefaultBranch,
-  getRemoteUrl,
-  gitCommitFiles,
-  gitPullFfOnly,
-  gitSync,
-  isBranchProtectionRejection,
-  removeThrowawayWorktree,
-} from './git.js';
+import { getRemoteUrl, gitCommitFiles, gitSync } from './git.js';
 import { scanHygiene } from './hygiene.js';
 import {
   getAheadInfo,
@@ -66,7 +56,7 @@ import {
   SummaryTree,
   validateTree,
 } from './summary-tree/index.js';
-import { startMove } from './move.js';
+import { commitEntryToSpace, removeEntryFromSpace, startMove } from './move.js';
 import {
   refreshAllRememberedProjectIndexes,
   syncProjectIndexFilesForFolder,
@@ -83,7 +73,7 @@ import {
   stripRemoteCredentials,
 } from './spaces.js';
 import { computeStats } from './stats.js';
-import { loadAllScopes, loadSpaceFromHead, resolveProjectRoot } from './store.js';
+import { LoadedAllScopes, loadAllScopes, loadSpaceFromHead, resolveProjectRoot } from './store.js';
 import { saveConfig } from './config.js';
 import {
   EntryStatus,
@@ -92,6 +82,8 @@ import {
   MemoryEntry,
   Proposal,
   Scope,
+  SearchResultItem,
+  UserConfig,
   VALID_L0_MODES,
   VALID_STATUSES,
   VALID_TYPES,
@@ -267,6 +259,56 @@ function isValidType(s: string): s is EntryType {
 
 function isValidStatus(s: string): s is EntryStatus {
   return (VALID_STATUSES as readonly string[]).includes(s);
+}
+
+/**
+ * 11 FR-15: finds the entry a web request names. With a space name the entry is read from that
+ * space even when it is not active in the server's folder; without one, from the active scopes.
+ */
+function findRequestedEntry(
+  config: UserConfig,
+  cwd: string | undefined,
+  scope: Scope,
+  id: string,
+  spaceName: string,
+): { entry: MemoryEntry | undefined; loaded: LoadedAllScopes } {
+  const loaded = loadAllScopes(config, resolveProjectRoot(undefined, cwd));
+  if (spaceName && scope !== 'project') {
+    const sp = findSpaceByName(config, spaceName);
+    const entry = sp ? loadSpaceFromHead(sp).entries.find((e) => e.id === id) : undefined;
+    return { entry, loaded };
+  }
+  return { entry: loaded.allEntries.find((e) => e.scope === scope && e.id === id), loaded };
+}
+
+/** 04 FR-08: lower-cases and drops accents so "turk" finds "Türkçe" and "Turkish". */
+export function foldForPartialSearch(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\u0131/g, 'i');
+}
+
+/**
+ * 04 FR-08: entries in which every query word (two letters or more) appears inside the id,
+ * summary, tags, aliases or body, also as part of a longer word. Used after BM25 in the web UI.
+ */
+export function partialMatchEntries(entries: MemoryEntry[], query: string): MemoryEntry[] {
+  const words = foldForPartialSearch(query)
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => w.length >= 2);
+  if (words.length === 0) return [];
+  const hits: { e: MemoryEntry; inHead: boolean }[] = [];
+  for (const e of entries) {
+    const head = foldForPartialSearch([e.id, e.summary, (e.tags || []).join(' '), (e.aliases || []).join(' ')].join(' '));
+    const all = head + ' ' + foldForPartialSearch(e.body || '');
+    if (words.every((w) => all.includes(w))) {
+      hits.push({ e, inHead: words.every((w) => head.includes(w)) });
+    }
+  }
+  hits.sort((a, b) => (a.inHead !== b.inHead ? (a.inHead ? -1 : 1) : a.e.id < b.e.id ? -1 : a.e.id > b.e.id ? 1 : 0));
+  return hits.map((h) => h.e);
 }
 
 function isValidL0Mode(s: string): s is L0Mode {
@@ -697,6 +739,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
             addedDirectly: e.scope === 'personal' && direct.has(e.id),
             id: e.id,
             scope: e.scope,
+            space: e.space,
             type: e.type,
             status: e.status,
             l0: e.l0,
@@ -921,12 +964,27 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
 
         const index = new BM25Index();
         index.rebuild(pool, []);
-        const results = index.search(q, {
+        const results: SearchResultItem[] = index.search(q, {
           scope: !spaceFilter && scopeFilter && isValidScope(scopeFilter) ? scopeFilter : undefined,
           space: spaceFilter || undefined,
           type: typeFilter && isValidType(typeFilter) ? typeFilter : undefined,
           limit: 100,
         });
+        // 04 FR-08: then entries that contain the typed text inside a longer word ("turk" -> "Turkish").
+        const seenKeys = new Set(results.map((r) => `${r.space || r.scope}:${r.id}`));
+        const partialPool = pool.filter((e) => {
+          if (e.status !== 'active') return false;
+          if (!spaceFilter && scopeFilter && isValidScope(scopeFilter) && e.scope !== scopeFilter) return false;
+          if (typeFilter && isValidType(typeFilter) && e.type !== typeFilter) return false;
+          return true;
+        });
+        for (const e of partialMatchEntries(partialPool, q)) {
+          if (results.length >= 100) break;
+          const key = `${e.space || e.scope}:${e.id}`;
+          if (seenKeys.has(key)) continue;
+          seenKeys.add(key);
+          results.push({ id: e.id, scope: e.scope, space: e.space, type: e.type, summary: e.summary, tags: e.tags });
+        }
         const direct = getActiveDirectSaves(homeDir);
         const entryByKey = new Map<string, MemoryEntry>();
         for (const e of pool) {
@@ -967,8 +1025,13 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           return;
         }
         const config = loadConfig(homeDir);
-        const loaded = loadAllScopes(config, resolveProjectRoot(undefined, cwd));
-        const existing = loaded.allEntries.find((e) => e.scope === scope && e.id === id);
+        const { entry: existing, loaded } = findRequestedEntry(
+          config,
+          cwd,
+          scope,
+          id,
+          url.searchParams.get('space') || '',
+        );
         if (!existing) {
           sendJson(res, 404, { error: `Memory entry "${scope}/${id}" not found.` });
           return;
@@ -1055,43 +1118,32 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           fs.writeFileSync(absFile, content, 'utf8');
           message = `Updated ${existing.filePath} in project working tree. Run "git add ${existing.filePath} && git commit" to activate.`;
         } else {
-          const teamRoot = config.roots.team;
-          if (!teamRoot) {
-            sendJson(res, 400, { error: 'Team memory root is not configured.' });
+          // 11 FR-15: an entry of a named space is written through that space's own folder and submit mode.
+          const sp = findSpaceByName(config, existing.space || 'team');
+          if (!sp) {
+            sendJson(res, 400, { error: `Space "${existing.space || 'team'}" is not configured on this machine.` });
             return;
           }
-          const defaultBranch = teamRoot.defaultBranch || getDefaultBranch(teamRoot.path);
-          const submitMode = teamRoot.submitMode || 'auto';
-          const worktreeDir = createThrowawayWorktree(teamRoot.path, defaultBranch);
-          try {
-            const absFile = path.join(worktreeDir, existing.filePath);
-            fs.mkdirSync(path.dirname(absFile), { recursive: true });
-            fs.writeFileSync(absFile, content, 'utf8');
-            gitCommitFiles(worktreeDir, [existing.filePath], `memory: update ${existing.id}`);
-            const prBranch = `memory/edit-${existing.id}-${Date.now().toString(36)}`;
-            if (submitMode === 'pr') {
-              const pushPr = gitSync(['-C', worktreeDir, 'push', 'origin', `HEAD:refs/heads/${prBranch}`]);
-              if (!pushPr.ok) throw new Error(pushPr.stderr.trim() || 'Team PR push failed.');
-              const compareUrl = buildCompareUrl(getRemoteUrl(teamRoot.path), defaultBranch, prBranch);
-              message = `Pushed team update branch ${prBranch}: ${compareUrl}`;
-            } else {
-              const pushDirect = gitSync(['-C', worktreeDir, 'push', 'origin', `HEAD:${defaultBranch}`]);
-              if (pushDirect.ok) {
-                await gitPullFfOnly(teamRoot.path, 5000);
-                compileGlobalL0(config, { homeDir });
-                message = `Updated and pushed ${existing.id} to team ${defaultBranch}.`;
-              } else if (isBranchProtectionRejection(pushDirect.stderr)) {
-                const pushPr = gitSync(['-C', worktreeDir, 'push', 'origin', `HEAD:refs/heads/${prBranch}`]);
-                if (!pushPr.ok) throw new Error(pushPr.stderr.trim() || 'Team PR fallback push failed.');
-                const compareUrl = buildCompareUrl(getRemoteUrl(teamRoot.path), defaultBranch, prBranch);
-                message = `Branch protection active; pushed PR branch ${prBranch}: ${compareUrl}`;
-              } else {
-                throw new Error(pushDirect.stderr.trim() || 'Team push failed.');
-              }
-            }
-          } finally {
-            removeThrowawayWorktree(teamRoot.path, worktreeDir);
+          if (sp.readOnly) {
+            sendJson(res, 403, { error: `Space "${sp.name}" is read-only on this machine.` });
+            return;
           }
+          const r = commitEntryToSpace(
+            sp,
+            existing.id,
+            content,
+            `memory: update ${existing.id}`,
+            existing.filePath,
+            'memory/edit',
+          );
+          if (r.error) throw new Error(r.error);
+          if (r.live) {
+            compileGlobalL0(config, { homeDir });
+            refreshAllRememberedProjectIndexes(config, { homeDir });
+          }
+          message = r.live
+            ? `Updated ${existing.id} in ${getSpaceDisplayName(sp)}. ${r.messages.join(' ')}`.trim()
+            : r.messages.join(' ');
         }
 
         const aheadInfo = config.roots.personal
@@ -1148,8 +1200,13 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           return;
         }
         const config = loadConfig(homeDir);
-        const loaded = loadAllScopes(config, resolveProjectRoot(undefined, cwd));
-        const existing = loaded.allEntries.find((e) => e.scope === scope && e.id === id);
+        const { entry: existing, loaded } = findRequestedEntry(
+          config,
+          cwd,
+          scope,
+          id,
+          url.searchParams.get('space') || '',
+        );
         if (!existing) {
           sendJson(res, 404, { error: `Memory entry "${scope}/${id}" not found.` });
           return;
@@ -1193,43 +1250,25 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           }
           message = `Removed ${existing.filePath} from project working tree. Run "git rm ${existing.filePath} && git commit" to finalize.`;
         } else {
-          const teamRoot = config.roots.team;
-          if (!teamRoot) {
-            sendJson(res, 400, { error: 'Team memory root is not configured.' });
+          // 11 FR-15: an entry of a named space is removed through that space's own folder and submit mode.
+          const sp = findSpaceByName(config, existing.space || 'team');
+          if (!sp) {
+            sendJson(res, 400, { error: `Space "${existing.space || 'team'}" is not configured on this machine.` });
             return;
           }
-          const defaultBranch = teamRoot.defaultBranch || getDefaultBranch(teamRoot.path);
-          const submitMode = teamRoot.submitMode || 'auto';
-          const worktreeDir = createThrowawayWorktree(teamRoot.path, defaultBranch);
-          try {
-            const rmRes = gitSync(['-C', worktreeDir, 'rm', '--', existing.filePath]);
-            if (!rmRes.ok) throw new Error(`git rm failed: ${rmRes.stderr.trim()}`);
-            const commitRes = gitSync(['-C', worktreeDir, 'commit', '-m', `memory: delete ${existing.id}`]);
-            if (!commitRes.ok) throw new Error(`git commit failed: ${commitRes.stderr.trim()}`);
-            const prBranch = `memory/delete-${existing.id}-${Date.now().toString(36)}`;
-            if (submitMode === 'pr') {
-              const pushPr = gitSync(['-C', worktreeDir, 'push', 'origin', `HEAD:refs/heads/${prBranch}`]);
-              if (!pushPr.ok) throw new Error(pushPr.stderr.trim() || 'Team PR push failed.');
-              const compareUrl = buildCompareUrl(getRemoteUrl(teamRoot.path), defaultBranch, prBranch);
-              message = `Pushed team delete branch ${prBranch}: ${compareUrl}`;
-            } else {
-              const pushDirect = gitSync(['-C', worktreeDir, 'push', 'origin', `HEAD:${defaultBranch}`]);
-              if (pushDirect.ok) {
-                await gitPullFfOnly(teamRoot.path, 5000);
-                compileGlobalL0(config, { homeDir });
-                message = `Deleted ${existing.id} from team ${defaultBranch}.`;
-              } else if (isBranchProtectionRejection(pushDirect.stderr)) {
-                const pushPr = gitSync(['-C', worktreeDir, 'push', 'origin', `HEAD:refs/heads/${prBranch}`]);
-                if (!pushPr.ok) throw new Error(pushPr.stderr.trim() || 'Team PR fallback push failed.');
-                const compareUrl = buildCompareUrl(getRemoteUrl(teamRoot.path), defaultBranch, prBranch);
-                message = `Branch protection active; pushed delete PR branch ${prBranch}: ${compareUrl}`;
-              } else {
-                throw new Error(pushDirect.stderr.trim() || 'Team push failed.');
-              }
-            }
-          } finally {
-            removeThrowawayWorktree(teamRoot.path, worktreeDir);
+          if (sp.readOnly) {
+            sendJson(res, 403, { error: `Space "${sp.name}" is read-only on this machine.` });
+            return;
           }
+          const r = removeEntryFromSpace(sp, existing.id, `memory: delete ${existing.id}`, 'memory/delete');
+          if (r.error) throw new Error(r.error);
+          if (r.removed) {
+            compileGlobalL0(config, { homeDir });
+            refreshAllRememberedProjectIndexes(config, { homeDir });
+          }
+          message = r.removed
+            ? `Deleted ${existing.id} from ${getSpaceDisplayName(sp)}.`
+            : r.messages.join(' ');
         }
 
         const aheadInfo = config.roots.personal
@@ -1284,8 +1323,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           return;
         }
         const config = loadConfig(homeDir);
-        const loaded = loadAllScopes(config, resolveProjectRoot(undefined, cwd));
-        const entry = loaded.allEntries.find((e) => e.scope === scope && e.id === id);
+        const { entry } = findRequestedEntry(config, cwd, scope, id, url.searchParams.get('space') || '');
         if (!entry) {
           sendJson(res, 404, { error: `Memory entry "${scope}/${id}" not found.` });
           return;

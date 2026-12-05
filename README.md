@@ -4,7 +4,7 @@
 [![tests](https://github.com/fabersep/memory/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/fabersep/memory/actions/workflows/test.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 
-**One memory for every AI coding agent you use, on every machine you use it. Agents propose, you approve, Git keeps it.**
+**One memory for every AI tool you use.** Claude Code, Antigravity, Codex and Cursor on your computer work from the same approved rules, on every machine you use. Working in a team? Share the same memory with everyone on it. Agents propose, you approve, Git keeps it.
 
 <p align="center">
   <img src="docs/assets/one-memory-hero.svg" alt="One memory for every AI tool: FaberSEP Memory in the center, connected to Claude Code, Antigravity, Cursor, Codex, Claude Desktop, agents on a server, teammates and any MCP client." width="920">
@@ -14,38 +14,25 @@
 
 ## Why it exists
 
-AI coding agents remember things now. Claude Code writes its own memory files, Antigravity keeps its own knowledge, Cursor has rules. But each one remembers **for itself, on one machine**.
+AI coding agents remember things now. Claude Code writes its own memory files, Antigravity keeps its own knowledge, Cursor has rules. But each one remembers **for itself, for one person, on one machine**.
 
-FaberSEP Memory started from a common setup: several AI tools on a workstation, plus agents running unattended on a server. Without a shared layer, a rule settled with one tool stays unknown to the others, and every machine drifts on its own. FaberSEP Memory gives all of them **one** memory: a rule approved once is known to every tool on every machine, and nothing becomes a rule without the owner's approval.
+So a rule you settle with one tool stays unknown to the others. The agents on your server drift away from the ones on your laptop. And your teammate's agent repeats the mistake yours has already learned not to make.
+
+FaberSEP Memory gives all of them **one** memory. A rule approved once reaches every tool on every machine, and through a shared space every person on the team, whatever tool each of them uses. Nothing becomes a rule until someone approves it.
 
 ## How it differs from an agent's built-in memory
 
 | | Built-in agent memory | FaberSEP Memory |
 | :--- | :--- | :--- |
 | **Who can read it** | The one tool that wrote it | Claude Code, Antigravity, Codex, Cursor, Claude Desktop |
+| **Who shares it** | One person | You alone, or your whole team through a shared space, on everywhere or only in the projects you choose |
 | **Where it lives** | One machine | A Git repo you can clone to any machine, a server included (read-only there) |
 | **Who writes it** | The agent, silently | What you tell it to remember is saved at once; what the agent decides on its own waits for your approval |
 | **History and undo** | Usually none | Every change is a Git commit |
-| **Recover an overwritten instruction file** | Depends on the tool | Restore a saved local version with one command |
-| **Team and client rules** | Not shareable | Separate spaces, on everywhere or only in the projects you choose |
 | **Context loading** | Depends on the agent and its memory layout | A short index at the start of each chat; details only when needed |
+| **Recover an overwritten instruction file** | Depends on the tool | Restore a saved local version with one command |
 
 If you use one tool on one machine and are happy with its memory, you don't need this.
-
-## Your instruction files are backed up
-
-Your global instruction files (`~/.claude/CLAUDE.md` for Claude Code, `~/.gemini/GEMINI.md` for Antigravity) hold rules you wrote yourself. If an agent overwrites, empties or deletes one without asking, you don't lose it: FaberSEP Memory keeps earlier versions on your machine and, at the next session, tells the agent to let you know.
-
-```bash
-faber-memory history                  # what changed, per tool
-faber-memory restore claude-code      # review the difference, confirm to bring it back
-```
-
-The copies stay on your computer; they never go into your memory repository. Codex's `~/.codex/AGENTS.md` is not covered yet. Details: [Recover global instruction files](docs/guide.md#recover-global-instruction-files).
-
-## How memory scales
-
-The more rules you keep, the more it saves. At 300 rules, an agent started with about **90% fewer memory tokens** than loading one big rules file, and about **80% fewer** after looking one rule up. With 20 rules, one plain file was still cheaper. [Method and full results](docs/benchmark.md)
 
 ## Get started
 
@@ -75,6 +62,17 @@ Either way, every connected tool knows it from its next new chat.
 
 Already have rules in `AGENTS.md`, `CLAUDE.md` or Cursor rules? [Import them](docs/guide.md#importing-existing-notes); they go through the same review.
 
+## One memory for the whole team
+
+Your own rules live in **Personal (default)** and go with you everywhere. Rules for a team, a company or a client go in a **space** of their own: a Git repository the whole team shares. Each space is on either everywhere or only in the projects where it applies.
+
+```bash
+faber-memory space add             # asks for a name, a folder and the team's Git remote, with defaults
+faber-memory space enable acme     # inside a project: acme rules apply here only
+```
+
+You can do the same in the **Spaces** tab of `faber-memory web`. A shared space can require a pull request for every change, so one approved rule reaches every teammate, whatever tool each person uses. See [Spaces](docs/guide.md#spaces).
+
 ## Everyday commands
 
 | You want to | Run |
@@ -84,17 +82,6 @@ Already have rules in `AGENTS.md`, `CLAUDE.md` or Cursor rules? [Import them](do
 | Get rules from your other machines | `faber-memory sync` |
 | Check that everything is connected | `faber-memory doctor` |
 | Bring back an instruction file an agent overwrote | `faber-memory restore <tool>` |
-
-## Personal, team and client rules
-
-Your own rules live in **Personal (default)** and go with you everywhere. Rules for a company, a team or a client go in a **space** of their own, which you turn on either everywhere or only in the projects where they apply:
-
-```bash
-faber-memory space add acme --remote git@github.com:acme/memory.git
-faber-memory space enable acme     # inside a project: acme rules apply here only
-```
-
-A shared space can require a pull request for every change, so one approved rule reaches every teammate, whatever tool each person uses. See [Spaces](docs/guide.md#spaces).
 
 ## More than one machine
 
@@ -107,6 +94,11 @@ faber-memory init                                                  # then connec
 ```
 
 A server only reads; you approve on your main machine. To move your list of spaces to a new machine, use `faber-memory config export` and `config import`. See [Personal remote and a second machine](docs/guide.md#personal-remote-and-a-second-machine).
+
+## Also included
+
+- **Your instruction files are backed up.** If an agent overwrites or empties `~/.claude/CLAUDE.md` or `~/.gemini/GEMINI.md`, FaberSEP Memory keeps the earlier versions on your machine, tells you at the next session, and `faber-memory restore claude-code` brings the file back. [Recover global instruction files](docs/guide.md#recover-global-instruction-files)
+- **It scales with you.** At 300 rules an agent started with about 90% fewer memory tokens than with one big rules file; with only 20 rules a plain file is still cheaper. [Method and full results](docs/benchmark.md)
 
 ---
 

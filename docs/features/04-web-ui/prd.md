@@ -3,12 +3,12 @@ id: feature.web-ui.prd
 type: prd
 feature: web-ui
 status: approved
-last_updated: 2026-11-30
+last_updated: 2026-12-05
 ---
 
 # FaberSEP Memory v0.4: Local Web UI (`review --web` / `web`) — Product Requirements Document (PRD)
 
-> **Approved 2026-11-30.** Defines the intended behavior, user goals, functional requirements (`FR-01`–`FR-07`), boundaries, and edge cases for the optional local web UI (**WHAT** and **WHY**). Builds on `01-core-memory` (`FR-04`, `FR-05`, `FR-06`), `02-metrics-and-stats` (`FR-03`, `FR-06`), and `03-personal-remote` (`FR-02`, `FR-03`, `FR-05`). Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md) (`WUI-` prefix).
+> **Approved 2026-11-30.** Defines the intended behavior, user goals, functional requirements (`FR-01`–`FR-08`), boundaries, and edge cases for the optional local web UI (**WHAT** and **WHY**). Builds on `01-core-memory` (`FR-04`, `FR-05`, `FR-06`), `02-metrics-and-stats` (`FR-03`, `FR-06`), and `03-personal-remote` (`FR-02`, `FR-03`, `FR-05`). Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md) (`WUI-` prefix).
 
 ---
 
@@ -94,6 +94,7 @@ The terminal `faber-memory review` flow works well for quick keyboard-driven ses
 - The **Browse** view loads active entries from committed `HEAD` across all configured roots (`team`, `personal`, and active `project` when launched inside a project repo).
 - Users can filter entries by scope (`all`, `team`, `personal`, `project`), type (`rule`, `decision`, `lesson`, `preference`, `reference`), status (`active`, `deprecated`, `superseded`), and L0 inclusion (`line`/`body` vs `none`).
 - A search input queries the same pure-JS BM25 index used by MCP `memory_search`, returning ranked matches with scope, type, summary, tags, and shadowed/pending badges.
+- Since feature 11, the scope filter is a space filter: "Active here (all spaces)", each space by its display name, and "This project". Picking a space shows its entries even when it is not on in the folder the server runs in (11 FR-15).
 - Selecting an entry opens a detail view showing its full Markdown content, frontmatter fields (`id`, `scope`, `type`, `status`, startup loading mode, `tags`, `last_verified`, `superseded_by`), outgoing links, and any shadowed warning.
 - When not in read-only mode, users can **Edit** or **Delete** an existing entry directly from the Browse detail view:
   - **Edit** (`POST /api/memories/:scope/:id/edit`): updates summary, type, tags, startup loading mode, status, and body; runs the deterministic hygiene scan first (blocking secrets or machine paths with redacted findings), writes and commits per scope (`personal` commit + atomic startup-index recompile + `pushMode` handling; `team` throwaway worktree push or PR branch; `project` uncommitted file in `.faber/memory/` with commit guidance).
@@ -120,6 +121,11 @@ The terminal `faber-memory review` flow works well for quick keyboard-driven ses
 - Plain-language labels throughout the UI: avoid internal jargon such as "L0" (use user-facing terms like "Startup budget" / "Session loading": 1-line at startup, full note at startup, or search only), and provide inline helper descriptions and `?` info tooltips for technical form fields (`Category` / `type` and `Session loading` / `l0`).
 - Keyboard shortcuts in the Review view (`a` approve, `r` reject, `s` skip, `e` edit, `j`/`k` next/prev) that never fire while typing inside an input or textarea.
 - Every view handles empty states gracefully (e.g., zero pending proposals, zero configured roots, zero metrics recorded) with clear next-step hints.
+
+### FR-08: Partial-word search in the web UI
+- After the BM25 matches, the Browse search adds the entries in which every typed word of two letters or more appears inside the id, summary, tags, aliases or body, also as part of a longer word (`turk` finds "Turkish").
+- The comparison ignores letter case and accents (`turk` also finds "Türkçe"; dotless `ı` counts as `i`).
+- BM25 matches come first; partial matches follow, those matching in the id, summary, tags or aliases before those matching only in the body. The same filters (space, category) apply. MCP `memory_search` is unchanged.
 
 ---
 

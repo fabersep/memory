@@ -43,6 +43,9 @@ export function getWebIndexHtml(): string {
           <button class="tab" data-view="browse" role="tab" aria-selected="false">
             Browse <span id="tab-browse-count" class="tab-badge">0</span>
           </button>
+          <button class="tab" data-view="spaces" role="tab" aria-selected="false">
+            Spaces <span id="tab-spaces-count" class="tab-badge">0</span>
+          </button>
           <button class="tab" data-view="health" role="tab" aria-selected="false">
             Health <span id="tab-health-dot" class="status-dot"></span>
           </button>
@@ -85,11 +88,8 @@ export function getWebIndexHtml(): string {
       <section id="view-browse" class="view hidden" aria-label="Browse Active Memories">
         <div class="browse-controls">
           <input id="search-input" class="input search-input" type="search" placeholder="Search memories..." autocomplete="off">
-          <select id="filter-scope" class="select" aria-label="Filter by scope">
-            <option value="">All scopes</option>
-            <option value="team">Team</option>
-            <option value="personal">Personal</option>
-            <option value="project">Project</option>
+          <select id="filter-space" class="select" aria-label="Filter by space">
+            <option value="">Active here (all spaces)</option>
           </select>
           <select id="filter-type" class="select" aria-label="Filter by category">
             <option value="">All categories</option>
@@ -116,6 +116,51 @@ export function getWebIndexHtml(): string {
           <article id="memory-detail" class="memory-detail">
             <div class="empty-state">Select a memory entry to inspect, edit, or delete it.</div>
           </article>
+        </div>
+      </section>
+
+      <!-- SPACES VIEW (11 FR-15) -->
+      <section id="view-spaces" class="view hidden" aria-label="Spaces and Projects">
+        <p class="kpi-sub">Personal (default) is always on. A space for a team, company or client is on <strong>everywhere</strong> or only in the projects you turn it on for below.</p>
+        <div id="spaces-list" class="spaces-grid"></div>
+        <div class="health-grid">
+          <section class="panel">
+            <div class="panel-header"><h2>Projects</h2></div>
+            <p class="kpi-sub">Projects this machine has seen. Tick a space to use its rules in that project.</p>
+            <div id="projects-list"></div>
+          </section>
+          <section class="panel">
+            <div class="panel-header"><h2>Add a space</h2></div>
+            <form id="space-add-form" class="space-form">
+              <div id="space-add-error" class="alert alert-danger hidden"></div>
+              <label class="field">
+                <span>Name</span>
+                <input id="space-add-name" class="input" type="text" placeholder="acme" required>
+                <span class="field-hint">Lowercase letters, digits and dashes.</span>
+              </label>
+              <label class="field">
+                <span>Folder</span>
+                <input id="space-add-folder" class="input" type="text" placeholder="~/.faber/spaces/&lt;name&gt;">
+                <span class="field-hint">Leave empty for the default folder.</span>
+              </label>
+              <label class="field">
+                <span>Git remote</span>
+                <input id="space-add-remote" class="input" type="text" placeholder="git@github.com:acme/memory.git">
+                <span class="field-hint">Leave empty for a space on this machine only. Shared spaces need one.</span>
+              </label>
+              <label class="field">
+                <span>How changes are saved</span>
+                <select id="space-add-submit" class="select">
+                  <option value="auto">Directly (auto)</option>
+                  <option value="pr">As a pull request (pr, needs a remote)</option>
+                </select>
+              </label>
+              <label class="check-row"><input id="space-add-everywhere" type="checkbox"> On everywhere (every project, every chat)</label>
+              <div class="modal-footer">
+                <button type="submit" id="btn-space-add" class="btn btn-primary">Add space</button>
+              </div>
+            </form>
+          </section>
         </div>
       </section>
 
@@ -246,6 +291,11 @@ export function getWebIndexHtml(): string {
               <option value="superseded">Superseded</option>
             </select>
           </div>
+        </div>
+        <div id="edit-space-wrap" class="field hidden">
+          <label for="edit-space">Space</label>
+          <select id="edit-space" class="select"></select>
+          <span class="field-hint">Pick another space to move this memory there.</span>
         </div>
         <label class="field">
           <span>Markdown Body</span>
@@ -609,6 +659,18 @@ kbd {
 .field-hint { font-size: 11.5px; font-weight: 400; color: var(--text-muted); line-height: 1.35; }
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (max-width: 640px) { .field-row { grid-template-columns: 1fr; } }
+.spaces-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin: 12px 0 16px; }
+.space-card { border: 1px solid var(--border); background: var(--surface); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.space-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; }
+.space-card-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.space-form { display: flex; flex-direction: column; gap: 10px; }
+.check-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.project-row { padding: 8px 0; border-bottom: 1px solid var(--border); }
+.project-row:last-child { border-bottom: none; }
+.project-id { font-family: var(--font-mono); font-size: 12.5px; word-break: break-all; }
+.project-spaces { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; }
+.target-space { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); }
+.target-space .select { padding: 2px 6px; font-size: 12px; }
 
 .info-tip {
   position: relative; display: inline-flex; align-items: center; justify-content: center;
@@ -666,6 +728,8 @@ export function getWebClientJs(): string {
     selectedMemoryEntry: null,
     health: null,
     searchTimer: null,
+    spaces: [],
+    projects: [],
   };
 
   const $ = (id) => document.getElementById(id);
@@ -772,7 +836,7 @@ export function getWebClientJs(): string {
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-selected', String(active));
     });
-    ['review', 'browse', 'health', 'tree'].forEach((v) => {
+    ['review', 'browse', 'spaces', 'health', 'tree'].forEach((v) => {
       const el = $('view-' + v);
       if (el) el.classList.toggle('hidden', v !== view);
     });
@@ -781,6 +845,9 @@ export function getWebClientJs(): string {
     }
     if (view === 'tree') {
       loadTreeView();
+    }
+    if (view === 'spaces') {
+      loadSpaces().catch((e) => showBanner('danger', e.message));
     }
   }
 
@@ -877,6 +944,193 @@ export function getWebClientJs(): string {
     return '<span class="pill ' + cls + '">' + escapeHtml(scope) + '</span>';
   }
 
+  function spaceLabel(name) {
+    const sp = state.spaces.find((x) => x.name === name);
+    return sp ? sp.label : name;
+  }
+
+  // 11 FR-15: entries and proposals show their space by its display name.
+  function entryPill(m) {
+    if (!m || m.scope === 'project' || !m.space) return scopePill(m ? m.scope : '');
+    const cls = m.scope === 'personal' ? 'pill-personal' : 'pill-team';
+    return '<span class="pill ' + cls + '">' + escapeHtml(spaceLabel(m.space)) + '</span>';
+  }
+
+  function spaceQs(space) {
+    return space ? '?space=' + encodeURIComponent(space) : '';
+  }
+
+  function activationText(s) {
+    if (s.isDefault || s.everywhere) return 'On everywhere';
+    const n = (s.enabledProjects || []).length;
+    if (n === 0) return 'Off: not on in any project yet';
+    return 'On in ' + n + ' project' + (n === 1 ? '' : 's');
+  }
+
+  function syncText(s) {
+    if (s.syncState === 'local') return 'On this machine only';
+    if (s.syncState === 'unpushed') return s.ahead + ' change(s) not pushed';
+    return 'Up to date';
+  }
+
+  async function loadSpaces() {
+    const results = await Promise.all([apiGet('/api/spaces'), apiGet('/api/projects')]);
+    state.spaces = results[0].spaces || [];
+    state.projects = results[1].projects || [];
+    $('tab-spaces-count').textContent = String(state.spaces.length);
+    fillSpaceFilter();
+    renderSpaces();
+    renderProjects();
+  }
+
+  function fillSpaceFilter() {
+    const sel = $('filter-space');
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">Active here (all spaces)</option>' +
+      state.spaces.map((s) => '<option value="' + escapeHtml(s.name) + '">' + escapeHtml(s.label) + '</option>').join('') +
+      '<option value="project">This project (.faber/memory)</option>';
+    const values = Array.from(sel.options).map((o) => o.value);
+    sel.value = values.includes(cur) ? cur : '';
+  }
+
+  function renderSpaces() {
+    const box = $('spaces-list');
+    const dis = state.readOnly ? ' disabled' : '';
+    $('btn-space-add').disabled = state.readOnly;
+    box.innerHTML = state.spaces.map((s) => {
+      const locked = s.isDefault ? '<span class="pill pill-muted" title="The default space cannot be turned off or removed">default</span>' : '';
+      const submit = s.isDefault
+        ? '<span class="kpi-sub">Saving: ' + escapeHtml(s.submitMode) + '</span>'
+        : '<label class="target-space">Saving <select class="select" data-space-submit="' + escapeHtml(s.name) + '"' + dis + '>' +
+            '<option value="auto"' + (s.submitMode === 'auto' ? ' selected' : '') + '>directly (auto)</option>' +
+            (s.remote ? '<option value="pr"' + (s.submitMode === 'pr' ? ' selected' : '') + '>as a pull request (pr)</option>' : '') +
+          '</select></label>';
+      const actions = '<div class="space-card-actions">' +
+        '<button class="btn btn-secondary" data-space-show="' + escapeHtml(s.name) + '">Show entries</button>' +
+        (s.isDefault ? '' :
+          '<button class="btn btn-secondary" data-space-everywhere="' + escapeHtml(s.name) + '" data-on="' + (s.everywhere ? '0' : '1') + '"' + dis + '>' +
+            (s.everywhere ? 'Only in chosen projects' : 'Turn on everywhere') + '</button>' +
+          '<button class="btn btn-reject" data-space-remove="' + escapeHtml(s.name) + '"' + dis + '>Remove</button>') +
+        '</div>';
+      return '<article class="space-card">' +
+          '<div class="space-card-head"><span>' + escapeHtml(s.label) + '</span>' + locked + '</div>' +
+          '<div class="kpi-sub">' + s.activeEntries + ' active entr' + (s.activeEntries === 1 ? 'y' : 'ies') + ' &middot; ' + escapeHtml(activationText(s)) + '</div>' +
+          '<div class="kpi-sub">Remote: ' + escapeHtml(s.remote || 'none') + ' &middot; ' + escapeHtml(syncText(s)) + (s.readOnly ? ' &middot; read-only' : '') + '</div>' +
+          '<div class="kpi-sub mono-id" title="Folder">' + escapeHtml(s.path) + '</div>' +
+          submit +
+          actions +
+        '</article>';
+    }).join('');
+
+    box.querySelectorAll('[data-space-show]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        fillSpaceFilter();
+        $('filter-space').value = btn.dataset.spaceShow;
+        setView('browse');
+        loadMemories().catch((e) => showBanner('danger', e.message));
+      });
+    });
+    box.querySelectorAll('[data-space-everywhere]').forEach((btn) => {
+      btn.addEventListener('click', () => spaceAction(
+        '/api/spaces/' + encodeURIComponent(btn.dataset.spaceEverywhere) + '/set',
+        { everywhere: btn.dataset.on === '1' },
+        btn.dataset.on === '1' ? 'Space is now on everywhere.' : 'Space is now on only in the projects you choose.',
+      ));
+    });
+    box.querySelectorAll('[data-space-submit]').forEach((sel) => {
+      sel.addEventListener('change', () => spaceAction(
+        '/api/spaces/' + encodeURIComponent(sel.dataset.spaceSubmit) + '/set',
+        { submitMode: sel.value },
+        'Saving mode changed.',
+      ));
+    });
+    box.querySelectorAll('[data-space-remove]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const name = btn.dataset.spaceRemove;
+        if (!window.confirm('Remove space "' + name + '" from this machine? Its folder and Git history stay.')) return;
+        spaceAction('/api/spaces/' + encodeURIComponent(name) + '/remove', {}, 'Space removed from this machine.');
+      });
+    });
+  }
+
+  async function spaceAction(path, body, okText) {
+    if (state.readOnly) return;
+    try {
+      const res = await apiPost(path, body);
+      showBanner('ok', okText + (res.messages && res.messages.length ? ' ' + res.messages.join(' ') : ''));
+    } catch (err) {
+      showBanner('danger', err.message);
+    }
+    await loadSpaces().catch((e) => showBanner('danger', e.message));
+    loadMemories().catch(() => {});
+  }
+
+  function renderProjects() {
+    const box = $('projects-list');
+    const toggleable = state.spaces.filter((s) => !s.isDefault && !s.everywhere);
+    if (state.projects.length === 0) {
+      box.innerHTML = '<div class="empty-state">No projects yet. A project appears here after you run <code>faber-memory space enable &lt;name&gt;</code> in it or an agent chat starts there.</div>';
+      return;
+    }
+    if (toggleable.length === 0) {
+      box.innerHTML = '<div class="empty-state">No space to turn on per project: add a space that is not on everywhere.</div>';
+      return;
+    }
+    const dis = state.readOnly ? ' disabled' : '';
+    box.innerHTML = state.projects.map((p) => {
+      const folder = (p.lastFolders && p.lastFolders[0]) ? '<div class="kpi-sub">' + escapeHtml(p.lastFolders[0]) + '</div>' : '';
+      const checks = toggleable.map((s) =>
+        '<label class="check-row"><input type="checkbox" data-project="' + escapeHtml(p.id) + '" data-space="' + escapeHtml(s.name) + '"' +
+          ((p.enabledSpaces || []).includes(s.name) ? ' checked' : '') + dis + '> ' + escapeHtml(s.label) + '</label>'
+      ).join('');
+      return '<div class="project-row"><div class="project-id">' + escapeHtml(p.id) + '</div>' + folder +
+        '<div class="project-spaces">' + checks + '</div></div>';
+    }).join('');
+    box.querySelectorAll('input[data-project]').forEach((cb) => {
+      cb.addEventListener('change', () => spaceAction(
+        '/api/projects/toggle',
+        { projectId: cb.dataset.project, space: cb.dataset.space, enabled: cb.checked },
+        cb.checked ? 'Space turned on for this project.' : 'Space turned off for this project.',
+      ));
+    });
+  }
+
+  async function addSpaceFromForm(ev) {
+    ev.preventDefault();
+    if (state.readOnly) return;
+    const errEl = $('space-add-error');
+    errEl.classList.add('hidden');
+    const name = $('space-add-name').value.trim();
+    const body = {
+      name,
+      folder: $('space-add-folder').value.trim() || undefined,
+      remote: $('space-add-remote').value.trim() || undefined,
+      submitMode: $('space-add-submit').value,
+      everywhere: $('space-add-everywhere').checked,
+    };
+    try {
+      const res = await apiPost('/api/spaces', body);
+      $('space-add-form').reset();
+      showBanner('ok', 'Space "' + name + '" added.' + (res.messages && res.messages.length ? ' ' + res.messages.join(' ') : ''));
+      await loadSpaces();
+    } catch (err) {
+      errEl.textContent = err.message;
+      errEl.classList.remove('hidden');
+    }
+  }
+
+  async function retargetProposal(id, space) {
+    try {
+      const res = await apiPost('/api/proposals/' + encodeURIComponent(id) + '/retarget', { space });
+      const idx = state.proposals.findIndex((x) => x.id === id);
+      if (idx !== -1 && res.proposal) state.proposals[idx] = { ...state.proposals[idx], ...res.proposal };
+      showBanner('ok', 'This proposal now goes to ' + spaceLabel(space) + '.');
+    } catch (err) {
+      showBanner('danger', err.message);
+    }
+    renderProposals();
+  }
+
   function updateFieldHints() {
     $('edit-type-hint').textContent = TYPE_HINTS[$('edit-type').value] || '';
     $('edit-l0-hint').textContent = LOADING_HINTS[$('edit-l0').value] || '';
@@ -933,6 +1187,15 @@ export function getWebClientJs(): string {
         ? '<div class="alert alert-danger"><strong>Previous error:</strong> ' + escapeHtml(p.error) + '</div>'
         : '';
 
+      const targetHtml = (p.scope !== 'project' && state.spaces.length > 1)
+        ? '<label class="target-space">Goes to <select class="select" data-retarget="' + escapeHtml(p.id) + '"' + disabledAttr + '>' +
+            (p.space ? '' : '<option value="" selected>(choose a space)</option>') +
+            state.spaces.filter((s) => !s.readOnly || s.name === p.space).map((s) =>
+              '<option value="' + escapeHtml(s.name) + '"' + (s.name === p.space ? ' selected' : '') + '>' + escapeHtml(s.label) + '</option>'
+            ).join('') +
+          '</select></label>'
+        : '';
+
       let bodyHtml;
       if (p.currentEntry) {
         bodyHtml =
@@ -957,7 +1220,7 @@ export function getWebClientJs(): string {
           '<div class="proposal-head">' +
             '<div class="proposal-meta">' +
               '<span class="mono-id">' + escapeHtml(p.entryId) + '</span>' +
-              scopePill(p.scope) +
+              entryPill(p) +
               '<span class="pill pill-muted">' + escapeHtml(p.type) + '</span>' +
               '<span class="pill pill-muted">' + escapeHtml(p.action) + (p.targetId ? ' -> ' + escapeHtml(p.targetId) : '') + '</span>' +
               '<span class="pill pill-muted">' + escapeHtml(loadingLabel(p.l0 || 'line')) + '</span>' +
@@ -971,6 +1234,7 @@ export function getWebClientJs(): string {
             '</div>' +
           '</div>' +
           '<div class="proposal-summary">' + escapeHtml(p.summary) + '</div>' +
+          targetHtml +
           userHtml +
           reasonHtml +
           errHtml +
@@ -983,6 +1247,7 @@ export function getWebClientJs(): string {
       const id = card.dataset.id;
       const idx = Number(card.dataset.index);
       card.addEventListener('click', (ev) => {
+        if (ev.target.closest('select, label.target-space')) return;
         state.focusedIndex = idx;
         const btn = ev.target.closest('button[data-act]');
         if (!btn) { renderProposals(); return; }
@@ -993,6 +1258,15 @@ export function getWebClientJs(): string {
           state.decisions.set(id, act);
           renderProposals();
         }
+      });
+    });
+    bindRetargetSelects(container);
+  }
+
+  function bindRetargetSelects(container) {
+    container.querySelectorAll('select[data-retarget]').forEach((sel) => {
+      sel.addEventListener('change', () => {
+        if (sel.value) retargetProposal(sel.dataset.retarget, sel.value);
       });
     });
   }
@@ -1009,6 +1283,7 @@ export function getWebClientJs(): string {
     $('edit-tags').value = (p.tags || []).join(', ');
     $('edit-body').value = p.body || '';
     $('edit-status-wrap').classList.add('hidden');
+    $('edit-space-wrap').classList.add('hidden');
     $('edit-hygiene-error').classList.add('hidden');
     $('edit-hygiene-error').textContent = '';
     updateFieldHints();
@@ -1018,7 +1293,14 @@ export function getWebClientJs(): string {
 
   function openMemoryEditModal(entry) {
     if (state.readOnly || !entry) return;
-    state.editTarget = { kind: 'memory', scope: entry.scope, id: entry.id };
+    state.editTarget = { kind: 'memory', scope: entry.scope, id: entry.id, space: entry.space || '' };
+    const canMove = entry.scope !== 'project' && entry.space && state.spaces.length > 1;
+    $('edit-space-wrap').classList.toggle('hidden', !canMove);
+    if (canMove) {
+      $('edit-space').innerHTML = state.spaces.filter((s) => !s.readOnly || s.name === entry.space).map((s) =>
+        '<option value="' + escapeHtml(s.name) + '"' + (s.name === entry.space ? ' selected' : '') + '>' + escapeHtml(s.label) + '</option>'
+      ).join('');
+    }
     $('edit-modal-title').textContent = 'Edit Memory: ' + entry.id;
     $('edit-summary').value = entry.summary || '';
     $('edit-type').value = entry.type || 'rule';
@@ -1041,7 +1323,7 @@ export function getWebClientJs(): string {
 
   function openDeleteModal(entry) {
     if (state.readOnly || !entry) return;
-    state.deleteTarget = { scope: entry.scope, id: entry.id };
+    state.deleteTarget = { scope: entry.scope, id: entry.id, space: entry.space || '' };
     $('delete-modal-text').textContent = 'Delete "' + entry.id + '" (' + entry.scope + ')?';
     $('delete-modal').classList.remove('hidden');
   }
@@ -1076,15 +1358,23 @@ export function getWebClientJs(): string {
         showBanner('ok', 'Proposal updated.');
       } else {
         payload.status = $('edit-status').value;
-        const { scope, id } = state.editTarget;
+        const { scope, id, space } = state.editTarget;
+        const moveTo = !$('edit-space-wrap').classList.contains('hidden') ? $('edit-space').value : '';
+        if (moveTo && moveTo !== space) payload.targetSpace = moveTo;
         const res = await apiPost(
-          '/api/memories/' + encodeURIComponent(scope) + '/' + encodeURIComponent(id) + '/edit',
+          '/api/memories/' + encodeURIComponent(scope) + '/' + encodeURIComponent(id) + '/edit' + spaceQs(space),
           payload,
         );
         closeEditModal();
         showBanner('ok', res.message || 'Memory updated.');
         await Promise.all([loadMemories(), loadHealth()]);
-        await loadMemoryDetail(scope, id);
+        if (payload.targetSpace) {
+          state.selectedMemoryKey = null;
+          $('memory-detail').innerHTML = '<div class="empty-state">Select a memory entry to inspect, edit, or delete it.</div>';
+          loadSpaces().catch(() => {});
+        } else {
+          await loadMemoryDetail(scope, id, space);
+        }
       }
     } catch (err) {
       const findings = err.data && Array.isArray(err.data.findings) ? err.data.findings : [];
@@ -1119,10 +1409,10 @@ export function getWebClientJs(): string {
 
   async function confirmDeleteMemory() {
     if (!state.deleteTarget || state.readOnly) return;
-    const { scope, id } = state.deleteTarget;
+    const { scope, id, space } = state.deleteTarget;
     try {
       const res = await apiPost(
-        '/api/memories/' + encodeURIComponent(scope) + '/' + encodeURIComponent(id) + '/delete',
+        '/api/memories/' + encodeURIComponent(scope) + '/' + encodeURIComponent(id) + '/delete' + spaceQs(space),
         {},
       );
       closeDeleteModal();
@@ -1201,13 +1491,16 @@ export function getWebClientJs(): string {
 
   async function loadMemories() {
     const q = $('search-input').value.trim();
-    const scope = $('filter-scope').value;
+    const spaceSel = $('filter-space').value;
+    const scope = spaceSel === 'project' ? 'project' : '';
+    const space = spaceSel === 'project' ? '' : spaceSel;
     const type = $('filter-type').value;
     const status = $('filter-status').value;
     const l0 = $('filter-l0').value;
 
     const params = new URLSearchParams();
     if (scope) params.set('scope', scope);
+    if (space) params.set('space', space);
     if (type) params.set('type', type);
     if (status) params.set('status', status);
     if (l0) params.set('l0', l0);
@@ -1231,13 +1524,13 @@ export function getWebClientJs(): string {
       return;
     }
     list.innerHTML = state.memories.map((m) => {
-      const key = m.scope + ':' + m.id;
+      const key = (m.space || m.scope) + ':' + m.id;
       const active = state.selectedMemoryKey === key ? ' active' : '';
       return (
-        '<button class="memory-item' + active + '" data-scope="' + escapeHtml(m.scope) + '" data-id="' + escapeHtml(m.id) + '">' +
+        '<button class="memory-item' + active + '" data-scope="' + escapeHtml(m.scope) + '" data-space="' + escapeHtml(m.space || '') + '" data-id="' + escapeHtml(m.id) + '">' +
           '<div class="memory-item-head">' +
             '<span class="mono-id">' + escapeHtml(m.id) + '</span>' +
-            scopePill(m.scope) +
+            entryPill(m) +
             (m.addedDirectly ? '<span class="pill pill-direct" title="Saved on your word, without review">added directly</span>' : '') +
           '</div>' +
           '<div class="memory-item-summary">' + escapeHtml(m.summary) + '</div>' +
@@ -1246,16 +1539,16 @@ export function getWebClientJs(): string {
     }).join('');
 
     list.querySelectorAll('.memory-item').forEach((btn) => {
-      btn.addEventListener('click', () => loadMemoryDetail(btn.dataset.scope, btn.dataset.id));
+      btn.addEventListener('click', () => loadMemoryDetail(btn.dataset.scope, btn.dataset.id, btn.dataset.space));
     });
   }
 
-  async function loadMemoryDetail(scope, id) {
-    state.selectedMemoryKey = scope + ':' + id;
+  async function loadMemoryDetail(scope, id, space) {
+    state.selectedMemoryKey = (space || scope) + ':' + id;
     renderMemoryList();
     const detail = $('memory-detail');
     try {
-      const data = await apiGet('/api/memories/' + encodeURIComponent(scope) + '/' + encodeURIComponent(id));
+      const data = await apiGet('/api/memories/' + encodeURIComponent(scope) + '/' + encodeURIComponent(id) + spaceQs(space));
       const e = data.entry;
       state.selectedMemoryEntry = e;
       const shadowHtml = e.shadowed
@@ -1280,7 +1573,7 @@ export function getWebClientJs(): string {
         '<div class="proposal-head">' +
           '<div class="proposal-meta">' +
             '<span class="mono-id">' + escapeHtml(e.id) + '</span>' +
-            scopePill(e.scope) +
+            entryPill(e) +
             '<span class="pill pill-muted">' + escapeHtml(e.type) + '</span>' +
             '<span class="pill pill-muted">' + escapeHtml(e.status) + '</span>' +
             '<span class="pill pill-muted">' + escapeHtml(loadingLabel(e.l0)) + '</span>' +
@@ -1410,7 +1703,9 @@ export function getWebClientJs(): string {
   }
 
   async function loadAll() {
-    await Promise.all([loadHealth(), loadProposals(), loadMemories()]);
+    await loadHealth();
+    await loadSpaces().catch((e) => showBanner('warn', 'Spaces: ' + e.message));
+    await Promise.all([loadProposals(), loadMemories()]);
   }
 
   function setupEvents() {
@@ -1456,7 +1751,8 @@ export function getWebClientJs(): string {
       }, 150);
     };
     $('search-input').addEventListener('input', triggerSearch);
-    ['filter-scope', 'filter-type', 'filter-status', 'filter-l0'].forEach((id) => {
+    $('space-add-form').addEventListener('submit', addSpaceFromForm);
+    ['filter-space', 'filter-type', 'filter-status', 'filter-l0'].forEach((id) => {
       $(id).addEventListener('change', () => loadMemories().catch((e) => showBanner('danger', e.message)));
     });
 

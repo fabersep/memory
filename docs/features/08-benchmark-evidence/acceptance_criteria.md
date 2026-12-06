@@ -3,7 +3,7 @@ id: feature.benchmark-evidence.acceptance_criteria
 type: acceptance_criteria
 feature: benchmark-evidence
 status: approved
-last_updated: 2026-12-05
+last_updated: 2026-12-06
 ---
 
 # Benchmark Evidence — Acceptance Criteria
@@ -87,7 +87,7 @@ last_updated: 2026-12-05
 | AC-71 | FR-10 | Edge | A pair with different target reachability is reported apart | Planned |
 | AC-72 | FR-11 | Edge | An unrun route probe blocks a no-leak claim | Planned |
 | AC-73 | FR-09 | Baseline | The no-memory control is scored from its artifact | Planned |
-| AC-74 | FR-08 | Boundary | The first v2 run verifies the 0.7.0 package | Planned |
+| AC-74 | FR-08 | Boundary | The first v2 run verifies the 0.8.0 package | Planned |
 | AC-75 | FR-13 | Boundary | An advanced main branch makes gate evidence stale | Planned |
 | AC-76 | FR-11 | Baseline | The project-only rule stays out of the global startup index | Planned |
 | AC-77 | FR-09 | Edge | A capture miss with a correct artifact is an end-to-end failure | Planned |
@@ -320,7 +320,7 @@ Each scenario observes one outcome. Tasks and expected artifacts are synthetic a
 ### Protocol v2
 
 #### AC-42 — v2 tables hold only v2 results
-- **GIVEN** results exist from the 0.5.2 Codex pilot and from a v2 run on 0.7.0.
+- **GIVEN** results exist from the 0.5.2 Codex pilot and from a v2 run on 0.8.0.
 - **WHEN** the v2 report is rendered.
 - **THEN** v2 tables contain only v2 cells and the earlier results appear under their own version.
 
@@ -479,8 +479,8 @@ Each scenario observes one outcome. Tasks and expected artifacts are synthetic a
 - **WHEN** the new-chat cell is scored.
 - **THEN** application is counted from that artifact and capture is shown as not applicable.
 
-#### AC-74 — The first v2 run verifies the 0.7.0 package
-- **GIVEN** the published package the harness resolved reports a version other than 0.7.0.
+#### AC-74 — The first v2 run verifies the 0.8.0 package
+- **GIVEN** the published package the harness resolved reports a version other than 0.8.0.
 - **WHEN** the first v2 run starts.
 - **THEN** no measurement session starts.
 
@@ -500,7 +500,7 @@ Each scenario observes one outcome. Tasks and expected artifacts are synthetic a
 - **THEN** application counts as passed, end-to-end success as failed, and the cause is shown as a capture miss.
 
 #### AC-78 — A local build behind the installed package stops the run
-- **GIVEN** 0.7.0 is installed and the harness would load the MCP server from a local build.
+- **GIVEN** 0.8.0 is installed and the harness would load the MCP server from a local build.
 - **WHEN** the first v2 run starts.
 - **THEN** no measurement session starts and the report names the mismatched component.
 

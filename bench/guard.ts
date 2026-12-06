@@ -138,6 +138,35 @@ export class HomeGuard {
     return { result, changedRoles };
   }
 
+  async runAsync<T>(evidenceDir: string, launch: () => Promise<T>): Promise<{ result: T; changedRoles: string[] }> {
+    const before = snapshotHome(this.home, this.watched);
+    const staged = path.join(this.state, `snapshot-${randomUUID()}.json`);
+    fs.writeFileSync(staged, JSON.stringify({ pid: process.pid, before }), { mode: 0o600, flush: true });
+    try {
+      fs.linkSync(staged, this.marker);
+    } finally {
+      fs.unlinkSync(staged);
+    }
+    let changedRoles: string[] = [];
+    let result: T;
+    try {
+      result = await launch();
+    } finally {
+      try {
+        changedRoles = this.changedRoles(before, snapshotHome(this.home, this.watched));
+        restoreHome(before, evidenceDir);
+      } catch (error) {
+        const roles = changedRoles.join(', ');
+        throw new Error(
+          `Real-home restore failed${roles ? ` for ${roles}` : ''}; all stages require owner recovery`,
+          { cause: error },
+        );
+      }
+      fs.unlinkSync(this.marker);
+    }
+    return { result, changedRoles };
+  }
+
   private changedRoles(before: HomeSnapshot, after: HomeSnapshot): string[] {
     return Object.keys(before.files).filter((key) => before.files[key] !== after.files[key])
       .map((key) => this.roles[key] ?? 'protected file');

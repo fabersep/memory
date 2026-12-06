@@ -44,7 +44,7 @@ export const remaining = [300, 20].flatMap((size) => {
 
 export function createLedger(directory: string, limit = SESSION_LIMIT) {
   fs.mkdirSync(directory, { mode: 0o700, recursive: true });
-  const used = () => fs.readdirSync(directory).filter((name) => /^\d{2}\.json$/.test(name)).length;
+  const used = () => fs.readdirSync(directory).filter((name) => /^\d+\.json$/.test(name)).length;
   return {
     used,
     available: () => limit - used(),
@@ -175,4 +175,62 @@ export function scoreSpaces(x: Routes, y: Routes, globalControl: boolean | null,
     return { status: 'failed', reason: 'Space route positive control failed', ...evidence };
   }
   return { status: application ? 'passed' : 'failed', reason: application ? undefined : 'Space application miss', ...evidence };
+}
+
+export interface ScaleTargetResult {
+  id: string;
+  stratum: string;
+  applied: boolean;
+}
+
+export interface StratumSummary {
+  applied: number;
+  total: number;
+}
+
+export function summarizeScaleStrata(targets: readonly ScaleTargetResult[]): Record<string, StratumSummary> {
+  const strata: Record<string, StratumSummary> = {};
+  for (const target of targets) {
+    const entry = strata[target.stratum] ?? { applied: 0, total: 0 };
+    entry.total += 1;
+    if (target.applied) entry.applied += 1;
+    strata[target.stratum] = entry;
+  }
+  return strata;
+}
+
+export interface ReachabilityPair {
+  id: string;
+  flatStratum: string;
+  treeStratum: string;
+  flatApplied: boolean;
+  treeApplied: boolean;
+}
+
+export function compareFlatAndTreeTargets(
+  flatTargets: readonly ScaleTargetResult[],
+  treeTargets: readonly ScaleTargetResult[],
+) {
+  const treeById = new Map(treeTargets.map((target) => [target.id, target]));
+  const matchedReachability: ReachabilityPair[] = [];
+  const differingReachability: ReachabilityPair[] = [];
+  for (const flat of flatTargets) {
+    const tree = treeById.get(flat.id);
+    if (!tree) continue;
+    const pair: ReachabilityPair = {
+      id: flat.id,
+      flatStratum: flat.stratum,
+      treeStratum: tree.stratum,
+      flatApplied: flat.applied,
+      treeApplied: tree.applied,
+    };
+    if (flat.stratum === tree.stratum) matchedReachability.push(pair);
+    else differingReachability.push(pair);
+  }
+  return {
+    flatStrata: summarizeScaleStrata(flatTargets),
+    treeStrata: summarizeScaleStrata(treeTargets),
+    matchedReachability,
+    differingReachability,
+  };
 }

@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { type MemoryEntry } from '../src/types.js';
 import { type SummaryTree } from '../src/summary-tree/types.js';
 import { configureCodex, docLimitBytes, type officialSession } from './codex-session.js';
-import { scoreNewChat, scoreNoise, scoreSpaces, type Cell, type Outcome, type Route } from './pilot-plan.js';
+import { scoreNewChat, scoreNoise, scoreSpaces, summarizeScaleStrata, type Cell, type Outcome, type Route } from './pilot-plan.js';
 import { type PublishedMemory } from './published.js';
 import { git, renderFullScaleInstructions, seedScaleStore, seedSpace } from './scale-fixture.js';
 
@@ -355,7 +355,8 @@ function scale(boot: Boot, cell: Cell, entries: MemoryEntry[], launch: Launch, f
   }));
   return {
     status: application ? 'passed' : 'failed', application, reason: application ? undefined : 'Application miss',
-    targets, renderedMode, treeHash, componentParaphraseRank, corpusHash: hash(renderFullScaleInstructions(entries, boot.memory)),
+    targets, strata: summarizeScaleStrata(targets), renderedMode, treeHash, componentParaphraseRank,
+    corpusHash: hash(renderFullScaleInstructions(entries, boot.memory)),
     taskHash: hash(prompt), competingRules: entries.length - scaleTargets.length,
   };
 }

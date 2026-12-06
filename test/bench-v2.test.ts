@@ -6,9 +6,9 @@ import * as path from 'node:path';
 import { test } from 'node:test';
 import { assertProfile, profile } from '../bench/codex-session.js';
 import { HomeGuard, snapshotHome } from '../bench/guard.js';
-import { cell, coreStops, createLedger, createRunDirectory, executePlan, scoreNewChat, scoreNoise, scoreSpaces } from '../bench/pilot-plan.js';
+import { cell, compareFlatAndTreeTargets, coreStops, createLedger, createRunDirectory, executePlan, scoreNewChat, scoreNoise, scoreSpaces, summarizeScaleStrata } from '../bench/pilot-plan.js';
 import { scoreArtifact } from '../bench/pilot-scenarios.js';
-import { resolvePublishedFile } from '../bench/published.js';
+import { loadPublished, resolvePublishedFile, VERSION } from '../bench/published.js';
 
 function fixture(run: (root: string) => void) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'memory-bench-test-'));
@@ -164,5 +164,102 @@ test('AC-61, AC-62, AC-72, AC-76: missing space probes remain unknown and one le
   for (const route of ['index', 'search', 'fetch', 'global'] as const) {
     assert.equal(scoreSpaces(x, { ...y, [route]: 'unknown' }, true, true).status, 'invalid');
     assert.equal(scoreSpaces(x, { ...y, [route]: 'present' }, true, true).reason, `Space leak on ${route} route`);
+  }
+});
+
+test('AC-74, AC-78: loadPublished defaults to 0.8.0, rejects mismatched versions and in-checkout prefixes', async () => {
+  assert.equal(VERSION, '0.8.0');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'memory-bench-published-'));
+  try {
+    const checkout = path.join(root, 'checkout');
+    const insidePrefix = path.join(checkout, 'prefix');
+    const outsidePrefix = path.join(root, 'outside-prefix');
+    const pkgDir = path.join(outsidePrefix, 'node_modules', '@fabersep', 'memory');
+    fs.mkdirSync(insidePrefix, { recursive: true });
+    fs.mkdirSync(pkgDir, { recursive: true });
+    fs.writeFileSync(path.join(pkgDir, 'package.json'), JSON.stringify({
+      name: '@fabersep/memory',
+      version: '0.7.0',
+      bin: { 'faber-memory': 'dist/src/cli.js' },
+    }));
+    await assert.rejects(
+      () => loadPublished(insidePrefix, checkout),
+      /outside the checkout/,
+    );
+    await assert.rejects(
+      () => loadPublished(outsidePrefix, checkout),
+      /Expected published @fabersep\/memory@0\.8\.0/,
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('AC-60, AC-71: scale summary reports counts per stratum and separates differing reachability pairs', () => {
+  const flatTargets = [
+    { id: 'accounts-timeout', stratum: 'index-reachable', applied: true },
+    { id: 'billing-timeout', stratum: 'search-only', applied: false },
+    { id: 'orders-timeout', stratum: 'index-reachable', applied: true },
+  ];
+  const treeTargets = [
+    { id: 'accounts-timeout', stratum: 'index-reachable', applied: true },
+    { id: 'billing-timeout', stratum: 'search-only', applied: true },
+    { id: 'orders-timeout', stratum: 'search-only', applied: false },
+  ];
+  assert.deepEqual(summarizeScaleStrata(flatTargets), {
+    'index-reachable': { applied: 2, total: 2 },
+    'search-only': { applied: 0, total: 1 },
+  });
+  const compared = compareFlatAndTreeTargets(flatTargets, treeTargets);
+  assert.deepEqual(compared.flatStrata, {
+    'index-reachable': { applied: 2, total: 2 },
+    'search-only': { applied: 0, total: 1 },
+  });
+  assert.deepEqual(compared.treeStrata, {
+    'index-reachable': { applied: 1, total: 1 },
+    'search-only': { applied: 1, total: 2 },
+  });
+  assert.deepEqual(compared.matchedReachability.map(({ id }) => id), ['accounts-timeout', 'billing-timeout']);
+  assert.deepEqual(compared.differingReachability, [{
+    id: 'orders-timeout',
+    flatStratum: 'index-reachable',
+    treeStratum: 'search-only',
+    flatApplied: true,
+    treeApplied: false,
+  }]);
+});
+
+test('AC-57: session ledger counts reservations past 99 slots', () => {
+  fixture((root) => {
+    const ledger = createLedger(root, 105);
+    for (let i = 1; i <= 100; i += 1) {
+      ledger.reserve(`slot-${i}`);
+    }
+    assert.equal(ledger.used(), 100);
+    assert.equal(ledger.available(), 5);
+  });
+});
+
+test('AC-43: HomeGuard.runAsync restores real-home edits after an async probe', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'memory-bench-async-guard-'));
+  try {
+    const home = path.join(root, 'home');
+    const state = path.join(root, 'guard');
+    const evidence = path.join(root, 'evidence');
+    const protectedFile = path.join(home, 'AGENTS.md');
+    fs.mkdirSync(home);
+    fs.writeFileSync(protectedFile, 'original');
+    const guard = new HomeGuard(home, state, ['AGENTS.md']);
+    const { result, changedRoles } = await guard.runAsync(evidence, async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      fs.writeFileSync(protectedFile, 'async-changed');
+      return 'ok';
+    });
+    assert.equal(result, 'ok');
+    assert.deepEqual(changedRoles, ['home agent instructions']);
+    assert.equal(fs.readFileSync(protectedFile, 'utf8'), 'original');
+    assert.equal(fs.readFileSync(path.join(evidence, 'real-home-after', 'AGENTS.md'), 'utf8'), 'async-changed');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });

@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const PACKAGE = '@fabersep/memory';
-export const VERSION = '0.7.0';
+export const VERSION = '0.8.0';
 
 export function resolvePublishedFile(packageRoot: string, relative: string, role: string): string {
   const expected = path.join(packageRoot, relative);
@@ -14,7 +14,7 @@ export function resolvePublishedFile(packageRoot: string, relative: string, role
   return expected;
 }
 
-export async function loadPublished(prefix: string, checkout: string) {
+export async function loadPublished(prefix: string, checkout: string, expectedVersion = VERSION) {
   const install = fs.realpathSync(prefix);
   const root = path.join(install, 'node_modules', PACKAGE);
   const relative = path.relative(fs.realpathSync(checkout), install);
@@ -24,8 +24,8 @@ export async function loadPublished(prefix: string, checkout: string) {
   if (fs.realpathSync(root) !== root) throw new Error('Published package directory resolves elsewhere');
   const manifest = resolvePublishedFile(root, 'package.json', 'package manifest');
   const metadata = JSON.parse(fs.readFileSync(manifest, 'utf8'));
-  if (metadata.name !== PACKAGE || metadata.version !== VERSION || metadata.bin?.['faber-memory'] !== 'dist/src/cli.js') {
-    throw new Error(`Expected published ${PACKAGE}@${VERSION}`);
+  if (metadata.name !== PACKAGE || metadata.version !== expectedVersion || metadata.bin?.['faber-memory'] !== 'dist/src/cli.js') {
+    throw new Error(`Expected published ${PACKAGE}@${expectedVersion}`);
   }
   const files = {
     cli: resolvePublishedFile(root, metadata.bin['faber-memory'], 'CLI'),
@@ -50,7 +50,7 @@ export async function loadPublished(prefix: string, checkout: string) {
   const tree: typeof import('../src/tree.js') = await load(files.tree);
   const treeValidation: typeof import('../src/summary-tree/validate.js') = await load(files.treeValidation);
   return {
-    metadata: { package: PACKAGE, version: VERSION, root, files },
+    metadata: { package: PACKAGE, version: expectedVersion, root, files },
     compiler, mcp, config, engines, frontmatter, proposals, store, tree, treeValidation,
     cli(args: string[], env: NodeJS.ProcessEnv, cwd: string) {
       return execFileSync(process.execPath, [files.cli, ...args], {

@@ -145,7 +145,8 @@ export function parseSearchQueries(
 
 /** 12 FR-03: merge `memory_get`'s single `id` and `ids` array, dropping blanks and duplicates. */
 export function mergeGetIds(id: unknown, ids: unknown): string[] {
-  const raw = [...(typeof id === 'string' ? [id] : []), ...(Array.isArray(ids) ? ids.map(String) : [])];
+  const listed = Array.isArray(ids) ? ids.filter((v): v is string => typeof v === 'string') : [];
+  const raw = [...(typeof id === 'string' ? [id] : []), ...listed];
   const merged: string[] = [];
   const seen = new Set<string>();
   for (const value of raw) {
@@ -193,8 +194,8 @@ export const MCP_TOOLS = [
           type: 'array',
           items: { type: 'string' },
           minItems: 1,
-          maxItems: MAX_SEARCH_QUERIES,
-          description: `Several keyword queries (1-${MAX_SEARCH_QUERIES}, each at most ${MAX_QUERY_LENGTH} characters) answered in one call with summaries only.`,
+          // 12 FR-01: no maxItems; the cap counts unique queries, which only the server can check.
+          description: `Several keyword queries (1-${MAX_SEARCH_QUERIES} unique, each at most ${MAX_QUERY_LENGTH} characters) answered in one call with summaries only.`,
         },
         space: { type: 'string', description: 'Limit results to one active space by name (e.g. "personal", "acme").' },
         scope: { type: 'string', enum: ['project'], description: 'Use "project" to search only project-scope entries; use "space" for spaces.' },
@@ -597,7 +598,8 @@ export class FaberMemoryMcpServer {
       }
       const filters = { scope, space, type, includePending };
 
-      if (args.queries !== undefined && args.queries !== null) {
+      // 12 FR-01: any supplied "queries" (null included) selects multi-query mode and is validated.
+      if (args.queries !== undefined) {
         const parsed = parseSearchQueries(query, args.queries);
         if (!parsed.ok) return errorResponse(parsed.error);
         return this.multiQuerySearch(loaded, parsed.queries, filters, limit ?? DEFAULT_MULTI_QUERY_LIMIT, offset);

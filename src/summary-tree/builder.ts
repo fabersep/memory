@@ -657,7 +657,13 @@ async function groupBatch(
         (id) => `Item "${id}" was left unplaced (must appear in 1 to ${limits.maxMembership} groups).`,
       ),
     ];
-    if (attempt === 1) return { ok: false, errors: problems };
+    if (attempt === 1) {
+      // 12 FR-06: a clean failure names how many items the batch still leaves out.
+      const count = parsed.omitted.length > 0
+        ? [`${parsed.omitted.length} of ${size} items in this batch are unplaced after the retry.`]
+        : [];
+      return { ok: false, errors: [...count, ...problems] };
+    }
     prompt = retryPrompt(basePrompt, problems);
   }
   if (!draft) return { ok: false, errors: ['Batch grouping produced no usable answer.'] };

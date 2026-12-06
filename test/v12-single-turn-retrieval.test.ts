@@ -25,6 +25,8 @@ import {
   TreeItem,
   UserConfig,
 } from '../src/index.js';
+import { buildProductTree, supportsProductTreeBuild } from '../bench/pilot-scenarios.js';
+import { type PublishedMemory } from '../bench/published.js';
 import { renderUsageTable, uncachedInputTokens } from '../bench/usage.js';
 import { getWebClientJs, getWebIndexHtml } from '../src/web-assets.js';
 import { commitMarkdownFile, makeTempDir, runCli } from './helpers.js';
@@ -126,6 +128,7 @@ test('STR-03: too many, blank or overlong queries are refused without partial re
     { queries: ['x'.repeat(201)] },
     { query: 'y'.repeat(201), queries: ['short'] },
     { queries: ['ok'], offset: -1 },
+    { queries: null },
   ];
   for (const args of cases) {
     const res = call(mcp, 'memory_search', args);
@@ -138,6 +141,9 @@ test('STR-03: too many, blank or overlong queries are refused without partial re
   // 20 unique queries after merging duplicates are accepted.
   const dupes = Array.from({ length: 20 }, (_, i) => `word${i}`);
   assert.equal(call(mcp, 'memory_search', { queries: [...dupes, 'WORD0'] }).isError, false);
+  // The schema leaves the unique-query cap to the server, so 21 items with one duplicate get through.
+  const queriesSchema = MCP_TOOLS.find((t) => t.name === 'memory_search')!.inputSchema.properties.queries as Record<string, unknown>;
+  assert.equal('maxItems' in queriesSchema, false);
 });
 
 test('STR-04, STR-23: a group pages its matches and says when more exist; the next page has no repeats', () => {
@@ -232,7 +238,7 @@ test('STR-10: memory_get refuses missing or blank identifiers without reading th
   (mcp as unknown as { refreshIndexIfNeeded: () => never }).refreshIndexIfNeeded = () => {
     throw new Error('store was read');
   };
-  for (const args of [{}, { id: '   ', ids: [] }, { id: '' }]) {
+  for (const args of [{}, { id: '   ', ids: [] }, { id: '' }, { ids: [null] }, { ids: [42, null] }]) {
     const res = call(mcp, 'memory_get', args);
     assert.equal(res.isError, true);
     assert.ok(String(res.body.error).includes('"id"'));
@@ -459,6 +465,15 @@ test('STR-24: fallback items from several batches share one leaf kept out of mer
   assert.equal(placedIds(built.tree!).size, 400);
 });
 
+test('STR-20: a batch still omitting more than 20% after the retry fails with its omitted count', async () => {
+  const all = items(100, 2, longSummary);
+  const client = scriptedTree({ omit: (_batch, ids) => ids.slice(0, 30) });
+  const built = await buildTree(all, client);
+  assert.equal(built.ok, false);
+  assert.equal(built.failedStep, 'group-batch-1');
+  assert.ok(built.errors[0].includes('30 of 100 items in this batch are unplaced'), built.errors[0]);
+});
+
 test('STR-20: more than 10% still omitted after repair fails cleanly and saves no proposal', async () => {
   const all = items(100, 2, longSummary);
   const client = scriptedTree({ omit: (_batch, ids) => ids.slice(0, 15) });
@@ -541,6 +556,17 @@ test('STR-17: auto-placed warnings persist on the proposal and show in CLI revie
 
 // ---------------------------------------------------------------------------------------------
 // Group E: benchmark usage
+
+test('STR-22: a product-path tree build refuses a published package that predates Feature 12', () => {
+  const old = { metadata: { version: '0.8.0' }, treeValidation: {} } as unknown as PublishedMemory;
+  assert.equal(supportsProductTreeBuild(old), false);
+  const result = buildProductTree('/nonexistent', 'codex', old, [], {
+    cell: 'tree-100', callsDir: '/nonexistent', ledgerDir: '/nonexistent', sessionLimit: 1, auth: '/nonexistent',
+  });
+  assert.equal(result.outcome.status, 'unavailable');
+  assert.ok(String(result.outcome.reason).includes('0.8.0'));
+  assert.equal(supportsProductTreeBuild({ treeValidation: { findMissingBuildItems } } as unknown as PublishedMemory), true);
+});
 
 test('STR-21: uncached input tokens follow each engine and show n/a when unreported', () => {
   const codex = { input_tokens: 52955, cached_input_tokens: 38400, output_tokens: 900 };

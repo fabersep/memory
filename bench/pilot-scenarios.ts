@@ -436,6 +436,11 @@ export function buildFrozenTree(root: string, executable: string, memory: Publis
   }
 }
 
+/** 12 FR-07: Feature 12's tree build (item-capped batches, repair, coverage gate) ships with this export. */
+export function supportsProductTreeBuild(memory: Pick<PublishedMemory, 'treeValidation'>): boolean {
+  return typeof (memory.treeValidation as Record<string, unknown>).findMissingBuildItems === 'function';
+}
+
 /** 12 FR-07: where a product-path tree build keeps its sessions. */
 export interface ProductTreeOptions {
   cell: string;
@@ -464,6 +469,10 @@ function readTreeCalls(callsDir: string): TreeCallRecord[] {
  */
 export function buildProductTree(root: string, executable: string, memory: PublishedMemory,
   entries: MemoryEntry[], options: ProductTreeOptions): { outcome: Outcome; frozen?: string } {
+  // A published package without Feature 12 would build with the old pipeline; measure nothing then.
+  if (!supportsProductTreeBuild(memory)) {
+    return { outcome: { status: 'unavailable', reason: `Published ${memory.metadata.version} predates the product-path tree build (Feature 12)` } };
+  }
   const boot = bootOptions(root, executable, memory);
   baseline(boot, entries, 'C');
   const items = memory.tree.entriesToTreeItems(entries);

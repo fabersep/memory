@@ -6,7 +6,7 @@ import * as path from 'node:path';
 import { test } from 'node:test';
 import { assertProfile, profile, verifyOfflineRequest } from '../bench/codex-session.js';
 import { HomeGuard, snapshotHome } from '../bench/guard.js';
-import { cell, compareFlatAndTreeTargets, coreStops, createLedger, createRunDirectory, executePlan, scoreNewChat, scoreNoise, scoreSpaces, summarizeScaleStrata } from '../bench/pilot-plan.js';
+import { cell, compareFlatAndTreeTargets, core, coreStops, createLedger, createRunDirectory, executePlan, FULL_SESSION_LIMIT, fullRemaining, scoreNewChat, scoreNoise, scoreSpaces, summarizeScaleStrata } from '../bench/pilot-plan.js';
 import { noiseRule, scalePrompt, scoreArtifact } from '../bench/pilot-scenarios.js';
 import { loadPublished, resolvePublishedFile, VERSION } from '../bench/published.js';
 import { buildScaleCorpus } from '../bench/scale-fixture.js';
@@ -317,4 +317,29 @@ test('S-noise system key is disjoint from the 300-rule scale corpus and S-scale 
     false,
   );
   assert.match(scalePrompt, /only the configuration profile ID/i);
+});
+
+test('FR-08, FR-10: fullRemaining covers 20/100/300/1000 with per-size trees inside FULL_SESSION_LIMIT', () => {
+  const builtSizes: number[] = [];
+  const saved: Array<{ id: string; status: string }> = [];
+  let used = 0;
+  const stopped = executePlan(
+    (candidate) => {
+      used += candidate.sessions;
+      return { status: 'passed' };
+    },
+    () => FULL_SESSION_LIMIT - used,
+    (result) => saved.push({ id: result.id, status: result.status }),
+    (size) => {
+      used += 1;
+      builtSizes.push(size);
+      return { status: 'passed' };
+    },
+    core,
+    fullRemaining,
+  );
+  assert.equal(stopped, undefined);
+  assert.deepEqual(builtSizes, [300, 100, 1000]);
+  assert.equal(saved.some(({ status }) => status === 'unstarted'), false);
+  assert.ok(used <= FULL_SESSION_LIMIT, `Expected ${used} <= ${FULL_SESSION_LIMIT}`);
 });

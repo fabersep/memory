@@ -175,7 +175,11 @@ export async function probeRequest(prepared: CodexWorkspace, layout: string, mar
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
-  const payload: unknown = JSON.parse(request ?? '');
+  return verifyOfflineRequest(request ?? '', layout, markdown);
+}
+
+export function verifyOfflineRequest(request: string, layout: string, markdown: string) {
+  const payload: unknown = JSON.parse(request);
   if (typeof payload !== 'object' || payload === null || !('model' in payload)
     || payload.model !== profile.model || !('reasoning' in payload)
     || typeof payload.reasoning !== 'object' || payload.reasoning === null
@@ -184,10 +188,12 @@ export async function probeRequest(prepared: CodexWorkspace, layout: string, mar
       && payload.service_tier !== 'default' && payload.service_tier !== 'standard')) {
     throw new Error('Codex offline request did not use the declared profile');
   }
-  const seenMarkdown = request?.includes(JSON.stringify(markdown.trimEnd()).slice(1, -1)) ?? false;
+  const trimmedMarkdown = markdown.trimEnd();
+  const seenMarkdown = trimmedMarkdown.length > 0
+    && request.includes(JSON.stringify(trimmedMarkdown).slice(1, -1));
   const toolDefinitions = 'tools' in payload ? JSON.stringify(payload.tools) : '';
   const seenFaberTools = ['memory_search', 'memory_get'].every((name) => toolDefinitions.includes(`${name}"`));
-  const seenFaberBlock = request?.includes('<!-- faber-memory:start -->') ?? false;
+  const seenFaberBlock = request.includes('<!-- faber-memory:start -->');
   if (seenMarkdown !== (layout === 'B2') || seenFaberBlock !== (layout === 'C') || (layout !== 'C' && seenFaberTools)) {
     throw new Error(`Codex offline request layout mismatch for ${layout}`);
   }

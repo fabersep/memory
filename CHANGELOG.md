@@ -2,6 +2,13 @@
 
 All notable changes to `@fabersep/memory`. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.9.1](https://github.com/fabersep/memory/compare/v0.9.0...v0.9.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* serialize concurrent git pulls per space repository ([#52](https://github.com/fabersep/memory/issues/52)) ([eec91c5](https://github.com/fabersep/memory/commit/eec91c5e3d25d50fc55fea8b6f3044ffca731bb6))
+
 ## [0.9.0](https://github.com/fabersep/memory/compare/v0.8.0...v0.9.0) (2026-12-06)
 
 

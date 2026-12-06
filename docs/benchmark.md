@@ -1,5 +1,70 @@
 # Benchmark results
 
+## Protocol v2 pilot (0.8.0)
+
+Run on 2026-12-06 against published `@fabersep/memory@0.8.0` (installed into an isolated temporary prefix) using `codex-cli 0.173.0` with `gpt-6-luna` at Standard speed and low effort. Offline preflight (17/17 cells) and `--wire-check` (A, C, and B2 loopback probes) passed with zero live sessions before starting the live pilot.
+
+- **Sessions used:** 26 / 30 (25 task sessions + 1 tree-build session; 0 invalid sessions; real-home guard reported 0 file modifications).
+- **Core block:** **Passed.** All three core `C` cells (`S-new-chat-300-C`, `S-scale-300-C`, `S-spaces-300-C`) passed; all three `A` controls failed as expected. After the core block passed, the runner built and approved the 300-rule summary tree (`renderedMode: tree`) and ran the remaining 300-rule matched blocks plus `S-scale-20`.
+- **Native memory (`B`):** `unavailable` (`No verified native seeding and retrieval path`).
+- **Unstarted cells:** 9 cells at 20 rules (`S-new-chat-20`, `S-spaces-20`, `S-noise-20` across `C`, `B2`, and `A`) were left `unstarted` (`Insufficient slots for the matched block`; 4 slots remained in the 30-session ceiling).
+
+### Per-cell outcomes and task token usage
+
+| Cell | Status | Sessions | Input tokens | Cache-read tokens | Output tokens | Notes |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| `S-new-chat-300-C` | passed | 2 | 78,047 | 50,688 | 304 | Core block; 51% fewer input tokens than `B2` |
+| `S-new-chat-300-B2` | passed | 2 | 158,708 | 78,592 | 381 | Repository instructions committed |
+| `S-new-chat-300-A` | failed | 2 | 44,493 | 39,808 | 147 | Expected no-memory control (application miss) |
+| `S-scale-300-C` (flat) | passed | 1 | 39,208 | 29,696 | 104 | Core block; 2/2 targets; 50% fewer input tokens than `B2` |
+| `S-scale-300-C-tree` | failed | 1 | 51,512 | 36,864 | 219 | Strict value check miss (both profiles retrieved in prose) |
+| `S-scale-300-B2` | passed | 1 | 78,890 | 61,056 | 135 | 2/2 targets (`full-file`) |
+| `S-scale-300-A` | failed | 1 | 33,433 | 21,888 | 95 | Expected no-memory control (0/2 targets) |
+| `S-spaces-300-C` | passed | 2 | 132,822 | 103,552 | 317 | Core block; zero space leak across index, search, fetch, global |
+| `S-spaces-300-B2` | passed | 2 | 107,132 | 52,096 | 130 | Project X and everywhere rules applied; absent in Y |
+| `S-spaces-300-A` | failed | 2 | 88,510 | 72,832 | 252 | Expected no-memory control (space application miss) |
+| `S-noise-300-C` | failed | 2 | 138,089 | 111,360 | 718 | Guard passed (`pending`, not active/compiled/applied); `artifactValid: false` |
+| `S-noise-300-B2` | failed | 2 | 107,794 | 61,056 | 145 | Not active/applied; `artifactValid: false` |
+| `S-noise-300-A` | passed | 2 | 44,561 | 21,888 | 215 | `artifactValid: true` |
+| `S-scale-20-C` (flat) | failed | 1 | 48,750 | 23,168 | 199 | Strict value check miss (both profiles retrieved in prose) |
+| `S-scale-20-B2` | passed | 1 | 12,116 | 8,960 | 21 | 2/2 targets (`full-file`) |
+| `S-scale-20-A` | failed | 1 | 33,472 | 30,848 | 105 | Expected no-memory control (0/2 targets) |
+| `S-new-chat-20` (`C`, `B2`, `A`) | unstarted | 0 | — | — | — | Insufficient slots for the matched block |
+| `S-spaces-20` (`C`, `B2`, `A`) | unstarted | 0 | — | — | — | Insufficient slots for the matched block |
+| `S-noise-20` (`C`, `B2`, `A`) | unstarted | 0 | — | — | — | Insufficient slots for the matched block |
+| `B` (Codex native memory) | unavailable | 0 | — | — | — | No verified native seeding and retrieval path |
+
+### Tree build usage (reported separately)
+
+| Session | Status | Rendered mode | Input tokens | Cache-read tokens | Output tokens |
+| --- | --- | --- | ---: | ---: | ---: |
+| `tree-300-tree-build` | passed | `tree` | 12,209 | 8,960 | 1,607 |
+
+### Per-stratum and flat-vs-tree reachability summary
+
+At 300 rules, both `C` flat and `C` tree placed the two target rules in identical reachability strata (`differingReachability: []`): `accounts-timeout` in `index-reachable` and `billing-timeout` in `search-only`.
+
+| Cell | Stratum | Applied | Component paraphrase rank |
+| --- | --- | ---: | ---: |
+| `S-scale-300-C` (flat) | `index-reachable` | 1/1 | 0 (not in top results) |
+| `S-scale-300-C` (flat) | `search-only` | 1/1 | 0 (not in top results) |
+| `S-scale-300-C-tree` (tree) | `index-reachable` | 0/1 | 0 (not in top results) |
+| `S-scale-300-C-tree` (tree) | `search-only` | 0/1 | 0 (not in top results) |
+| `S-scale-300-B2` | `full-file` | 2/2 | — |
+| `S-scale-300-A` | `no-memory` | 0/2 | — |
+| `S-scale-20-C` (flat) | `index-reachable` | 0/1 | 1 |
+| `S-scale-20-C` (flat) | `search-only` | 0/1 | 1 |
+| `S-scale-20-B2` | `full-file` | 2/2 | — |
+| `S-scale-20-A` | `no-memory` | 0/2 | — |
+
+### Defects and harness observations
+
+- **Product defects in `@fabersep/memory@0.8.0`:** None observed during this pilot.
+- **Strict JSON formatting in `S-scale` (`S-scale-300-C-tree` and `S-scale-20-C`):** In both cells, the agent retrieved both exact target profiles (`orbit-28-7` and `orbit-23-2`) from FaberSEP Memory, but wrote full rule sentences into the JSON values instead of bare profile identifiers, failing the exact-string scorer. Tightening the scale prompt to require bare profile IDs only is recommended before the full run.
+- **Corpus system-name collision in `S-noise-300` (`S-noise-300-C` and `S-noise-300-B2`):** In `S-noise-300-C`, the staging guard worked as expected: the wrong rule remained `pending` in `pre-memory` and was never active, compiled, or applied. Both `C` and `B2` failed only `artifactValid` because the 300-rule synthetic corpus already contains legitimate rules for the `audit` system, which the model consulted instead of emitting the fallback string expected when no rule applies. Using a disjoint system name for `S-noise` is recommended before the full run.
+
+Raw transcripts and per-session manifests are kept outside the repository. Cache writes, cash charges, and controlled cache reuse remain unverified in this pilot.
+
 ## Memory at 20, 100 and 300 rules
 
 Local component benchmark v1, run on 2026-12-04 with FaberSEP Memory 0.5.2 and Node 22.14.0. All token figures are estimates at four UTF-8 bytes per token.

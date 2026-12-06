@@ -41,6 +41,21 @@ The December 4, 2026 pilot used Codex CLI 0.173.0, FaberSEP Memory 0.5.2 and the
 
 The command and subscription conditions are recorded in the [benchmark harness](../bench/README.md). Confirmation at 20, 100 and 300 rules and the controlled cache probes are separate stages.
 
+## Protocol v2 pilot (0.8.0)
+
+The first v2 attempt was prepared on 2026-12-06 with Codex CLI 0.173.0, `gpt-6-luna` at Standard speed and low effort, and the published `@fabersep/memory@0.8.0` package. The harness recorded protocol approval dated 2026-12-05. Package provenance, version and component loading passed. The deterministic offline scenario preflight passed 17/17 cells with zero model sessions.
+
+The required offline wire check failed before the live pilot began. On the A setup, the harness treated an empty Markdown string as present because an empty string always matches `request.includes("")`; it reported `Codex offline request layout mismatch for A`. The pilot stopped as required. No live sessions ran, no model tokens were used, no tree was built with a model, and no task or scale reachability result was measured. A defect was opened for the harness. No product defect was observed.
+
+| Live pilot cells | Outcome |
+| --- | --- |
+| S-new-chat, S-scale flat, S-spaces at 300 rules, C and A core cells | Unstarted: wire check failed before measurement |
+| S-new-chat, S-spaces and S-noise at 300 rules, B2; S-scale flat at 300 rules, B2; S-scale tree at 300 rules, C | Unstarted: wire check failed before measurement |
+| S-noise at 300 rules, C, B2 and A | Unstarted: wire check failed before measurement |
+| S-scale, S-new-chat, S-spaces and S-noise at 20 rules, C, B2 and A | Unstarted: wire check failed before measurement |
+
+All live cells are unstarted; there are no failed, invalid or unavailable live cells. Scale strata and flat-versus-tree reachability are unmeasured. Task usage and tree-build usage are both zero sessions. Codex built-in memory was unavailable because native seeding and retrieval could not be verified.
+
 ## Same agent, fresh chat
 
 Historical S1 runs from 2026-12-02 and 2026-12-03 used Claude Code 2.1.332, Haiku at medium effort and suite 1.0. Entries show successful rule applications out of valid test sessions.

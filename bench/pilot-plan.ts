@@ -18,6 +18,7 @@ export interface Outcome {
   [key: string]: unknown;
 }
 export const SESSION_LIMIT = 30;
+export const FULL_SESSION_LIMIT = 60;
 
 export function cell(scenario: Scenario, setup: Setup, size: number, mode: Cell['mode'] = 'flat'): Cell {
   return {
@@ -41,6 +42,20 @@ export const remaining = [300, 20].flatMap((size) => {
     return block;
   });
 });
+
+function scaleBlock(size: number, withTree: boolean): Cell[] {
+  const block = (['C', 'B2', 'A'] as const).map((setup) => cell('S-scale', setup, size))
+    .filter((candidate) => !core.some(({ id }) => candidate.id === id));
+  if (withTree) block.push(cell('S-scale', 'C', size, 'tree'));
+  return block;
+}
+
+export const fullRemaining: Cell[][] = [
+  ...remaining.slice(0, 4), // 300-rule matched headline blocks (S-new-chat, S-scale+tree, S-spaces, S-noise)
+  scaleBlock(100, true),    // 100-rule scale comparison (flat + tree)
+  ...remaining.slice(4),    // 20-rule matched blocks (S-scale, S-new-chat, S-spaces, S-noise)
+  scaleBlock(1000, true),   // 1,000-rule supplementary scale comparison (flat + tree; B2 unavailable if over doc cap)
+];
 
 export function createLedger(directory: string, limit = SESSION_LIMIT) {
   fs.mkdirSync(directory, { mode: 0o700, recursive: true });
@@ -87,7 +102,7 @@ export function executePlan(
   run: (candidate: Cell) => Outcome,
   available: () => number,
   save: (result: Cell & Outcome) => void,
-  prepareTree: () => Outcome,
+  prepareTree: (size: number) => Outcome,
   coreBlock = core,
   laterBlocks = remaining,
 ) {
@@ -116,25 +131,28 @@ export function executePlan(
     }
   }
 
-  let tree: Outcome | undefined;
+  const trees = new Map<number, Outcome>();
   for (const block of laterBlocks) {
-    const needsTree = block.some(({ mode }) => mode === 'tree') && tree === undefined;
+    const treeSize = block.find(({ mode }) => mode === 'tree')?.size;
+    const needsTree = treeSize !== undefined && !trees.has(treeSize);
     const required = block.reduce((sum, candidate) => sum + candidate.sessions, Number(needsTree));
     if (stopped || available() < required) {
       for (const candidate of block) unstarted(candidate, stopped ?? 'Insufficient slots for the matched block');
       continue;
     }
-    if (needsTree) {
-      tree = prepareTree();
-      if (tree.stop) stopped = tree.reason ?? 'Tree build stopped the stage';
+    if (needsTree && treeSize !== undefined) {
+      const built = prepareTree(treeSize);
+      trees.set(treeSize, built);
+      if (built.stop) stopped = built.reason ?? 'Tree build stopped the stage';
     }
     for (const candidate of block) {
       if (stopped) {
         unstarted(candidate, stopped);
         continue;
       }
-      const result = candidate.mode === 'tree' && tree?.status !== 'passed'
-        ? { status: 'unavailable', reason: tree?.reason ?? 'No approved frozen tree' } satisfies Outcome
+      const treeOutcome = candidate.mode === 'tree' ? trees.get(candidate.size) : undefined;
+      const result = candidate.mode === 'tree' && treeOutcome?.status !== 'passed'
+        ? { status: 'unavailable', reason: treeOutcome?.reason ?? 'No approved frozen tree' } satisfies Outcome
         : execute(candidate);
       save({ ...candidate, ...result });
       if (result.stop) stopped = result.reason ?? 'Stage stopped';

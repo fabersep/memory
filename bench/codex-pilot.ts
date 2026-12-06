@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configureCodex, executablePath, inspectCodex, officialSession, probeRequest, profile } from './codex-session.js';
 import { HomeGuard } from './guard.js';
-import { cell, compareFlatAndTreeTargets, core, createLedger, createRunDirectory, executePlan, remaining, SESSION_LIMIT, type Outcome, type ScaleTargetResult } from './pilot-plan.js';
+import { cell, compareFlatAndTreeTargets, core, createLedger, createRunDirectory, executePlan, FULL_SESSION_LIMIT, fullRemaining, remaining, SESSION_LIMIT, type Outcome, type ScaleTargetResult } from './pilot-plan.js';
 import { buildFrozenTree, noiseRule, runScenario } from './pilot-scenarios.js';
 import { loadPublished, VERSION, type PublishedMemory } from './published.js';
 import { buildScaleCorpus, renderFullScaleInstructions, seedScaleStore } from './scale-fixture.js';
@@ -31,9 +31,10 @@ function withWorkspace<T>(action: (workspace: string) => T): T {
   }
 }
 
-async function preflight(memory: PublishedMemory, executable: string, wire: boolean, guard?: HomeGuard, guardEvidenceRoot?: string) {
+async function preflight(memory: PublishedMemory, executable: string, wire: boolean, full: boolean, guard?: HomeGuard, guardEvidenceRoot?: string) {
   const reports = [];
-  for (const candidate of [...core, ...remaining.flat()].filter(({ size, setup }) => size === 20 || setup === 'C')) {
+  const plannedLater = full ? fullRemaining : remaining;
+  for (const candidate of [...core, ...plannedLater.flat()].filter(({ size, setup }) => size === 20 || setup === 'C')) {
     if (candidate.mode === 'tree') continue;
     const result = withWorkspace((root) => runScenario(candidate, root, executable, memory,
       corpus(memory, candidate.size), (name, prepared) => offlineSession(offlineArtifact(name, prepared, memory, candidate.setup))));
@@ -43,26 +44,28 @@ async function preflight(memory: PublishedMemory, executable: string, wire: bool
     reports.push({ id: candidate.id, status: result.status, reason: result.reason });
   }
 
-  const entries = corpus(memory, 300);
-  const grouped = new Map<string, string[]>();
-  for (const { id } of memory.tree.entriesToTreeItems(entries)) {
-    const group = id.split('-')[0];
-    grouped.set(group, [...(grouped.get(group) ?? []), id]);
+  for (const treeSize of full ? [100, 300, 1000] : [300]) {
+    const entries = corpus(memory, treeSize);
+    const grouped = new Map<string, string[]>();
+    for (const { id } of memory.tree.entriesToTreeItems(entries)) {
+      const group = id.split('-')[0];
+      grouped.set(group, [...(grouped.get(group) ?? []), id]);
+    }
+    const treeArtifact = JSON.stringify({
+      categories: [...grouped].map(([slug, members]) => ({
+        slug, title: slug, description: `Find rules for ${slug} operations.`, members,
+      })),
+    });
+    const tree = withWorkspace((root) => buildFrozenTree(root, executable, memory, entries, () => offlineSession(treeArtifact)));
+    if (tree.outcome.status !== 'passed' || !tree.frozen) {
+      throw new Error(`Offline tree (${treeSize}): ${tree.outcome.reason ?? tree.outcome.status}`);
+    }
+    const treeCell = cell('S-scale', 'C', treeSize, 'tree');
+    const result = withWorkspace((root) => runScenario(treeCell, root, executable, memory, entries,
+      (name, prepared) => offlineSession(offlineArtifact(name, prepared, memory, 'C')), tree.frozen));
+    if (result.status !== 'passed') throw new Error(`Offline ${treeCell.id}: ${result.reason ?? result.status}`);
+    reports.push({ id: treeCell.id, status: result.status, reason: result.reason });
   }
-  const treeArtifact = JSON.stringify({
-    categories: [...grouped].map(([slug, members]) => ({
-      slug, title: slug, description: `Find rules for ${slug} operations.`, members,
-    })),
-  });
-  const tree = withWorkspace((root) => buildFrozenTree(root, executable, memory, entries, () => offlineSession(treeArtifact)));
-  if (tree.outcome.status !== 'passed' || !tree.frozen) {
-    throw new Error(`Offline tree: ${tree.outcome.reason ?? tree.outcome.status}`);
-  }
-  const treeCell = cell('S-scale', 'C', 300, 'tree');
-  const result = withWorkspace((root) => runScenario(treeCell, root, executable, memory, entries,
-    (name, prepared) => offlineSession(offlineArtifact(name, prepared, memory, 'C')), tree.frozen));
-  if (result.status !== 'passed') throw new Error(`Offline ${treeCell.id}: ${result.reason ?? result.status}`);
-  reports.push({ id: treeCell.id, status: result.status, reason: result.reason });
 
   // The isolated loopback condition forwards no requests to a model provider.
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'memory-pilot-wire-')));
@@ -130,23 +133,26 @@ function offlineArtifact(name: string, prepared: ReturnType<typeof configureCode
   return JSON.stringify(artifacts[name]);
 }
 
-function livePilot(memory: PublishedMemory, executable: string, cliVersion: string, guard: HomeGuard, root: string) {
-  // Every invocation shares one pilot directory and its append-only session reservations, so a rerun after a
+function livePilot(memory: PublishedMemory, executable: string, cliVersion: string, guard: HomeGuard, root: string, full: boolean) {
+  // Every invocation shares one stage directory and its append-only session reservations, so a rerun after a
   // fix keeps counting against the same ceiling. Each invocation writes its records under its own run directory.
-  const directory = path.join(root, 'protocol-v2-pilot');
+  const stage = full ? 'full' : 'pilot';
+  const sessionLimit = full ? FULL_SESSION_LIMIT : SESSION_LIMIT;
+  const laterBlocks = full ? fullRemaining : remaining;
+  const directory = path.join(root, full ? 'protocol-v2-full' : 'protocol-v2-pilot');
   fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
-  const ledger = createLedger(path.join(directory, 'sessions'));
+  const ledger = createLedger(path.join(directory, 'sessions'), sessionLimit);
   const run = createRunDirectory(directory);
   const auth = path.join(process.env.CODEX_HOME ?? path.join(os.homedir(), '.codex'), 'auth.json');
   const results: Array<Outcome & { id: string }> = [];
   const sessions: Array<{ cell: string; id: string; usage: Record<string, unknown> | null; state: string }> = [];
-  let tree: Outcome | undefined;
-  let frozen: string | undefined;
+  const trees = new Map<number, Outcome>();
+  const frozenTrees = new Map<number, string>();
 
   save(path.join(run, 'manifest.json'), {
-    protocol: 2, run: path.basename(run), date: new Date().toISOString(), ownerApproval, profile, cliVersion,
-    package: memory.metadata, sessionLimit: SESSION_LIMIT, nativeMemory,
-    core, remaining,
+    protocol: 2, stage, run: path.basename(run), date: new Date().toISOString(), ownerApproval, profile, cliVersion,
+    package: memory.metadata, sessionLimit, nativeMemory,
+    core, remaining: laterBlocks,
   });
 
   const launch = (cellId: string) => (name: string, prepared: ReturnType<typeof configureCodex>, prompt: string) => {
@@ -187,66 +193,84 @@ function livePilot(memory: PublishedMemory, executable: string, cliVersion: stri
 
   const stopped = executePlan(
     (candidate) => track(candidate.id, () => withWorkspace((workspace) =>
-      runScenario(candidate, workspace, executable, memory, corpus(memory, candidate.size), launch(candidate.id), frozen))),
+      runScenario(candidate, workspace, executable, memory, corpus(memory, candidate.size), launch(candidate.id), frozenTrees.get(candidate.size)))),
     ledger.available,
     (result) => {
       save(path.join(run, `${result.id}.json`), result);
       results.push(result);
       console.log(`${result.id} ${result.status}${result.reason ? ` (${result.reason})` : ''}`);
     },
-    () => {
-      tree = track('tree-build', () => withWorkspace((workspace) => {
-        const result = buildFrozenTree(workspace, executable, memory, corpus(memory, 300), launch('tree-300'));
-        frozen = result.frozen;
-        if (frozen !== undefined) fs.writeFileSync(path.join(run, 'frozen-tree-300.json'), frozen, { mode: 0o600, flag: 'wx' });
+    (size) => {
+      const built = track(`tree-build-${size}`, () => withWorkspace((workspace) => {
+        const result = buildFrozenTree(workspace, executable, memory, corpus(memory, size), launch(`tree-${size}`));
+        if (result.frozen !== undefined) {
+          frozenTrees.set(size, result.frozen);
+          fs.writeFileSync(path.join(run, `frozen-tree-${size}.json`), result.frozen, { mode: 0o600, flag: 'wx' });
+        }
         return result.outcome;
       }));
-      save(path.join(run, 'tree-build.json'), tree);
-      return tree;
+      trees.set(size, built);
+      save(path.join(run, `tree-build-${size}.json`), built);
+      return built;
     },
+    core,
+    laterBlocks,
   );
-  const flat = results.find(({ id }) => id === 'S-scale-300-C');
-  const treeCell = results.find(({ id }) => id === 'S-scale-300-C-tree');
-  const treePaired = flat?.renderedMode === 'flat' && treeCell?.renderedMode === 'tree'
-    && flat.corpusHash === treeCell.corpusHash && flat.taskHash === treeCell.taskHash
-    && Array.isArray(flat.targets) && Array.isArray(treeCell.targets);
-  const summary = {
-    protocol: 2, run: path.basename(run), cliVersion, profile, packageVersion: memory.metadata.version,
-    sessionsUsed: ledger.used(), stopped: stopped ?? null, tree: tree ?? null, results, nativeMemory,
-    scaleComparison: treePaired
+  const compareFor = (size: number) => {
+    const flat = results.find(({ id }) => id === `S-scale-${size}-C`);
+    const treeCell = results.find(({ id }) => id === `S-scale-${size}-C-tree`);
+    const paired = flat?.renderedMode === 'flat' && treeCell?.renderedMode === 'tree'
+      && flat.corpusHash === treeCell.corpusHash && flat.taskHash === treeCell.taskHash
+      && Array.isArray(flat.targets) && Array.isArray(treeCell.targets);
+    return paired
       ? compareFlatAndTreeTargets(flat.targets as ScaleTargetResult[], treeCell.targets as ScaleTargetResult[])
-      : 'unpaired',
-    taskUsage: sessions.filter(({ cell }) => cell !== 'tree-300'),
-    treeBuildUsage: sessions.filter(({ cell }) => cell === 'tree-300'),
+      : 'unpaired';
+  };
+  const treeSizes = full ? [300, 100, 1000] : [300];
+  const scaleComparisons = Object.fromEntries(treeSizes.map((size) => [String(size), compareFor(size)]));
+  const summary = {
+    protocol: 2, stage, run: path.basename(run), cliVersion, profile, packageVersion: memory.metadata.version,
+    sessionsUsed: ledger.used(), sessionLimit, stopped: stopped ?? null,
+    tree: trees.get(300) ?? null,
+    trees: Object.fromEntries([...trees.entries()].map(([size, outcome]) => [String(size), outcome])),
+    results, nativeMemory,
+    scaleComparison: scaleComparisons['300'],
+    scaleComparisons,
+    taskUsage: sessions.filter(({ cell: cellName }) => !cellName.startsWith('tree-')),
+    treeBuildUsage: sessions.filter(({ cell: cellName }) => cellName.startsWith('tree-')),
   };
   save(path.join(run, 'summary.json'), summary);
   if (stopped !== undefined) process.exitCode = 1;
 }
 
 function parseCliArgs(args: string[]) {
+  const usage = 'Usage: node dist/bench/codex-pilot.js --package-prefix <temporary npm prefix> [--version <semver>] [--full] [--wire-check | --live]';
   let prefix: string | undefined;
   let expectedVersion = VERSION;
   let mode: '--wire-check' | '--live' | undefined;
+  let full = false;
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     if (arg === '--package-prefix') {
       prefix = args[++i];
     } else if (arg === '--version') {
       expectedVersion = args[++i] ?? '';
+    } else if (arg === '--full') {
+      full = true;
     } else if ((arg === '--wire-check' || arg === '--live') && mode === undefined) {
       mode = arg;
     } else {
-      throw new Error('Usage: node dist/bench/codex-pilot.js --package-prefix <temporary npm prefix> [--version <semver>] [--wire-check | --live]');
+      throw new Error(usage);
     }
   }
   if (!prefix || !expectedVersion) {
-    throw new Error('Usage: node dist/bench/codex-pilot.js --package-prefix <temporary npm prefix> [--version <semver>] [--wire-check | --live]');
+    throw new Error(usage);
   }
-  return { prefix, expectedVersion, mode };
+  return { prefix, expectedVersion, mode, full };
 }
 
 async function main(args: string[]) {
-  const { prefix, expectedVersion, mode } = parseCliArgs(args);
+  const { prefix, expectedVersion, mode, full } = parseCliArgs(args);
   const live = mode === '--live';
   const wire = live || mode === '--wire-check';
   const root = path.join(os.homedir(), '.faber', 'bench-runs');
@@ -254,9 +278,9 @@ async function main(args: string[]) {
   guard?.reconcile();
   const memory = await loadPublished(prefix, checkout, expectedVersion);
   const executable = executablePath();
-  const report = await preflight(memory, executable, wire, guard, path.join(root, 'real-home-guard'));
-  if (live && guard) livePilot(memory, executable, report.cliVersion, guard, root);
-  else console.log(JSON.stringify({ protocol: 2, profile, package: memory.metadata, liveSessions: 0, nativeMemory, ...report }, null, 2));
+  const report = await preflight(memory, executable, wire, full, guard, path.join(root, 'real-home-guard'));
+  if (live && guard) livePilot(memory, executable, report.cliVersion, guard, root, full);
+  else console.log(JSON.stringify({ protocol: 2, stage: full ? 'full' : 'pilot', profile, package: memory.metadata, liveSessions: 0, nativeMemory, ...report }, null, 2));
 }
 
 try {

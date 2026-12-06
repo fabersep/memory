@@ -1,5 +1,15 @@
 # Benchmark results
 
+## Protocol v2 full run attempt (invalid harness build)
+
+Run on 2026-12-06 with Codex CLI 0.173.0 and GPT-6 Luna at Standard speed and low effort. This attempt is **invalid evidence**: the source pin had been changed to `0.9.1`, but the live command ran stale `dist/` output and its manifest records `@fabersep/memory@0.8.0`. The stale runner also applied a 60-session limit instead of the approved 80-session ceiling. It reserved 51 sessions before it was stopped; preserve its private evidence under `~/.faber/bench-runs/protocol-v2-full/run-01` and do not combine it with a rerun.
+
+The 1,000-entry product tree build timed out after 60 seconds without a tool call or usage report (`status: unavailable`, `coverage: n/a`, `calls: n/a`, `tokens: n/a`). It did not meet STR-22. The 100-entry tree omitted listed rules; the 300-entry product tree passed. The run reported package version 0.8.0 and is not used to update STR-22.
+
+## Protocol v2 full run attempt (core stopped)
+
+Run on 2026-12-06 against published `@fabersep/memory@0.9.1` with Codex CLI 0.173.0 and GPT-6 Luna at Standard speed and low effort. The corrected runner recorded the expected package version and 80-session ceiling. It used 5 task sessions (56 total reservations including the invalid first attempt) before the core block stopped at `S-spaces-300-C` (`Space application miss`): `S-new-chat-300-C` and `S-scale-300-C` passed. The matched controls and all later cells were unstarted. No tree builds ran, so this run did not exercise STR-22 and does not update its status. Preserve private evidence under `~/.faber/bench-runs/protocol-v2-full/run-02`.
+
 ## Protocol v2 pilot (0.8.0)
 
 Run on 2026-12-06 against published `@fabersep/memory@0.8.0` (installed into an isolated temporary prefix) using `codex-cli 0.173.0` with `gpt-6-luna` at Standard speed and low effort. Offline preflight (17/17 cells) and `--wire-check` (A, C, and B2 loopback probes) passed with zero live sessions before starting the live pilot.

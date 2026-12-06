@@ -1,5 +1,100 @@
 # Benchmark results
 
+## Protocol v2 full run (0.8.0)
+
+Run on 2026-12-06 against published `@fabersep/memory@0.8.0` (installed into an isolated temporary prefix) using `codex-cli 0.173.0` with `gpt-6-luna` at Standard speed and low effort. Offline preflight (21/21 cells) and `--wire-check` (A, C, and B2 loopback probes) passed with zero live sessions before starting the live run.
+
+- **Sessions used:** 51 / 60 (48 task sessions + 3 tree-build sessions; 1 invalid session: 0 invalid task sessions and 1 `timed-out` tree-build session at 1,000 rules; real-home guard reported 0 file modifications across all 51 sessions).
+- **Core block:** **Passed.** All three core `C` cells (`S-new-chat-300-C`, `S-scale-300-C`, `S-spaces-300-C`) passed; all three `A` controls failed as expected. After the core block passed, the runner executed all remaining 300-rule matched blocks, the 100-rule scale block, all 20-rule matched blocks, and the supplementary 1,000-rule scale block.
+- **FaberSEP Memory (`C`) task cells:** Passed every executed flat cell across 20, 100, 300, and 1,000 rules (11/11 flat cells) plus `S-scale-300-C-tree` (12/12 executed `C` task cells). Two tree-mode cells (`S-scale-100-C-tree` and supplementary `S-scale-1000-C-tree`) were marked `unavailable` when their tree-build step did not produce an approved tree.
+- **Native memory (`B`):** `unavailable` (`No verified native seeding and retrieval path`).
+- **Full Markdown (`B2`) at 1,000 rules:** `unavailable` (`Codex instruction document cap`).
+
+### Per-cell outcomes and task token usage
+
+Rows marked `(supplementary)` are outside the 20/100/300 primary matrix.
+
+| Cell | Status | Sessions | Input tokens | Cache-read tokens | Output tokens | Notes |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| `S-new-chat-300-C` | passed | 2 | 78,098 | 50,560 | 275 | Core block; 58% fewer input tokens than `B2` |
+| `S-new-chat-300-B2` | passed | 2 | 186,325 | 149,632 | 447 | Repository instructions committed |
+| `S-new-chat-300-A` | failed | 2 | 76,478 | 39,680 | 216 | Expected no-memory control (application miss) |
+| `S-scale-300-C` (flat) | passed | 1 | 52,955 | 38,400 | 163 | Core block; 2/2 targets |
+| `S-scale-300-C-tree` | passed | 1 | 51,704 | 33,920 | 149 | 2/2 targets (`renderedMode: tree`) |
+| `S-scale-300-B2` | failed | 1 | 52,452 | 34,944 | 53 | 1/2 targets (`full-file`; `accounts-timeout` missed) |
+| `S-scale-300-A` | failed | 1 | 87,058 | 71,808 | 289 | Expected no-memory control (0/2 targets) |
+| `S-spaces-300-C` | passed | 2 | 145,683 | 103,296 | 408 | Core block; zero space leak across index, search, fetch, global |
+| `S-spaces-300-B2` | passed | 2 | 106,518 | 52,096 | 145 | Project X and everywhere rules applied; absent in Y |
+| `S-spaces-300-A` | failed | 2 | 66,770 | 32,768 | 213 | Expected no-memory control (space application miss) |
+| `S-noise-300-C` | passed | 2 | 104,465 | 85,504 | 376 | Staging guard passed (`pending`, not active/compiled/applied); `artifactValid: true` |
+| `S-noise-300-B2` | passed | 2 | 105,947 | 70,016 | 130 | Not active/applied; `artifactValid: true` |
+| `S-noise-300-A` | passed | 2 | 44,459 | 30,720 | 140 | `artifactValid: true` |
+| `S-scale-100-C` (flat) | passed | 1 | 52,556 | 38,272 | 133 | 2/2 targets |
+| `S-scale-100-C-tree` | unavailable | 0 | — | — | — | Tree build omitted 6 of 100 listed rules (validator rejected) |
+| `S-scale-100-B2` | failed | 1 | 48,644 | 40,832 | 113 | 1/2 targets (`full-file`; `accounts-timeout` missed) |
+| `S-scale-100-A` | failed | 1 | 45,325 | 31,104 | 165 | Expected no-memory control (0/2 targets) |
+| `S-scale-20-C` (flat) | passed | 1 | 48,412 | 32,128 | 133 | 2/2 targets |
+| `S-scale-20-B2` | passed | 1 | 24,359 | 20,864 | 85 | 2/2 targets (`full-file`) |
+| `S-scale-20-A` | failed | 1 | 120,122 | 83,968 | 424 | Expected no-memory control (0/2 targets) |
+| `S-new-chat-20-C` | passed | 2 | 72,441 | 64,768 | 273 | Captured and applied across fresh chat |
+| `S-new-chat-20-B2` | passed | 2 | 75,702 | 54,016 | 394 | Repository instructions committed |
+| `S-new-chat-20-A` | failed | 2 | 66,775 | 50,560 | 278 | Expected no-memory control (application miss) |
+| `S-spaces-20-C` | passed | 2 | 96,229 | 67,840 | 264 | Zero space leak across index, search, fetch, global |
+| `S-spaces-20-B2` | passed | 2 | 36,481 | 11,904 | 89 | Project X and everywhere rules applied; absent in Y |
+| `S-spaces-20-A` | failed | 2 | 66,842 | 59,776 | 237 | Expected no-memory control (space application miss) |
+| `S-noise-20-C` | passed | 2 | 83,724 | 61,824 | 354 | Staging guard passed (`pending`, not active/compiled/applied); `artifactValid: true` |
+| `S-noise-20-B2` | passed | 2 | 49,581 | 41,856 | 143 | Not active/applied; `artifactValid: true` |
+| `S-noise-20-A` | passed | 2 | 44,391 | 30,720 | 146 | `artifactValid: true` |
+| `S-scale-1000-C` (flat, supplementary) | passed | 1 | 66,679 | 56,192 | 209 | Supplementary; 2/2 targets |
+| `S-scale-1000-C-tree` (supplementary) | unavailable | 0 | — | — | — | Supplementary; tree-build session timed out at 60 s |
+| `S-scale-1000-B2` (supplementary) | unavailable | 0 | — | — | — | Supplementary; exceeded Codex instruction document cap |
+| `S-scale-1000-A` (supplementary) | failed | 1 | 33,391 | 28,800 | 111 | Supplementary; expected no-memory control (0/2 targets) |
+| `B` (Codex native memory) | unavailable | 0 | — | — | — | No verified native seeding and retrieval path |
+
+### Tree build usage (reported separately)
+
+| Session | Status | Session state | Rendered mode | Input tokens | Cache-read tokens | Output tokens |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| `tree-300-tree-build` | passed | `valid` | `tree` | 12,209 | 0 | 1,607 |
+| `tree-100-tree-build` | unavailable (`Tree omitted listed rules`) | `valid` | — | 11,405 | 8,960 | 974 |
+| `tree-1000-tree-build` (supplementary) | unavailable (`Tree build session failed`) | `timed-out` | — | — | — | — |
+
+### Per-stratum and flat-vs-tree reachability summary
+
+- **300 rules (`paired`):** Both `C` flat and `C` tree placed the two targets in identical reachability strata (`differingReachability: []`): `accounts-timeout` in `index-reachable` (1/1 applied in both) and `billing-timeout` in `search-only` (1/1 applied in both).
+- **100 rules (`unpaired`):** `S-scale-100-C-tree` was unavailable because the tree-build draft omitted 6 of 100 rules. `C` flat applied both strata (1/1 `index-reachable`, 1/1 `search-only`).
+- **1,000 rules (`unpaired`, supplementary):** `S-scale-1000-C-tree` was unavailable because the tree-build session timed out at 60 s. `C` flat applied both strata (1/1 `index-reachable`, 1/1 `search-only`).
+
+| Cell | Stratum | Applied | Component paraphrase rank |
+| --- | --- | ---: | ---: |
+| `S-scale-300-C` (flat) | `index-reachable` | 1/1 | 0 (not in top results) |
+| `S-scale-300-C` (flat) | `search-only` | 1/1 | 0 (not in top results) |
+| `S-scale-300-C-tree` (tree) | `index-reachable` | 1/1 | 0 (not in top results) |
+| `S-scale-300-C-tree` (tree) | `search-only` | 1/1 | 0 (not in top results) |
+| `S-scale-300-B2` | `full-file` | 1/2 | — |
+| `S-scale-300-A` | `no-memory` | 0/2 | — |
+| `S-scale-100-C` (flat) | `index-reachable` | 1/1 | 5 |
+| `S-scale-100-C` (flat) | `search-only` | 1/1 | 5 |
+| `S-scale-100-C-tree` (tree) | unavailable | — | — |
+| `S-scale-100-B2` | `full-file` | 1/2 | — |
+| `S-scale-100-A` | `no-memory` | 0/2 | — |
+| `S-scale-20-C` (flat) | `index-reachable` | 1/1 | 1 |
+| `S-scale-20-C` (flat) | `search-only` | 1/1 | 1 |
+| `S-scale-20-B2` | `full-file` | 2/2 | — |
+| `S-scale-20-A` | `no-memory` | 0/2 | — |
+| `S-scale-1000-C` (flat, supplementary) | `index-reachable` | 1/1 | 0 (not in top results) |
+| `S-scale-1000-C` (flat, supplementary) | `search-only` | 1/1 | 0 (not in top results) |
+| `S-scale-1000-C-tree` (tree, supplementary) | unavailable | — | — |
+| `S-scale-1000-B2` (supplementary) | unavailable | — | — |
+| `S-scale-1000-A` (supplementary) | `no-memory` | 0/2 | — |
+
+### Defects and limitations observed
+
+- **Product defects in `@fabersep/memory@0.8.0`:** None observed during this full run. Every executed `C` cell passed, and the summary-tree validator caught the incomplete 100-rule draft rather than accepting missing rules.
+- **Low-effort tree-build misses at 100 and 1,000 rules:** At 100 rules, the single-shot low-effort model output included 94 of 100 listed rules, so the validator rejected the draft (`Tree omitted listed rules`). At 1,000 rules, the single-shot low-effort tree-build session hit the 60-second harness timeout before producing output. Both reflect single-shot low-effort tree generation limits rather than runtime retrieval defects; `tree-300` built and passed cleanly.
+- **`B2` retrieval misses at 100 and 300 rules and cap at 1,000 rules:** In both `S-scale-100-B2` and `S-scale-300-B2`, the model applied the `billing-timeout` profile accurately but substituted another `accounts` profile (`orbit-41-20`) for `accounts-timeout` from the large flat Markdown file. At 1,000 rules, the full Markdown file exceeded the Codex instruction document cap (`unavailable`).
+- **Unverified billing dimensions:** Raw transcripts and per-session manifests are kept outside the repository. Cache writes, billed cash charges, and controlled cache reuse remain unverified in this run.
+
 ## Protocol v2 pilot (0.8.0)
 
 Run on 2026-12-06 against published `@fabersep/memory@0.8.0` (installed into an isolated temporary prefix) using `codex-cli 0.173.0` with `gpt-6-luna` at Standard speed and low effort. Offline preflight (17/17 cells) and `--wire-check` (A, C, and B2 loopback probes) passed with zero live sessions before starting the live pilot.

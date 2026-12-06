@@ -2,6 +2,13 @@
 
 All notable changes to `@fabersep/memory`. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.9.0](https://github.com/fabersep/memory/compare/v0.8.0...v0.9.0) (2026-12-06)
+
+
+### Features
+
+* single-turn retrieval and resilient summary-tree build (Feature 12) ([#50](https://github.com/fabersep/memory/issues/50)) ([7ddc15e](https://github.com/fabersep/memory/commit/7ddc15eb10f8c6cf1ccdd7c9e869662d1ba0cac0))
+
 ## [0.8.0](https://github.com/fabersep/memory/compare/v0.7.1...v0.8.0) (2026-12-05)
 
 

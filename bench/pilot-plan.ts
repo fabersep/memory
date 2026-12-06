@@ -18,7 +18,21 @@ export interface Outcome {
   [key: string]: unknown;
 }
 export const SESSION_LIMIT = 30;
-export const FULL_SESSION_LIMIT = 60;
+/** 12 FR-07: raised from 60 because product-path tree builds spend one session per model call. */
+export const FULL_SESSION_LIMIT = 80;
+
+/** 12 FR-07: product tree batch cap (FR-05) used to plan session slots for one tree build. */
+const PRODUCT_TREE_BATCH_ITEMS = 150;
+
+/**
+ * 12 FR-07: session slots reserved before a product-path tree build: grouping batches, one merge when there
+ * are several batches, and two more for a repair, retry or leaf split. A build that needs more still stops at
+ * the ledger ceiling.
+ */
+export function treeBuildSessionBudget(size: number): number {
+  const batches = Math.max(1, Math.ceil(size / PRODUCT_TREE_BATCH_ITEMS));
+  return batches + (batches > 1 ? 1 : 0) + 2;
+}
 
 export function cell(scenario: Scenario, setup: Setup, size: number, mode: Cell['mode'] = 'flat'): Cell {
   return {
@@ -135,7 +149,8 @@ export function executePlan(
   for (const block of laterBlocks) {
     const treeSize = block.find(({ mode }) => mode === 'tree')?.size;
     const needsTree = treeSize !== undefined && !trees.has(treeSize);
-    const required = block.reduce((sum, candidate) => sum + candidate.sessions, Number(needsTree));
+    const required = block.reduce((sum, candidate) => sum + candidate.sessions,
+      needsTree && treeSize !== undefined ? treeBuildSessionBudget(treeSize) : 0);
     if (stopped || available() < required) {
       for (const candidate of block) unstarted(candidate, stopped ?? 'Insufficient slots for the matched block');
       continue;

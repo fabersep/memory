@@ -52,9 +52,9 @@ export async function loadPublished(prefix: string, checkout: string, expectedVe
   return {
     metadata: { package: PACKAGE, version: expectedVersion, root, files },
     compiler, mcp, config, engines, frontmatter, proposals, store, tree, treeValidation,
-    cli(args: string[], env: NodeJS.ProcessEnv, cwd: string) {
+    cli(args: string[], env: NodeJS.ProcessEnv, cwd: string, timeoutMs = 20_000) {
       return execFileSync(process.execPath, [files.cli, ...args], {
-        cwd, env, encoding: 'utf8', timeout: 20_000, stdio: ['ignore', 'pipe', 'pipe'],
+        cwd, env, encoding: 'utf8', timeout: timeoutMs, stdio: ['ignore', 'pipe', 'pipe'],
       }).trim();
     },
   };

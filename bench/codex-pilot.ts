@@ -5,9 +5,10 @@ import { fileURLToPath } from 'node:url';
 import { configureCodex, executablePath, inspectCodex, officialSession, probeRequest, profile } from './codex-session.js';
 import { HomeGuard } from './guard.js';
 import { cell, compareFlatAndTreeTargets, core, createLedger, createRunDirectory, executePlan, FULL_SESSION_LIMIT, fullRemaining, remaining, SESSION_LIMIT, type Outcome, type ScaleTargetResult } from './pilot-plan.js';
-import { buildFrozenTree, noiseRule, runScenario } from './pilot-scenarios.js';
+import { buildFrozenTree, buildProductTree, noiseRule, runScenario } from './pilot-scenarios.js';
 import { loadPublished, VERSION, type PublishedMemory } from './published.js';
 import { buildScaleCorpus, renderFullScaleInstructions, seedScaleStore } from './scale-fixture.js';
+import { renderUsageTable, sumUsage, uncachedInputTokens } from './usage.js';
 
 const checkout = fileURLToPath(new URL('../../', import.meta.url));
 const ownerApproval = { protocol: 'Benchmark Evidence Protocol v2', date: '2026-12-05' };
@@ -141,7 +142,8 @@ function livePilot(memory: PublishedMemory, executable: string, cliVersion: stri
   const laterBlocks = full ? fullRemaining : remaining;
   const directory = path.join(root, full ? 'protocol-v2-full' : 'protocol-v2-pilot');
   fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
-  const ledger = createLedger(path.join(directory, 'sessions'), sessionLimit);
+  const ledgerDir = path.join(directory, 'sessions');
+  const ledger = createLedger(ledgerDir, sessionLimit);
   const run = createRunDirectory(directory);
   const auth = path.join(process.env.CODEX_HOME ?? path.join(os.homedir(), '.codex'), 'auth.json');
   const results: Array<Outcome & { id: string }> = [];
@@ -201,8 +203,12 @@ function livePilot(memory: PublishedMemory, executable: string, cliVersion: stri
       console.log(`${result.id} ${result.status}${result.reason ? ` (${result.reason})` : ''}`);
     },
     (size) => {
+      // 12 FR-07: the tree is built by the product pipeline; each of its model calls is one ledgered session.
       const built = track(`tree-build-${size}`, () => withWorkspace((workspace) => {
-        const result = buildFrozenTree(workspace, executable, memory, corpus(memory, size), launch(`tree-${size}`));
+        const callsDir = path.join(run, `tree-${size}-calls`);
+        const { result, changedRoles } = guard.run(callsDir, () => buildProductTree(workspace, executable, memory,
+          corpus(memory, size), { cell: `tree-${size}`, callsDir, ledgerDir, sessionLimit, auth }));
+        if (changedRoles.length > 0) throw new Error(`Real-home guard restored: ${changedRoles.join(', ')}`);
         if (result.frozen !== undefined) {
           frozenTrees.set(size, result.frozen);
           fs.writeFileSync(path.join(run, `frozen-tree-${size}.json`), result.frozen, { mode: 0o600, flag: 'wx' });
@@ -236,10 +242,16 @@ function livePilot(memory: PublishedMemory, executable: string, cliVersion: stri
     results, nativeMemory,
     scaleComparison: scaleComparisons['300'],
     scaleComparisons,
-    taskUsage: sessions.filter(({ cell: cellName }) => !cellName.startsWith('tree-')),
-    treeBuildUsage: sessions.filter(({ cell: cellName }) => cellName.startsWith('tree-')),
+    taskUsage: sessions.map((session) => ({ ...session, uncached_input_tokens: uncachedInputTokens(session.usage) })),
+    taskUsageTotals: sumUsage(sessions.map(({ usage }) => usage)),
+    treeBuildUsage: Object.fromEntries([...trees.entries()].map(([size, outcome]) => [String(size), {
+      calls: outcome.calls ?? null, input_tokens: outcome.input_tokens ?? null,
+      cached_input_tokens: outcome.cached_input_tokens ?? null, uncached_input_tokens: outcome.uncached_input_tokens ?? null,
+      output_tokens: outcome.output_tokens ?? null, wallMs: outcome.wallMs ?? null, coverage: outcome.coverage ?? null,
+    }])),
   };
   save(path.join(run, 'summary.json'), summary);
+  fs.writeFileSync(path.join(run, 'usage.md'), `${renderUsageTable(sessions)}\n`, { flag: 'wx', mode: 0o600 });
   if (stopped !== undefined) process.exitCode = 1;
 }
 

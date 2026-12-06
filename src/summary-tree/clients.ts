@@ -344,6 +344,8 @@ export function createCliModelClient(
 export interface RecordedCall {
   prompt: string;
   index: number;
+  /** The per-call timeout the caller asked for, if any. */
+  timeoutMs?: number;
 }
 
 /**
@@ -379,7 +381,7 @@ export class ScriptedModelClient implements ModelClient {
       throw new Error('Model call was interrupted.');
     }
     const idx = this.calls.length;
-    this.calls.push({ prompt, index: idx });
+    this.calls.push({ prompt, index: idx, ...(options?.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}) });
     return await this.handler(prompt, idx);
   }
 }

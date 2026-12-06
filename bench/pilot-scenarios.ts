@@ -1,12 +1,15 @@
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { type MemoryEntry } from '../src/types.js';
 import { type SummaryTree } from '../src/summary-tree/types.js';
 import { configureCodex, docLimitBytes, type officialSession } from './codex-session.js';
 import { scoreNewChat, scoreNoise, scoreSpaces, summarizeScaleStrata, type Cell, type Outcome, type Route } from './pilot-plan.js';
 import { type PublishedMemory } from './published.js';
 import { git, renderFullScaleInstructions, seedScaleStore, seedSpace } from './scale-fixture.js';
+import { TREE_CALL_ENV, TREE_CALL_LOG } from './tree-call.js';
+import { sumUsage, type Usage } from './usage.js';
 
 type Session = ReturnType<typeof officialSession>;
 type Launch = (name: string, prepared: ReturnType<typeof configureCodex>, prompt: string) => Session;
@@ -431,4 +434,102 @@ export function buildFrozenTree(root: string, executable: string, memory: Publis
     if (error instanceof SessionFailure) return { outcome: { status: 'invalid', stop: true, reason: error.message } };
     throw error;
   }
+}
+
+/** 12 FR-07: Feature 12's tree build (item-capped batches, repair, coverage gate) ships with this export. */
+export function supportsProductTreeBuild(memory: Pick<PublishedMemory, 'treeValidation'>): boolean {
+  return typeof (memory.treeValidation as Record<string, unknown>).findMissingBuildItems === 'function';
+}
+
+/** 12 FR-07: where a product-path tree build keeps its sessions. */
+export interface ProductTreeOptions {
+  cell: string;
+  callsDir: string;
+  ledgerDir: string;
+  sessionLimit: number;
+  auth: string;
+}
+
+/** Per-call Codex timeout is 60 seconds (officialSession); the product timeout leaves room for process start. */
+export const PRODUCT_TREE_CALL_TIMEOUT_SECONDS = 90;
+const PRODUCT_TREE_BUILD_TIMEOUT_MS = 45 * 60_000;
+const TREE_CALL_SCRIPT = fileURLToPath(new URL('./tree-call.js', import.meta.url));
+
+interface TreeCallRecord { id: string; state: string; elapsedMs: number; limitReported: boolean; usage: Usage }
+
+function readTreeCalls(callsDir: string): TreeCallRecord[] {
+  const log = path.join(callsDir, TREE_CALL_LOG);
+  if (!fs.existsSync(log)) return [];
+  return fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line) as TreeCallRecord);
+}
+
+/**
+ * 12 FR-07: build the frozen tree through the product pipeline (`faber-memory tree build`), with each model
+ * call made by one official Codex session, and report calls, token totals, coverage and wall time.
+ */
+export function buildProductTree(root: string, executable: string, memory: PublishedMemory,
+  entries: MemoryEntry[], options: ProductTreeOptions): { outcome: Outcome; frozen?: string } {
+  // A published package without Feature 12 would build with the old pipeline; measure nothing then.
+  if (!supportsProductTreeBuild(memory)) {
+    return { outcome: { status: 'unavailable', reason: `Published ${memory.metadata.version} predates the product-path tree build (Feature 12)` } };
+  }
+  const boot = bootOptions(root, executable, memory);
+  baseline(boot, entries, 'C');
+  const items = memory.tree.entriesToTreeItems(entries);
+  const prepared = configureCodex(boot);
+  const config = memory.config.loadConfig(boot.memoryHome);
+  config.treeClients = [{
+    name: 'bench-codex', label: 'Benchmark Codex session', command: process.execPath, args: [TREE_CALL_SCRIPT],
+    disableToolsArgs: ['--read-only-profile'], promptMode: 'stdin', outputFormat: 'text',
+  }];
+  config.treeClient = 'bench-codex';
+  memory.config.saveConfig(config, boot.memoryHome);
+  fs.mkdirSync(options.callsDir, { recursive: true, mode: 0o700 });
+  const env = {
+    ...prepared.env,
+    [TREE_CALL_ENV.callsDir]: options.callsDir,
+    [TREE_CALL_ENV.ledgerDir]: options.ledgerDir,
+    [TREE_CALL_ENV.sessionLimit]: String(options.sessionLimit),
+    [TREE_CALL_ENV.executable]: executable,
+    [TREE_CALL_ENV.workspace]: boot.workspace,
+    [TREE_CALL_ENV.cell]: options.cell,
+  };
+  const isolatedAuth = path.join(prepared.env.CODEX_HOME, 'auth.json');
+  fs.copyFileSync(options.auth, isolatedAuth, fs.constants.COPYFILE_EXCL);
+  fs.chmodSync(isolatedAuth, 0o600);
+  const started = Date.now();
+  let buildError: string | undefined;
+  try {
+    memory.cli(['tree', 'build', 'scale', '--force', '--allow-large', '--yes',
+      '--timeout', String(PRODUCT_TREE_CALL_TIMEOUT_SECONDS)], env, boot.workspace, PRODUCT_TREE_BUILD_TIMEOUT_MS);
+  } catch {
+    buildError = 'Product tree build failed; see private evidence';
+  } finally {
+    fs.rmSync(isolatedAuth, { force: true });
+  }
+  const wallMs = Date.now() - started;
+  const calls = readTreeCalls(options.callsDir);
+  const metrics = { ...sumUsage(calls.map(({ usage }) => usage)), wallMs, listed: items.length };
+  if (calls.some(({ limitReported }) => limitReported)) {
+    return { outcome: { status: 'invalid', stop: true, reason: 'Provider usage limit', ...metrics } };
+  }
+  const space = memory.config.loadConfig(boot.memoryHome).spaces?.find(({ name }) => name === 'scale');
+  if (!space) throw new Error('Missing scale space');
+  const proposal = memory.tree.findTreeProposalForSpace(space.uuid, boot.memoryHome);
+  if (buildError || !proposal) {
+    return { outcome: { status: 'unavailable', reason: buildError ?? 'Product tree build saved no proposal', ...metrics } };
+  }
+  const { itemLeaves } = memory.treeValidation.normalizeMemberships(proposal.tree, Number.MAX_SAFE_INTEGER);
+  const placed = items.filter(({ id }) => itemLeaves.has(id)).length;
+  const coverage = `${placed} / ${items.length}`;
+  memory.cli(['approve', proposal.id, '--yes'], prepared.env, boot.workspace);
+  const frozen = fs.readFileSync(path.join(space.path, memory.tree.TREE_FILENAME), 'utf8');
+  const renderedMode = compile(boot).treeSpaces?.includes('scale') ? 'tree' : 'flat';
+  const evidence = {
+    ownerAction: 'Approved product-built tree', treeHash: hash(frozen), renderedMode, coverage,
+    warnings: proposal.warnings ?? [], ...metrics,
+  };
+  if (placed !== items.length) return { outcome: { status: 'failed', reason: 'Tree omitted listed rules', ...evidence } };
+  return renderedMode === 'tree' ? { outcome: { status: 'passed', ...evidence }, frozen }
+    : { outcome: { status: 'unavailable', reason: 'Approved tree rendered flat', ...evidence } };
 }

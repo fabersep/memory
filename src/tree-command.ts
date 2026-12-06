@@ -222,7 +222,7 @@ export async function runTreeCommand(
 
     const clientLabel = `${resolved.activeDef.label || resolved.activeDef.name}${resolved.activeModel ? ` (${resolved.activeModel})` : ''}`;
     console.log(
-      `Tree ${sub} for space "${space.name}": ~${costPlan.inputTokens} estimated tokens, ~${costPlan.plannedCalls} planned model call(s), client: ${clientLabel}.`,
+      `Tree ${sub} for space "${space.name}": ~${costPlan.inputTokens} estimated tokens, ~${costPlan.plannedCalls} planned model call(s)${costPlan.baselineNote ? ` (${costPlan.baselineNote})` : ''}, client: ${clientLabel}.`,
     );
 
     if (!yes) {

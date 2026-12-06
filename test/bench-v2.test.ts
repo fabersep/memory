@@ -6,7 +6,7 @@ import * as path from 'node:path';
 import { test } from 'node:test';
 import { assertProfile, profile, verifyOfflineRequest } from '../bench/codex-session.js';
 import { HomeGuard, snapshotHome } from '../bench/guard.js';
-import { cell, compareFlatAndTreeTargets, core, coreStops, createLedger, createRunDirectory, executePlan, FULL_SESSION_LIMIT, fullRemaining, scoreNewChat, scoreNoise, scoreSpaces, summarizeScaleStrata } from '../bench/pilot-plan.js';
+import { cell, compareFlatAndTreeTargets, core, coreStops, createLedger, createRunDirectory, executePlan, FULL_SESSION_LIMIT, fullRemaining, scoreNewChat, scoreNoise, scoreSpaces, summarizeScaleStrata, treeBuildSessionBudget } from '../bench/pilot-plan.js';
 import { noiseRule, scalePrompt, scoreArtifact } from '../bench/pilot-scenarios.js';
 import { loadPublished, resolvePublishedFile, VERSION } from '../bench/published.js';
 import { buildScaleCorpus } from '../bench/scale-fixture.js';
@@ -331,7 +331,7 @@ test('FR-08, FR-10: fullRemaining covers 20/100/300/1000 with per-size trees ins
     () => FULL_SESSION_LIMIT - used,
     (result) => saved.push({ id: result.id, status: result.status }),
     (size) => {
-      used += 1;
+      used += treeBuildSessionBudget(size);
       builtSizes.push(size);
       return { status: 'passed' };
     },

@@ -199,6 +199,7 @@ export function getWebIndexHtml(): string {
           </div>
         </div>
         <p id="tree-responsibility-note" class="kpi-sub"></p>
+        <section id="tree-pending-proposal" class="panel hidden" aria-label="Pending tree proposal"></section>
         <div class="health-grid">
           <section class="panel">
             <div class="panel-header"><h2>Categories</h2></div>
@@ -867,11 +868,30 @@ export function getWebClientJs(): string {
       }
       const note = $('tree-responsibility-note');
       if (note) note.textContent = data.responsibilityNote || '';
+      renderTreePendingProposal(data.pendingProposal);
       renderTreeEditor(data.status?.staleSlugs || []);
       updateTreePreview();
     } catch (err) {
       showBanner('err', err.message || 'Failed to load category tree.');
     }
+  }
+
+  // 12 FR-06: show the pending tree proposal with its warnings (e.g. auto-placed entries) first.
+  function renderTreePendingProposal(proposal) {
+    const box = $('tree-pending-proposal');
+    if (!box) return;
+    if (!proposal) {
+      box.classList.add('hidden');
+      box.innerHTML = '';
+      return;
+    }
+    const warnings = proposal.warnings || [];
+    box.innerHTML =
+      '<div class="panel-header"><h2>Pending tree proposal ' + escapeHtml(proposal.id) + ' (' + escapeHtml(proposal.source) + ')</h2></div>' +
+      warnings.map((w) => '<div class="alert alert-warn tree-proposal-warning">Warning: ' + escapeHtml(w) + '</div>').join('') +
+      (proposal.diff ? '<pre class="code-preview">' + escapeHtml(proposal.diff) + '</pre>' : '') +
+      '<p class="kpi-sub">Approve or reject it from the review queue or with faber-memory approve / reject ' + escapeHtml(proposal.id) + '.</p>';
+    box.classList.remove('hidden');
   }
 
   function renderTreeEditor(staleSlugs) {

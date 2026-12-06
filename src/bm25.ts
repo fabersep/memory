@@ -77,9 +77,17 @@ const FIELDS: readonly Field[] = ['id', 'summary', 'tags', 'aliases', 'body'];
 export const DEFAULT_QUERY_LIMIT = 8;
 export const DEFAULT_LIST_LIMIT = 50;
 export const MAX_SEARCH_LIMIT = 50;
+/** 12 FR-01: multi-query bounds and per-query page size. */
+export const MAX_SEARCH_QUERIES = 20;
+export const MAX_QUERY_LENGTH = 200;
+export const DEFAULT_MULTI_QUERY_LIMIT = 20;
 /** 09 FR-05: inline a body up to this many estimated tokens; a second result within this share of the top score. */
 export const INLINE_BODY_MAX_TOKENS = 250;
 export const INLINE_SECOND_RATIO = 0.9;
+/** 12 FR-04: term weight of a category title/description match (a summary match weighs 3, a body match 1). */
+export const CATEGORY_CONTEXT_WEIGHT = 0.5;
+/** 12 FR-04: the category boost stays below this share of one direct summary match of any query word. */
+export const CATEGORY_BOOST_CAP_RATIO = 0.9;
 
 interface IndexedDoc {
   key: string;
@@ -126,10 +134,13 @@ export class BM25Index {
   private avgBodyLen = 1;
   private readonly k1 = 1.5;
   private readonly b = 0.75;
+  /** 12 FR-04: search words of each category on a tree-listed entry's paths, by `<space>:<id>`. */
+  private categoryTerms = new Map<string, Set<string>[]>();
 
   public rebuild(entries: MemoryEntry[], pendingProposals: Proposal[] = []): void {
     this.docs = [];
     this.docFreq.clear();
+    this.categoryTerms = new Map();
 
     for (const e of entries) {
       if (e.status !== 'active') continue;
@@ -207,6 +218,49 @@ export class BM25Index {
     this.docs.push({ ...input, fieldFreqs, bodyLength });
   }
 
+  /**
+   * 12 FR-04: set the category context of tree-listed entries. `texts` maps `<space>:<id>` to the
+   * titles and descriptions of every category on the entry's paths in a valid committed tree.
+   * Replaces any earlier context; an entry without context gets no boost.
+   */
+  public setCategoryContext(texts: Map<string, string[]>): void {
+    this.categoryTerms = new Map();
+    for (const [key, parts] of texts) {
+      const perCategory = parts.map((p) => new Set(searchTerms(p))).filter((terms) => terms.size > 0);
+      if (perCategory.length > 0) this.categoryTerms.set(key, perCategory);
+    }
+  }
+
+  private idf(term: string): number {
+    const N = Math.max(this.docs.length, 1);
+    const df = this.docFreq.get(term) || 0;
+    return Math.log(1 + (N - df + 0.5) / (df + 0.5));
+  }
+
+  /**
+   * 12 FR-04: a small score for query words found in the entry's categories. Only the strongest single
+   * category counts (never a sum across categories), and the boost is capped below the score of one
+   * direct summary match of any query word, so an entry lifted only by its category never outranks an
+   * entry whose summary matches the query.
+   */
+  private categoryBoost(doc: IndexedDoc, queryTerms: string[]): number {
+    if (doc.pending) return 0;
+    const categories = this.categoryTerms.get(doc.key);
+    if (!categories) return 0;
+    const saturate = (w: number) => (w * (this.k1 + 1)) / (w + this.k1);
+    let best = 0;
+    for (const terms of categories) {
+      let boost = 0;
+      for (const term of queryTerms) {
+        if (terms.has(term)) boost += this.idf(term) * saturate(CATEGORY_CONTEXT_WEIGHT);
+      }
+      best = Math.max(best, boost);
+    }
+    if (best === 0) return 0;
+    const weakestSummaryHit = Math.min(...queryTerms.map((t) => this.idf(t) * saturate(FIELD_WEIGHTS.summary)));
+    return Math.min(best, weakestSummaryHit * CATEGORY_BOOST_CAP_RATIO);
+  }
+
   /** Back-compatible: ranked results only. */
   public search(
     query: string,
@@ -216,6 +270,7 @@ export class BM25Index {
       type?: EntryType;
       includePending?: boolean;
       limit?: number;
+      offset?: number;
       inlineBodies?: boolean;
     } = {},
   ): SearchResultItem[] {
@@ -234,6 +289,8 @@ export class BM25Index {
       type?: EntryType;
       includePending?: boolean;
       limit?: number;
+      /** 12 FR-01: skip this many ranked matches (paging). */
+      offset?: number;
       inlineBodies?: boolean;
     } = {},
   ): SearchOutcome {
@@ -247,6 +304,7 @@ export class BM25Index {
       return true;
     });
 
+    const offset = options.offset ?? 0;
     const queryTerms = [...new Set(searchTerms(query || ''))];
     if (queryTerms.length === 0) {
       const limit = options.limit || DEFAULT_LIST_LIMIT;
@@ -257,7 +315,10 @@ export class BM25Index {
         }
         return compareIds(a, b);
       });
-      return { results: listed.slice(0, limit).map((d) => toSearchResult(d)), totalMatches: listed.length };
+      return {
+        results: listed.slice(offset, offset + limit).map((d) => toSearchResult(d)),
+        totalMatches: listed.length,
+      };
     }
 
     const limit = options.limit || DEFAULT_QUERY_LIMIT;
@@ -281,6 +342,7 @@ export class BM25Index {
         const idf = Math.log(1 + (N - df + 0.5) / (df + 0.5));
         score += idf * ((tfw * (this.k1 + 1)) / (tfw + this.k1));
       }
+      score += this.categoryBoost(doc, queryTerms);
       if (score > 0 && doc.id === exactId) score *= 2;
       if (score > 0) {
         // Round so the order does not depend on floating-point noise across machines.
@@ -289,11 +351,12 @@ export class BM25Index {
     }
 
     scored.sort((a, b) => b.score - a.score || compareIds(a.doc, b.doc));
-    const kept = scored.slice(0, limit);
+    const kept = scored.slice(offset, offset + limit);
 
-    // 09 FR-05: inline the short bodies of the first active result and of a near-tie second.
+    // 09 FR-05: inline the short bodies of the first active result and of a near-tie second
+    // (only on the first page, where the top match is).
     const inline = new Set<IndexedDoc>();
-    if (options.inlineBodies !== false) {
+    if (options.inlineBodies !== false && offset === 0) {
       const active = kept.filter((s) => !s.doc.pending);
       const fits = (d: IndexedDoc) => estimateBodyTokens(d.body) <= INLINE_BODY_MAX_TOKENS;
       if (active[0] && fits(active[0].doc)) inline.add(active[0].doc);

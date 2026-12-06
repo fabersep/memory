@@ -1264,6 +1264,8 @@ async function main(): Promise<number> {
         const currentTree = sp && loadedSp ? loadSpaceTreeFromHead(sp, loadedSp.entries, config).tree : undefined;
         console.log(`\n${c.dim(hr('═', 68))}`);
         console.log(c.bold(c.cyan(`Tree Proposal ${tp.id} (${tp.source}) — space: ${tp.space}`)));
+        // 12 FR-06: persistent proposal warnings (e.g. auto-placed entries) come before the diff.
+        for (const w of tp.warnings || []) console.log(c.yellow(`Warning: ${w}`));
         console.log(
           formatTreeDiff(currentTree, tp.tree, loadedSp?.entries || [], tp.space, config),
         );

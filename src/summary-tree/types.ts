@@ -5,6 +5,8 @@ export interface TreeLimits {
   leafBudget: number;
   branchViewBudget: number;
   batchBudget: number;
+  /** 12 FR-05: most listed items sent in one grouping batch. */
+  maxBatchItems: number;
   maxDepth: number;
   maxMembership: number;
   inputCap: number;
@@ -20,6 +22,7 @@ export const DEFAULT_TREE_LIMITS: TreeLimits = {
   leafBudget: 1500,
   branchViewBudget: 500,
   batchBudget: 20000,
+  maxBatchItems: 150,
   maxDepth: 3,
   maxMembership: 3,
   inputCap: 100000,
@@ -212,6 +215,8 @@ export interface UpdateTreeResult {
 export interface TreeCostPlan {
   inputTokens: number;
   plannedCalls: number;
+  /** 12 FR-05: present when plannedCalls is a baseline that later passes may exceed. */
+  baselineNote?: string;
   exceedsCap: boolean;
   cap: number;
 }

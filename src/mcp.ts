@@ -6,7 +6,10 @@ import {
   BM25Index,
   findNearDuplicates,
   findRelatedEntries,
+  DEFAULT_MULTI_QUERY_LIMIT,
+  MAX_QUERY_LENGTH,
   MAX_SEARCH_LIMIT,
+  MAX_SEARCH_QUERIES,
   searchCategories,
 } from './bm25.js';
 import { getCompiledL0Path, getHomeDir, loadConfig } from './config.js';
@@ -39,6 +42,7 @@ import { getActiveSpacesForProject, getDefaultSpace, isDefaultSpace } from './sp
 import { syncProjectOnMcpStart } from './project-index.js';
 import { loadAllScopes, LoadedAllScopes, resolveProjectRoot } from './store.js';
 import {
+  CategoryNode,
   getCategoryPath,
   normalizeMemberships,
   renderCategoryView,
@@ -62,6 +66,7 @@ import {
   ProposalAction,
   ProposalSource,
   Scope,
+  SearchResultItem,
   SpaceConfig,
   StagedReason,
   UserConfig,
@@ -103,16 +108,95 @@ interface JsonRpcRequest {
   error?: unknown;
 }
 
+/**
+ * 12 FR-01: validate and merge `query` + `queries` for multi-query mode. A non-empty `query` comes
+ * first; duplicates (case-insensitive) collapse in first-seen order; each query is at most
+ * MAX_QUERY_LENGTH characters and at most MAX_SEARCH_QUERIES unique queries are allowed.
+ */
+export function parseSearchQueries(
+  query: string,
+  rawQueries: unknown,
+): { ok: true; queries: string[] } | { ok: false; error: string } {
+  const rules = `"queries" must hold 1 to ${MAX_SEARCH_QUERIES} non-empty strings of at most ${MAX_QUERY_LENGTH} characters each (a "query" given next to it counts too).`;
+  if (!Array.isArray(rawQueries) || rawQueries.length === 0) return { ok: false, error: rules };
+  const candidates: string[] = [];
+  if (query.trim()) candidates.push(query.trim());
+  for (const item of rawQueries) {
+    if (typeof item !== 'string' || !item.trim()) return { ok: false, error: rules };
+    candidates.push(item.trim());
+  }
+  const tooLong = candidates.find((q) => q.length > MAX_QUERY_LENGTH);
+  if (tooLong !== undefined) {
+    return { ok: false, error: `${rules} One query has ${tooLong.length} characters.` };
+  }
+  const seen = new Set<string>();
+  const queries: string[] = [];
+  for (const q of candidates) {
+    const key = q.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    queries.push(q);
+  }
+  if (queries.length > MAX_SEARCH_QUERIES) {
+    return { ok: false, error: `${rules} Got ${queries.length} unique queries.` };
+  }
+  return { ok: true, queries };
+}
+
+/** 12 FR-03: merge `memory_get`'s single `id` and `ids` array, dropping blanks and duplicates. */
+export function mergeGetIds(id: unknown, ids: unknown): string[] {
+  const listed = Array.isArray(ids) ? ids.filter((v): v is string => typeof v === 'string') : [];
+  const raw = [...(typeof id === 'string' ? [id] : []), ...listed];
+  const merged: string[] = [];
+  const seen = new Set<string>();
+  for (const value of raw) {
+    const v = value.trim();
+    if (!v || seen.has(v)) continue;
+    seen.add(v);
+    merged.push(v);
+  }
+  return merged;
+}
+
+/** 12 FR-04: slug, title and description of every category on the given leaves' paths. */
+function categoryPathTexts(leafSlugs: string[], bySlug: Map<string, CategoryNode>): string[] {
+  const texts: string[] = [];
+  const visited = new Set<string>();
+  for (const slug of leafSlugs) {
+    let current = bySlug.get(slug);
+    while (current && !visited.has(current.slug)) {
+      visited.add(current.slug);
+      texts.push(`${current.slug} ${current.title} ${current.description}`);
+      current = current.parent ? bySlug.get(current.parent) : undefined;
+    }
+  }
+  return texts;
+}
+
+/** 12 FR-02: a result's reference in multi-query answers; `<space>:<id>` works with memory_get. */
+function searchResultRef(r: SearchResultItem): string {
+  if (r.pending) return `pending:${r.proposal_id ?? r.id}`;
+  return `${r.space ?? r.scope}:${r.id}`;
+}
+
 export const MCP_TOOLS = [
   {
     name: 'memory_search',
     description:
       'Search or list memory entries across active spaces and the current project by keywords. Returns up to 8 matches (total_matches says how many matched); the best match carries its body when it is short, otherwise fetch it with memory_get. Matching categories (up to 3) appear separately and open via memory_get using their cat: identifier. Empty query lists active entries. ' +
+      'For several topics at once, pass up to 20 short queries in "queries": you get each matching entry once (id and summary, no body) in "entries", and one group per query listing its matches by "ref" in rank order (up to 20 per query by default). When a group says has_more, more matches exist: call again with queries: [that query] and offset: next_offset. Fetch the bodies you need with one memory_get call. ' +
       'If the top results do not fit, search again in other words: the system or area name plus a likely rule word.',
     inputSchema: {
       type: 'object',
       properties: {
         query: { type: 'string', description: 'Keyword query; empty lists all.' },
+        queries: {
+          type: 'array',
+          items: { type: 'string' },
+          minItems: 1,
+          // 12 FR-01: no maxItems; the cap counts unique queries, which only the server can check.
+          description: `Several keyword queries (1-${MAX_SEARCH_QUERIES} unique, each at most ${MAX_QUERY_LENGTH} characters) answered in one call with summaries only.`,
+        },
         space: { type: 'string', description: 'Limit results to one active space by name (e.g. "personal", "acme").' },
         scope: { type: 'string', enum: ['project'], description: 'Use "project" to search only project-scope entries; use "space" for spaces.' },
         type: { type: 'string', enum: ['rule', 'decision', 'lesson', 'preference', 'reference'] },
@@ -121,7 +205,12 @@ export const MCP_TOOLS = [
           type: 'integer',
           minimum: 1,
           maximum: MAX_SEARCH_LIMIT,
-          description: 'Maximum results (1-50; default 8 for a query, 50 for an empty query).',
+          description: `Maximum results (1-50; default 8 for a query, 50 for an empty query, ${DEFAULT_MULTI_QUERY_LIMIT} per query with "queries").`,
+        },
+        offset: {
+          type: 'integer',
+          minimum: 0,
+          description: 'Skip this many ranked matches (per query with "queries"); use next_offset to read the next page.',
         },
       },
     },
@@ -129,13 +218,13 @@ export const MCP_TOOLS = [
   {
     name: 'memory_get',
     description:
-      'Fetch full L2 Markdown body, frontmatter metadata, and links for one or more IDs (bare id, "<space>:<id>", "index:project"), or open a category with its "cat:<space>:<slug>" identifier.',
+      'Fetch full L2 Markdown body, frontmatter metadata, and links for one or more IDs (bare id, "<space>:<id>", "index:project"), or open a category with its "cat:<space>:<slug>" identifier. Pass several in "ids", or one in "id".',
     inputSchema: {
       type: 'object',
       properties: {
         ids: { type: 'array', items: { type: 'string' }, minItems: 1 },
+        id: { type: 'string', description: 'A single identifier; merged with "ids" when both are given.' },
       },
-      required: ['ids'],
     },
   },
   {
@@ -331,6 +420,7 @@ export class FaberMemoryMcpServer {
       // Feature 10: load valid committed trees per active space & build leaf paths
       this.lastSpaceTrees = new Map();
       this.lastEntryLeafPaths = new Map();
+      const categoryContext = new Map<string, string[]>();
       const idSpaceCounts = new Map<string, number>();
       for (const space of this.lastLoaded.activeSpaces) {
         const loadedSpace = this.lastLoaded.spaces.get(space.name);
@@ -347,12 +437,20 @@ export class FaberMemoryMcpServer {
           this.lastSpaceTrees.set(space.name, loadedTree.tree);
           const bySlug = new Map(loadedTree.tree.categories.map((c) => [c.slug, c]));
           const { itemLeaves } = normalizeMemberships(loadedTree.tree);
+          const listedIds = new Set(
+            loadedSpace.entries.filter((e) => e.status === 'active' && e.l0 === 'line').map((e) => e.id),
+          );
           for (const [entryId, leafSlugs] of itemLeaves.entries()) {
             const paths = leafSlugs.map((slug) => getCategoryPath(slug, bySlug).join(' > '));
             this.lastEntryLeafPaths.set(`${space.name}:${entryId}`, paths);
+            // 12 FR-04: category context only for tree-listed (l0: line) entries.
+            if (listedIds.has(entryId)) {
+              categoryContext.set(`${space.name}:${entryId}`, categoryPathTexts(leafSlugs, bySlug));
+            }
           }
         }
       }
+      this.index.setCategoryContext(categoryContext);
       this.lastCollidingIds = new Set(
         [...idSpaceCounts.entries()].filter(([, count]) => count > 1).map(([id]) => id),
       );
@@ -377,6 +475,92 @@ export class FaberMemoryMcpServer {
 
   public listTools() {
     return MCP_TOOLS;
+  }
+
+  /** 10 FR-06: attach leaf paths ("in: Billing > Timeouts") to entry results. */
+  private attachLeafPaths(results: SearchResultItem[]): void {
+    for (const r of results) {
+      if (!r.pending && r.space) {
+        const paths = this.lastEntryLeafPaths.get(`${r.space}:${r.id}`);
+        if (paths && paths.length > 0) {
+          r.in = paths;
+        }
+      }
+    }
+  }
+
+  /**
+   * 12 FR-01 / FR-02: answer several queries in one call. Each entry appears once in `entries`
+   * (summary only, no body); each group lists one page of its matches by `ref` in rank order and
+   * says through `has_more` / `next_offset` when more matches exist.
+   */
+  private multiQuerySearch(
+    loaded: LoadedAllScopes,
+    queries: string[],
+    filters: { scope?: Scope; space?: string; type?: EntryType; includePending: boolean },
+    limit: number,
+    offset: number,
+  ): { content: { type: 'text'; text: string }[] } {
+    const t0 = performance.now();
+    const entries: (SearchResultItem & { ref: string })[] = [];
+    const seen = new Set<string>();
+    const groups = queries.map((q) => {
+      const { results, totalMatches } = this.index.searchWithTotal(q, {
+        ...filters,
+        limit,
+        offset,
+        inlineBodies: false,
+      });
+      this.attachLeafPaths(results);
+      const refs: string[] = [];
+      for (const r of results) {
+        const ref = searchResultRef(r);
+        refs.push(ref);
+        if (!seen.has(ref)) {
+          seen.add(ref);
+          entries.push({ ref, ...r });
+        }
+      }
+      const categories = searchCategories(q, this.lastSpaceTrees, {
+        space: filters.space,
+        scope: filters.scope,
+        type: filters.type,
+      });
+      const hasMore = offset + results.length < totalMatches;
+      return {
+        query: q,
+        total_matches: totalMatches,
+        has_more: hasMore,
+        ...(hasMore ? { next_offset: offset + results.length } : {}),
+        refs,
+        ...(categories.length > 0 ? { categories } : {}),
+      };
+    });
+    const latencyMs = Math.round((performance.now() - t0) * 100) / 100;
+
+    appendMetric(
+      {
+        type: 'search',
+        ts: new Date().toISOString(),
+        ...(filters.scope ? { scope: filters.scope } : {}),
+        result_count: entries.length,
+        zero_result: entries.length === 0,
+        empty_query: false,
+        latency_ms: latencyMs,
+      },
+      this.homeDir,
+    );
+
+    const payload = {
+      entries,
+      groups,
+      metadata: {
+        project_root_source: loaded.projectResolution.source,
+        active_spaces: loaded.activeSpaces.map((s) => s.name),
+        warnings: this.drainWarnings(loaded),
+      },
+    };
+    return { content: [{ type: 'text', text: JSON.stringify(payload) }] };
   }
 
   public handleToolCall(
@@ -404,24 +588,30 @@ export class FaberMemoryMcpServer {
         }
         limit = n;
       }
+      let offset = 0;
+      if (args.offset !== undefined && args.offset !== null) {
+        const n = args.offset;
+        if (typeof n !== 'number' || !Number.isInteger(n) || n < 0) {
+          return errorResponse('offset must be a whole number of 0 or more.');
+        }
+        offset = n;
+      }
+      const filters = { scope, space, type, includePending };
+
+      // 12 FR-01: any supplied "queries" (null included) selects multi-query mode and is validated.
+      if (args.queries !== undefined) {
+        const parsed = parseSearchQueries(query, args.queries);
+        if (!parsed.ok) return errorResponse(parsed.error);
+        return this.multiQuerySearch(loaded, parsed.queries, filters, limit ?? DEFAULT_MULTI_QUERY_LIMIT, offset);
+      }
 
       const t0 = performance.now();
       const { results, totalMatches } = this.index.searchWithTotal(query, {
-        scope,
-        space,
-        type,
-        includePending,
+        ...filters,
         limit,
+        offset,
       });
-      // 10 FR-06: attach leaf paths ("in: Billing > Timeouts") to entry results
-      for (const r of results) {
-        if (!r.pending && r.space) {
-          const paths = this.lastEntryLeafPaths.get(`${r.space}:${r.id}`);
-          if (paths && paths.length > 0) {
-            r.in = paths;
-          }
-        }
-      }
+      this.attachLeafPaths(results);
       const categories = searchCategories(query, this.lastSpaceTrees, {
         space,
         scope,
@@ -460,14 +650,23 @@ export class FaberMemoryMcpServer {
     }
 
     if (name === 'memory_get') {
-      const { config, loaded } = this.refreshIndexIfNeeded();
-      const ids = Array.isArray(args.ids) ? args.ids.map(String) : [];
+      // 12 FR-03: a single "id" is accepted next to "ids"; both merge in first-seen order. Invalid input
+      // is refused before any store file is read.
+      const ids = mergeGetIds(args.id, args.ids);
       if (ids.length === 0) {
         return {
           isError: true,
-          content: [{ type: 'text', text: JSON.stringify({ error: 'ids array is required' }) }],
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify({
+                error: 'Pass an "id" string or an "ids" array with at least one non-empty identifier.',
+              }),
+            },
+          ],
         };
       }
+      const { config, loaded } = this.refreshIndexIfNeeded();
       const t0 = performance.now();
       const found = [];
       const categoriesFound = [];

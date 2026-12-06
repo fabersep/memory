@@ -105,6 +105,51 @@ interface CallTracker {
   capExceeded: boolean;
 }
 
+type CallOutcome = { ok: true; raw: string } | { ok: false; errors: string[]; inputCapExceeded?: boolean };
+
+/** One model call: outgoing hygiene check, input cap, call accounting, per-call timeout. */
+async function callOnce(
+  client: ModelClient,
+  prompt: string,
+  tracker: CallTracker,
+  estimate: TokenEstimator,
+  options: { timeoutMs?: number; signal?: AbortSignal; checkHygiene?: HygieneChecker },
+): Promise<CallOutcome> {
+  if (options.checkHygiene) {
+    const promptFindings = options.checkHygiene(prompt);
+    if (promptFindings.length > 0) {
+      return {
+        ok: false,
+        errors: promptFindings.map(
+          (f) => `Outgoing prompt failed hygiene: ${f.message}${f.redactedSnippet ? ` (${f.redactedSnippet})` : ''}`,
+        ),
+      };
+    }
+  }
+  const callTokens = estimate(prompt);
+  if (tracker.enforceCap && tracker.inputTokens + callTokens > tracker.inputCap) {
+    tracker.capExceeded = true;
+    return {
+      ok: false,
+      inputCapExceeded: true,
+      errors: [`Input cap exceeded (${tracker.inputTokens + callTokens} > ${tracker.inputCap} estimated tokens).`],
+    };
+  }
+
+  tracker.inputTokens += callTokens;
+  tracker.callsMade++;
+
+  try {
+    return { ok: true, raw: await client.call(prompt, { timeoutMs: options.timeoutMs, signal: options.signal }) };
+  } catch (err: unknown) {
+    return { ok: false, errors: [err instanceof Error ? err.message : String(err)] };
+  }
+}
+
+function retryPrompt(basePrompt: string, errors: string[]): string {
+  return `${basePrompt}\n\nYour previous answer had these problems — fix every one and reply with valid JSON only:\n${errors.map((e) => `- ${e}`).join('\n')}`;
+}
+
 async function callWithRetry<T>(
   client: ModelClient,
   basePrompt: string,
@@ -117,49 +162,15 @@ async function callWithRetry<T>(
   let lastErrors: string[] = [];
 
   for (let attempt = 0; attempt < 2; attempt++) {
-    if (options.checkHygiene) {
-      const promptFindings = options.checkHygiene(prompt);
-      if (promptFindings.length > 0) {
-        return {
-          ok: false,
-          errors: promptFindings.map(
-            (f) => `Outgoing prompt failed hygiene: ${f.message}${f.redactedSnippet ? ` (${f.redactedSnippet})` : ''}`,
-          ),
-        };
-      }
-    }
-    const callTokens = estimate(prompt);
-    if (tracker.enforceCap && tracker.inputTokens + callTokens > tracker.inputCap) {
-      tracker.capExceeded = true;
-      return {
-        ok: false,
-        inputCapExceeded: true,
-        errors: [
-          `Input cap exceeded (${tracker.inputTokens + callTokens} > ${tracker.inputCap} estimated tokens).`,
-        ],
-      };
-    }
-
-    tracker.inputTokens += callTokens;
-    tracker.callsMade++;
-
-    let raw: string;
-    try {
-      raw = await client.call(prompt, { timeoutMs: options.timeoutMs, signal: options.signal });
-    } catch (err: unknown) {
-      return {
-        ok: false,
-        errors: [err instanceof Error ? err.message : String(err)],
-      };
-    }
-
-    const checked = parseAndValidate(raw);
+    const called = await callOnce(client, prompt, tracker, estimate, options);
+    if (!called.ok) return called;
+    const checked = parseAndValidate(called.raw);
     if (checked.ok) {
       return checked;
     }
     lastErrors = checked.errors;
     if (attempt === 0) {
-      prompt = `${basePrompt}\n\nYour previous answer had these problems — fix every one and reply with valid JSON only:\n${lastErrors.map((e) => `- ${e}`).join('\n')}`;
+      prompt = retryPrompt(basePrompt, lastErrors);
     }
   }
 
@@ -284,11 +295,16 @@ export async function summariseGroup(
     : { ok: false, errors: res.errors };
 }
 
+/** 12 FR-05: how the build cost plan labels its call count. */
+export const BUILD_CALLS_BASELINE_NOTE =
+  'baseline estimate (grouping batches plus one merge); repair, retry, extra merge rounds, or leaf-split passes may add calls';
+
 function batchItems(
   items: TreeItem[],
   renderLine: ItemLineRenderer,
   estimate: TokenEstimator,
   batchBudget: number,
+  maxBatchItems: number,
 ): TreeItem[][] {
   const sorted = [...items].sort(compareTreeItems);
   const batches: TreeItem[][] = [];
@@ -297,7 +313,8 @@ function batchItems(
 
   for (const item of sorted) {
     const lineTokens = estimate(renderLine(item));
-    if (current.length > 0 && currentTokens + lineTokens > batchBudget) {
+    // 12 FR-05: a batch closes at the token budget or at the item cap, whichever comes first.
+    if (current.length > 0 && (currentTokens + lineTokens > batchBudget || current.length >= maxBatchItems)) {
       batches.push(current);
       current = [item];
       currentTokens = lineTokens;
@@ -323,11 +340,12 @@ export function planBuildCost(
   const estimate = options.estimateTokens || defaultTokenEstimator;
   const sorted = [...items].sort(compareTreeItems);
   const inputTokens = sorted.reduce((sum, it) => sum + estimate(renderLine(it)), 0);
-  const batches = batchItems(sorted, renderLine, estimate, limits.batchBudget);
+  const batches = batchItems(sorted, renderLine, estimate, limits.batchBudget, limits.maxBatchItems);
   const plannedCalls = Math.max(1, batches.length + (batches.length > 1 ? 1 : 0));
   return {
     inputTokens,
     plannedCalls,
+    baselineNote: BUILD_CALLS_BASELINE_NOTE,
     exceedsCap: inputTokens > limits.inputCap,
     cap: limits.inputCap,
   };
@@ -373,20 +391,45 @@ export function planUpdateCost(
   };
 }
 
+interface LeafGroupsParse {
+  groups: RawGroup[];
+  /** Structural, hygiene and membership-cap problems (everything except omitted items). */
+  errors: string[];
+  /** Expected items the answer left out, in expected order. */
+  omitted: string[];
+}
+
 function validateLeafGroupsAnswer(
   raw: string,
   expectedIds: Set<string>,
   limits: TreeLimits,
   checkHygiene?: HygieneChecker,
 ): { ok: true; value: RawGroup[] } | { ok: false; errors: string[] } {
+  const parsed = parseLeafGroupsAnswer(raw, expectedIds, limits, checkHygiene);
+  const errors = [
+    ...parsed.errors,
+    ...parsed.omitted.map(
+      (id) => `Item "${id}" was left unplaced (must appear in 1 to ${limits.maxMembership} groups).`,
+    ),
+  ];
+  return errors.length > 0 ? { ok: false, errors } : { ok: true, value: parsed.groups };
+}
+
+/** 12 FR-06: parse a grouping answer, keeping omitted items apart from other problems. */
+function parseLeafGroupsAnswer(
+  raw: string,
+  expectedIds: Set<string>,
+  limits: TreeLimits,
+  checkHygiene?: HygieneChecker,
+): LeafGroupsParse {
   let obj: Record<string, unknown>;
   try {
     obj = extractJsonObject(raw) as Record<string, unknown>;
   } catch (e) {
-    return { ok: false, errors: [e instanceof Error ? e.message : String(e)] };
+    return { groups: [], errors: [e instanceof Error ? e.message : String(e)], omitted: [] };
   }
   if (!obj || !Array.isArray(obj.groups) || obj.groups.length === 0) {
-    return { ok: false, errors: ['Response must contain a non-empty "groups" array.'] };
+    return { groups: [], errors: ['Response must contain a non-empty "groups" array.'], omitted: [] };
   }
 
   const errors: string[] = [];
@@ -437,16 +480,17 @@ function validateLeafGroupsAnswer(
     });
   }
 
+  const omitted: string[] = [];
   for (const id of expectedIds) {
     const c = counts.get(id) || 0;
     if (c === 0) {
-      errors.push(`Item "${id}" was left unplaced (must appear in 1 to ${limits.maxMembership} groups).`);
+      omitted.push(id);
     } else if (c > limits.maxMembership) {
       errors.push(`Item "${id}" appears in ${c} groups (maximum is ${limits.maxMembership}).`);
     }
   }
 
-  return errors.length > 0 ? { ok: false, errors } : { ok: true, value: groups };
+  return { groups, errors, omitted };
 }
 
 function validatePartitionAnswer(
@@ -552,6 +596,162 @@ function branchViewTokensOf(
   return lines.length > 0 ? estimate(lines.join('\n')) : 0;
 }
 
+/** 12 FR-06: the protected fallback leaf for items the model left unplaced. */
+export const FALLBACK_LEAF_SLUG = 'uncategorized';
+const FALLBACK_LEAF_TITLE = 'Uncategorized';
+const FALLBACK_LEAF_DESCRIPTION =
+  'Items the model did not place during the build; review them and move each into a fitting category.';
+/** 12 FR-06: a valid draft may omit up to 1/5 of its batch (repaired), and up to 1/10 may stay unplaced. */
+const REPAIRABLE_OMISSION_DIVISOR = 5;
+const FALLBACK_OMISSION_DIVISOR = 10;
+
+type BatchGrouping =
+  | { ok: true; groups: RawGroup[]; fallbackIds: string[] }
+  | { ok: false; errors: string[] };
+
+/**
+ * 12 FR-06: group one batch. A structurally invalid answer, or one that omits more than 20% of
+ * the batch, gets the standard retry once. A valid draft that omits some items keeps its groups and
+ * gets one targeted repair call for the omitted items only; what is still omitted after that goes
+ * to the fallback leaf when it is at most 10% of the batch, otherwise the batch fails.
+ */
+async function groupBatch(
+  batch: TreeItem[],
+  index: number,
+  total: number,
+  client: ModelClient,
+  tracker: CallTracker,
+  renderLine: ItemLineRenderer,
+  estimate: TokenEstimator,
+  limits: TreeLimits,
+  options: BuildTreeOptions,
+): Promise<BatchGrouping> {
+  const expectedIds = new Set(batch.map((it) => it.id));
+  const size = batch.length;
+  const basePrompt = [
+    `TASK: GROUP_BATCH (${index + 1}/${total})`,
+    `Group these items into coherent leaf categories.`,
+    `Rules:`,
+    `- Every item must appear in 1 group by default, and at most ${limits.maxMembership} groups if it genuinely spans subjects.`,
+    `- Each title at most ${limits.maxTitleLength} chars; each description at most ${limits.maxDescriptionLength} chars saying what is inside and when to look.`,
+    `- Reply with JSON only: {"groups": [{"title": "...", "description": "...", "members": ["id1", ...]}]}`,
+    ``,
+    batch.map((it) => renderLine(it)).join('\n'),
+  ].join('\n');
+  const usable = (p: LeafGroupsParse) =>
+    p.errors.length === 0 && p.omitted.length * REPAIRABLE_OMISSION_DIVISOR <= size;
+
+  let prompt = basePrompt;
+  let draft: LeafGroupsParse | undefined;
+  for (let attempt = 0; attempt < 2 && !draft; attempt++) {
+    const called = await callOnce(client, prompt, tracker, estimate, options);
+    if (!called.ok) return called;
+    const parsed = parseLeafGroupsAnswer(called.raw, expectedIds, limits, options.checkHygiene);
+    if (usable(parsed)) {
+      draft = parsed;
+      break;
+    }
+    const problems = [
+      ...parsed.errors,
+      ...parsed.omitted.map(
+        (id) => `Item "${id}" was left unplaced (must appear in 1 to ${limits.maxMembership} groups).`,
+      ),
+    ];
+    if (attempt === 1) {
+      // 12 FR-06: a clean failure names how many items the batch still leaves out.
+      const count = parsed.omitted.length > 0
+        ? [`${parsed.omitted.length} of ${size} items in this batch are unplaced after the retry.`]
+        : [];
+      return { ok: false, errors: [...count, ...problems] };
+    }
+    prompt = retryPrompt(basePrompt, problems);
+  }
+  if (!draft) return { ok: false, errors: ['Batch grouping produced no usable answer.'] };
+  if (draft.omitted.length === 0) return { ok: true, groups: draft.groups, fallbackIds: [] };
+
+  const repaired = await repairOmittedItems(draft, batch, client, tracker, renderLine, estimate, limits, options);
+  if (!repaired.ok) return repaired;
+  const remaining = repaired.omitted;
+  if (remaining.length * FALLBACK_OMISSION_DIVISOR > size) {
+    return {
+      ok: false,
+      errors: [
+        `${remaining.length} of ${size} items in this batch are still unplaced after a targeted repair (more than 10%): ${remaining.join(', ')}.`,
+      ],
+    };
+  }
+  return { ok: true, groups: repaired.groups, fallbackIds: remaining };
+}
+
+/**
+ * 12 FR-06: one targeted repair call that places only the omitted items, into the draft's existing
+ * groups or into new groups. An unusable answer places nothing; a failed call fails the batch.
+ */
+async function repairOmittedItems(
+  draft: LeafGroupsParse,
+  batch: TreeItem[],
+  client: ModelClient,
+  tracker: CallTracker,
+  renderLine: ItemLineRenderer,
+  estimate: TokenEstimator,
+  limits: TreeLimits,
+  options: BuildTreeOptions,
+): Promise<{ ok: true; groups: RawGroup[]; omitted: string[] } | { ok: false; errors: string[] }> {
+  const groups = draft.groups.map((g) => ({ ...g, members: [...g.members] }));
+  const omittedSet = new Set(draft.omitted);
+  const omittedLines = batch.filter((it) => omittedSet.has(it.id)).map((it) => renderLine(it));
+  const prompt = [
+    `TASK: PLACE_MISSING`,
+    `These items were left out of the existing groups. Place each one: into an existing group by its key, or into a new group when none fits.`,
+    `- Each new title at most ${limits.maxTitleLength} chars; each description at most ${limits.maxDescriptionLength} chars.`,
+    `- Reply with JSON only: {"placements": [{"id": "item-id", "group": "G1"}], "new_groups": [{"title": "...", "description": "...", "members": ["item-id", ...]}]}`,
+    ``,
+    `Existing groups:`,
+    ...groups.map((g, i) => `- G${i + 1} ${g.title}: ${g.description}`),
+    ``,
+    `Items to place:`,
+    ...omittedLines,
+  ].join('\n');
+
+  const called = await callOnce(client, prompt, tracker, estimate, options);
+  if (!called.ok) return called;
+
+  const placed = new Set<string>();
+  let obj: Record<string, unknown> | undefined;
+  try {
+    obj = extractJsonObject(called.raw) as Record<string, unknown>;
+  } catch {
+    // An unparseable repair answer places nothing; the remaining items are counted below.
+    obj = undefined;
+  }
+  if (obj && Array.isArray(obj.placements)) {
+    for (const p of obj.placements as Record<string, unknown>[]) {
+      const id = typeof p?.id === 'string' ? p.id : '';
+      const key = typeof p?.group === 'string' ? p.group.trim().toUpperCase() : '';
+      const gi = /^G[0-9]+$/.test(key) ? Number(key.slice(1)) - 1 : -1;
+      if (!omittedSet.has(id) || placed.has(id) || gi < 0 || gi >= groups.length) continue;
+      groups[gi].members.push(id);
+      placed.add(id);
+    }
+  }
+  if (obj && Array.isArray(obj.new_groups)) {
+    for (const ng of obj.new_groups as Record<string, unknown>[]) {
+      const title = typeof ng?.title === 'string' ? ng.title.replace(/\s+/g, ' ').trim() : '';
+      const description = typeof ng?.description === 'string' ? ng.description.replace(/\s+/g, ' ').trim() : '';
+      if (!title || title.length > limits.maxTitleLength) continue;
+      if (!description || description.length > limits.maxDescriptionLength) continue;
+      if (checkTextHygiene(`${title}\n${description}`, 'new group', options.checkHygiene).length > 0) continue;
+      const members = (Array.isArray(ng.members) ? ng.members : [])
+        .map(String)
+        .filter((id) => omittedSet.has(id) && !placed.has(id));
+      if (members.length === 0) continue;
+      for (const id of members) placed.add(id);
+      groups.push({ title, description, members: [...new Set(members)] });
+    }
+  }
+  return { ok: true, groups, omitted: draft.omitted.filter((id) => !placed.has(id)) };
+}
+
 /**
  * FR-08 / FR-14: Full tree build from generic items.
  */
@@ -592,45 +792,26 @@ export async function buildTree(
     };
   }
 
-  // Step 1: Batch items <= 20,000 tokens and group each batch
-  const batches = batchItems(sortedItems, renderLine, estimate, limits.batchBudget);
+  // Step 1: Batch items (<= 20,000 tokens and <= maxBatchItems items) and group each batch
+  const batches = batchItems(sortedItems, renderLine, estimate, limits.batchBudget, limits.maxBatchItems);
   let leafGroups: { id: string; slug?: string; title: string; description: string; members: string[] }[] = [];
   let groupSeq = 0;
+  // 12 FR-06: items the model never placed; they go to the protected fallback leaf at the end.
+  const fallbackIds: string[] = [];
 
   for (let b = 0; b < batches.length; b++) {
-    const batch = batches[b];
-    const expectedIds = new Set(batch.map((it) => it.id));
-    const lines = batch.map((it) => renderLine(it)).join('\n');
-    const prompt = [
-      `TASK: GROUP_BATCH (${b + 1}/${batches.length})`,
-      `Group these items into coherent leaf categories.`,
-      `Rules:`,
-      `- Every item must appear in 1 group by default, and at most ${limits.maxMembership} groups if it genuinely spans subjects.`,
-      `- Each title at most ${limits.maxTitleLength} chars; each description at most ${limits.maxDescriptionLength} chars saying what is inside and when to look.`,
-      `- Reply with JSON only: {"groups": [{"title": "...", "description": "...", "members": ["id1", ...]}]}`,
-      ``,
-      lines,
-    ].join('\n');
-
-    const res = await callWithRetry(
-      client,
-      prompt,
-      (raw) => validateLeafGroupsAnswer(raw, expectedIds, limits, options.checkHygiene),
-      tracker,
-      estimate,
-      options,
-    );
-    if (!res.ok) {
+    const grouped = await groupBatch(batches[b], b, batches.length, client, tracker, renderLine, estimate, limits, options);
+    if (!grouped.ok) {
       return {
         ok: false,
-        errors: res.errors,
+        errors: grouped.errors,
         warnings,
         failedStep: `group-batch-${b + 1}`,
         callsMade: tracker.callsMade,
         inputTokens: tracker.inputTokens,
       };
     }
-    for (const g of res.value) {
+    for (const g of grouped.groups) {
       groupSeq++;
       leafGroups.push({
         id: `g${groupSeq}`,
@@ -640,6 +821,7 @@ export async function buildTree(
         members: [...new Set(g.members)],
       });
     }
+    fallbackIds.push(...grouped.fallbackIds);
   }
 
   // Step 2: Merge groups across batches in rounds if >1 batch
@@ -933,8 +1115,9 @@ export async function buildTree(
     }
   }
 
-  // Build CategoryNode list for leaves
-  const usedSlugs = new Set<string>();
+  // Build CategoryNode list for leaves. 12 FR-06: the fallback slug is reserved first, so a
+  // model category with the same name gets a numeric suffix.
+  const usedSlugs = new Set<string>(fallbackIds.length > 0 ? [FALLBACK_LEAF_SLUG] : []);
   const categories: CategoryNode[] = leafGroups.map((g) => {
     const slug = allocateUniqueSlug(g.slug || g.title, usedSlugs, limits.maxSlugLength);
     return {
@@ -946,6 +1129,20 @@ export async function buildTree(
       origin: 'build',
     };
   });
+  if (fallbackIds.length > 0) {
+    const members = [...new Set(fallbackIds)].sort();
+    categories.push({
+      slug: FALLBACK_LEAF_SLUG,
+      title: FALLBACK_LEAF_TITLE,
+      description: FALLBACK_LEAF_DESCRIPTION,
+      members,
+      fingerprint: computeLeafFingerprint(members, itemsById, renderLine),
+      origin: 'build',
+    });
+    warnings.push(
+      `${members.length} item(s) were auto-placed in the "${FALLBACK_LEAF_SLUG}" category because the model left them unplaced; move them to a fitting category: ${members.join(', ')}.`,
+    );
+  }
 
   // Step 4: Group top-level categories into parent levels (up to maxDepth = 3) when rendered lines (with `inside`) exceed treeBudget
   let currentDepth = 1;

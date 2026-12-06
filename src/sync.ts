@@ -39,7 +39,7 @@ export async function syncAllRoots(
     if (!hasRemote(space.path)) continue;
 
     const beforeSha = getHeadSha(space.path);
-    const pull = await gitPullFfOnly(space.path, timeoutMs);
+    const pull = await gitPullFfOnly(space.path, timeoutMs, { coalesce: true });
     if (!pull.ok) {
       const msg = `[${space.name}] ${pull.error || 'pull failed'}`;
       errors.push(msg);

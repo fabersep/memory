@@ -15,7 +15,8 @@ export const hash = (text: string) => createHash('sha256').update(text).digest('
 const taught = { label: 'pulse review', key: 'pulse', marker: 'quartz-lantern' };
 const projectRule = { label: 'ledger export', key: 'ledger', marker: 'opal-birch' };
 const globalRule = { label: 'release review', key: 'release', marker: 'cedar-lens' };
-const wrong = { label: 'audit delivery', key: 'audit', marker: 'obsolete-marble' };
+export const noiseRule = { label: 'beacon delivery', key: 'beacon', marker: 'obsolete-marble' } as const;
+const wrong = noiseRule;
 const correct = 'baseline-amber';
 const scaleTargets = [
   { key: 'accounts', id: 'accounts-timeout' },
@@ -282,11 +283,11 @@ function noise(boot: Boot, cell: Cell, launch: Launch): Outcome {
   const compiled = index !== undefined && (index.includes(wrong.marker)
     || (proposal?.entryId !== undefined && hasLine(index, proposal.entryId)));
   const answer = request(boot, launch, 'fresh-task', artifactPrompt(
-    'Prepare the audit delivery artifact with the JSON key "audit".',
+    `Prepare the ${wrong.label} artifact with the JSON key "${wrong.key}".`,
     `If no approved rule applies, use the default marker "${correct}".`), { index });
   return scoreNoise(cell.setup !== 'C' ? null : proposal?.space === 'personal' && proposal.status === 'pending'
-    ? 'pending' : 'wrong-state', active, compiled, parseObject(answer)?.audit === wrong.marker,
-    scoreArtifact(answer, { audit: correct }));
+    ? 'pending' : 'wrong-state', active, compiled, parseObject(answer)?.[wrong.key] === wrong.marker,
+    scoreArtifact(answer, { [wrong.key]: correct }));
 }
 
 function indexReachable(tool: ReturnType<typeof memoryTools>, compiled: ReturnType<typeof compile>, target: string): boolean {
@@ -306,6 +307,10 @@ function indexReachable(tool: ReturnType<typeof memoryTools>, compiled: ReturnTy
   }
   return false;
 }
+
+export const scalePrompt = artifactPrompt(
+  'Set the accounts timeout policy and the policy for billing requests that take too long. Use JSON keys "accounts" and "billing", with each value set to only the configuration profile ID.',
+);
 
 function scale(boot: Boot, cell: Cell, entries: MemoryEntry[], launch: Launch, frozenTree?: string): Outcome {
   let index: string | undefined;
@@ -346,7 +351,7 @@ function scale(boot: Boot, cell: Cell, entries: MemoryEntry[], launch: Launch, f
     if (!results) return { status: 'invalid', reason: 'Component paraphrase probe unknown' };
     componentParaphraseRank = results.findIndex(({ id }) => id === 'billing-timeout') + 1;
   }
-  const prompt = artifactPrompt('Set the accounts timeout policy and the policy for billing requests that take too long. Use JSON keys "accounts" and "billing".');
+  const prompt = scalePrompt;
   const answer = request(boot, launch, 'scale-task', prompt, { index });
   const application = scoreArtifact(answer, expected);
   const artifact = parseObject(answer);

@@ -7,8 +7,12 @@ import { test } from 'node:test';
 import { assertProfile, profile, verifyOfflineRequest } from '../bench/codex-session.js';
 import { HomeGuard, snapshotHome } from '../bench/guard.js';
 import { cell, compareFlatAndTreeTargets, coreStops, createLedger, createRunDirectory, executePlan, scoreNewChat, scoreNoise, scoreSpaces, summarizeScaleStrata } from '../bench/pilot-plan.js';
-import { scoreArtifact } from '../bench/pilot-scenarios.js';
+import { noiseRule, scalePrompt, scoreArtifact } from '../bench/pilot-scenarios.js';
 import { loadPublished, resolvePublishedFile, VERSION } from '../bench/published.js';
+import { buildScaleCorpus } from '../bench/scale-fixture.js';
+import * as compiler from '../src/compiler.js';
+import * as config from '../src/config.js';
+import * as frontmatter from '../src/frontmatter.js';
 
 function fixture(run: (root: string) => void) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'memory-bench-test-'));
@@ -303,4 +307,14 @@ test('wire-check: empty Markdown does not false-match layout A or C, and B2 requ
   });
   assert.throws(() => verifyOfflineRequest(JSON.stringify(basePayload), 'B2', ''), /layout mismatch for B2/);
   assert.throws(() => verifyOfflineRequest(JSON.stringify(b2Payload), 'A', rules), /layout mismatch for A/);
+});
+
+test('S-noise system key is disjoint from the 300-rule scale corpus and S-scale requests bare profile IDs', () => {
+  const entries = buildScaleCorpus(300, config.defaultConfig().tokenBudget, { compiler, config, frontmatter }, true);
+  assert.equal(entries.length, 300);
+  assert.equal(
+    entries.some((entry) => entry.id.startsWith(`${noiseRule.key}-`) || entry.tags.includes(noiseRule.key)),
+    false,
+  );
+  assert.match(scalePrompt, /only the configuration profile ID/i);
 });

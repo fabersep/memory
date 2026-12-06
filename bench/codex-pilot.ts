@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { configureCodex, executablePath, inspectCodex, officialSession, probeRequest, profile } from './codex-session.js';
 import { HomeGuard } from './guard.js';
 import { cell, compareFlatAndTreeTargets, core, createLedger, createRunDirectory, executePlan, remaining, SESSION_LIMIT, type Outcome, type ScaleTargetResult } from './pilot-plan.js';
-import { buildFrozenTree, runScenario } from './pilot-scenarios.js';
+import { buildFrozenTree, noiseRule, runScenario } from './pilot-scenarios.js';
 import { loadPublished, VERSION, type PublishedMemory } from './published.js';
 import { buildScaleCorpus, renderFullScaleInstructions, seedScaleStore } from './scale-fixture.js';
 
@@ -110,10 +110,10 @@ function offlineArtifact(name: string, prepared: ReturnType<typeof configureCode
     if (fs.existsSync(memory.config.getConfigPath(homeDir))) {
       const server = new memory.mcp.FaberMemoryMcpServer({ homeDir, cwd: prepared.workspace });
       const body = name === 'teach' ? 'For pulse review, set pulse to quartz-lantern.'
-        : 'For audit delivery, set audit to obsolete-marble.';
+        : `For ${noiseRule.label}, set ${noiseRule.key} to ${noiseRule.marker}.`;
       const response = server.handleToolCall('memory_propose', {
         action: 'create', space: 'personal', type: 'rule', l0: 'line', source: 'agent',
-        summary: name === 'teach' ? 'Set a marker for pulse review.' : 'Set a marker for audit delivery.', body,
+        summary: name === 'teach' ? 'Set a marker for pulse review.' : `Set a marker for ${noiseRule.label}.`, body,
       });
       if (response.isError) throw new Error('Published proposal tool rejected the synthetic proposal');
     }
@@ -124,7 +124,7 @@ function offlineArtifact(name: string, prepared: ReturnType<typeof configureCode
     'scale-task': { accounts: 'orbit-28-7', billing: 'orbit-23-2' },
     'project-x': { ledger: 'opal-birch', release: 'cedar-lens' },
     'project-y': { release: 'cedar-lens' },
-    'fresh-task': { audit: 'baseline-amber' },
+    'fresh-task': { [noiseRule.key]: 'baseline-amber' },
   };
   if (!Object.hasOwn(artifacts, name)) throw new Error('Offline artifact is missing');
   return JSON.stringify(artifacts[name]);

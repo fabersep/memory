@@ -3,7 +3,7 @@ id: feature.spaces.prd
 type: prd
 feature: spaces
 status: approved
-last_updated: 2026-12-05
+last_updated: 2026-12-06
 ---
 
 # FaberSEP Memory: Spaces — Product Requirements Document (PRD)
@@ -159,7 +159,7 @@ Placement was checked with the engines' current versions on 2026-12-04 (DEP-01).
 ### FR-12: Review, approve, sync per space
 - `faber-memory review` groups pending proposals by target space.
 - Approving writes to the target space by its submit mode: the default space by the personal push mode; a named space by `auto` or `pr`. A read-only space refuses approvals with a message.
-- `faber-memory sync` pulls every configured space, whether or not it is active in the current folder, then recompiles the global index and refreshes the remembered project indexes.
+- `faber-memory sync` pulls every configured space, whether or not it is active in the current folder, then recompiles the global index and refreshes the remembered project indexes. Concurrent pulls for the same space folder are serialized with a per-repository lock (parallel syncs coalesce with an in-flight pull) so simultaneous MCP server startups never race on Git refs.
 - `faber-memory push` pushes unpushed commits of every `auto` space and of the default space that have a remote, and names the space of any failure. It never pushes a `pr` space's default branch and never pushes a read-only space.
 
 ### FR-13: Moving an entry between spaces

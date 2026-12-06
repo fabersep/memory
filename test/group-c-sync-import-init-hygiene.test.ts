@@ -8,7 +8,9 @@ import {
   createProposal,
   FaberMemoryMcpServer,
   getCompiledL0Path,
+  getHeadSha,
   gitInitSoloRepo,
+  gitPullFfOnly,
   listAllProposals,
   loadConfig,
   PROJECT_HINT_LINE,
@@ -108,6 +110,108 @@ test('AC-16c: Successful sync atomically replaces state-dir L0 without emitting 
   assert.equal(res.status, 0, res.stderr);
   assert.ok(fs.readFileSync(getCompiledL0Path(homeDir), 'utf8').includes('synced-rule'));
   assert.equal(JSON.stringify(server.listTools()), toolsBefore);
+});
+
+test('SPC-147: Parallel MCP server startups coalesce pulls on the same space without Git ref races', async () => {
+  const tmp = makeTempDir();
+  const homeDir = path.join(tmp, 'home');
+  const { bareDir, seedDir } = createBareRemoteWithMain(tmp);
+  const teamDir = path.join(tmp, 'team');
+  runCli(['setup', '--team', bareDir, '--path', teamDir], { homeDir });
+
+  // Push a new commit upstream so the startup pull actually fetches and fast-forwards.
+  commitMarkdownFile(
+    seedDir,
+    'parallel-synced-rule.md',
+    `---\nsummary: Rule synced by parallel MCP startups\ntype: rule\n---\n\nSynced without racing.\n`,
+  );
+  git(['-C', seedDir, 'push', 'origin', 'main']);
+  const expectedSha = getHeadSha(seedDir);
+
+  // Wrap upload-pack with a brief delay and a call counter to guarantee overlap if unserialized.
+  const countFile = path.join(tmp, 'upload-pack-count.txt');
+  const delayedUploadPack = path.join(tmp, 'delayed-upload-pack.sh');
+  fs.writeFileSync(
+    delayedUploadPack,
+    `#!/bin/sh\necho x >> "${countFile}"\nsleep 0.2\nexec git-upload-pack "$@"\n`,
+    { mode: 0o755 },
+  );
+  git(['-C', teamDir, 'config', 'remote.origin.uploadpack', delayedUploadPack]);
+
+  const servers = [
+    new FaberMemoryMcpServer({ homeDir, cwd: tmp, startupPullTimeoutMs: 5000 }),
+    new FaberMemoryMcpServer({ homeDir, cwd: tmp, startupPullTimeoutMs: 5000 }),
+    new FaberMemoryMcpServer({ homeDir, cwd: tmp, startupPullTimeoutMs: 5000 }),
+  ];
+  for (const s of servers) s.startNonBlockingSync();
+  await Promise.all(servers.map((s) => s.waitForStartupSyncForTest()));
+
+  assert.equal(getHeadSha(teamDir), expectedSha);
+  for (const s of servers) {
+    const res = JSON.parse(s.handleToolCall('memory_search', { query: '' }).content[0].text);
+    assert.deepEqual(res.metadata.warnings, []);
+    assert.ok(res.results.some((r: { id: string }) => r.id === 'parallel-synced-rule'));
+  }
+
+  // Only one actual git fetch/pull ran; the concurrent startups coalesced with it.
+  const invocations = fs.readFileSync(countFile, 'utf8').trim().split('\n').filter(Boolean).length;
+  assert.equal(invocations, 1);
+  assert.equal(fs.existsSync(path.join(teamDir, '.git', 'faber-memory-pull.lock')), false);
+
+  // A subsequent sequential coalescing pull still fetches new commits.
+  commitMarkdownFile(
+    seedDir,
+    'after-coalesce-rule.md',
+    `---\nsummary: Rule pushed after parallel startup\ntype: rule\n---\n\nMust still be pulled.\n`,
+  );
+  git(['-C', seedDir, 'push', 'origin', 'main']);
+  const secondPull = await gitPullFfOnly(teamDir, 5000, { coalesce: true });
+  assert.equal(secondPull.ok, true);
+  assert.equal(secondPull.skipped, undefined);
+  assert.equal(getHeadSha(teamDir), getHeadSha(seedDir));
+});
+
+test('SPC-147: Non-coalescing parallel gitPullFfOnly serializes and recovers from stale lock', async () => {
+  const tmp = makeTempDir();
+  const homeDir = path.join(tmp, 'home');
+  const { bareDir, seedDir } = createBareRemoteWithMain(tmp);
+  const teamDir = path.join(tmp, 'team');
+  runCli(['setup', '--team', bareDir, '--path', teamDir], { homeDir });
+
+  // Plant a stale lock (> 30s old) and verify recovery.
+  const lockDir = path.join(teamDir, '.git', 'faber-memory-pull.lock');
+  fs.mkdirSync(lockDir);
+  const past = new Date(Date.now() - 60_000);
+  fs.utimesSync(lockDir, past, past);
+
+  commitMarkdownFile(
+    seedDir,
+    'serialized-rule.md',
+    `---\nsummary: Rule pulled with serialized lock\ntype: rule\n---\n\nSerialized.\n`,
+  );
+  git(['-C', seedDir, 'push', 'origin', 'main']);
+
+  const countFile = path.join(tmp, 'serial-count.txt');
+  const delayedUploadPack = path.join(tmp, 'serial-upload-pack.sh');
+  fs.writeFileSync(
+    delayedUploadPack,
+    `#!/bin/sh\necho x >> "${countFile}"\nsleep 0.15\nexec git-upload-pack "$@"\n`,
+    { mode: 0o755 },
+  );
+  git(['-C', teamDir, 'config', 'remote.origin.uploadpack', delayedUploadPack]);
+
+  const [first, second] = await Promise.all([
+    gitPullFfOnly(teamDir, 5000),
+    gitPullFfOnly(teamDir, 5000),
+  ]);
+  assert.equal(first.ok, true);
+  assert.equal(second.ok, true);
+  assert.equal(first.skipped, undefined);
+  assert.equal(second.skipped, undefined);
+  assert.equal(getHeadSha(teamDir), getHeadSha(seedDir));
+  const invocations = fs.readFileSync(countFile, 'utf8').trim().split('\n').filter(Boolean).length;
+  assert.equal(invocations, 2);
+  assert.equal(fs.existsSync(lockDir), false);
 });
 
 test('AC-17: Deterministic import converts markdown-dir into pre-memory without altering source files', () => {

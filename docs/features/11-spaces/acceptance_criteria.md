@@ -3,7 +3,7 @@ id: feature.spaces.acceptance_criteria
 type: acceptance_criteria
 feature: spaces
 status: approved
-last_updated: 2026-12-05
+last_updated: 2026-12-06
 ---
 
 # FaberSEP Memory: Spaces — Acceptance Criteria (BDD)
@@ -107,6 +107,7 @@ last_updated: 2026-12-05
 | `SPC-63` | `FR-12` | Edge Case | One unreachable space does not stop sync | `Pending` |
 | `SPC-110` | `FR-12` | Happy Path | push leaves pr and read-only spaces alone | `Pending` |
 | `SPC-139` | `FR-12` | Edge Case | A plain Git remote gets the branch name | `Pending` |
+| `SPC-147` | `FR-12` | Edge Case | Concurrent pulls on the same space do not race | `Pending` |
 | `SPC-64` | `FR-13` | Happy Path | A move to a direct space completes at once | `Pending` |
 | `SPC-65` | `FR-13` | Edge Case | A move to a pr space stays pending until merge | `Pending` |
 | `SPC-66` | `FR-13` | Happy Path | sync completes a merged move | `Pending` |
@@ -672,6 +673,11 @@ last_updated: 2026-12-05
 - **GIVEN:** a `pr` space whose remote is a plain Git server with no known pull request page
 - **WHEN:** the user approves a proposal for it
 - **THEN:** the branch is pushed and the remote and branch name are printed instead of a link
+
+#### Scenario SPC-147: Concurrent pulls on the same space do not race
+- **GIVEN:** a remote-backed space with new upstream commits
+- **WHEN:** two or more `faber-memory serve` startups or `sync` runs pull the same space folder at the same time
+- **THEN:** pulls are serialized per repository without Git `FETCH_HEAD` or ref-lock errors, every caller finishes with no pull warning, and the space clone is at the new upstream commit
 
 ### FR-13
 

@@ -221,26 +221,152 @@ export function gitCommitFiles(repoDir: string, relPaths: string[], message: str
   }
 }
 
+const PULL_LOCK_NAME = 'faber-memory-pull.lock';
+const PULL_LAST_NAME = 'faber-memory-pull.last';
+const PULL_LOCK_POLL_MS = 25;
+const MIN_STALE_LOCK_MS = 30_000;
+
+export interface GitPullResult {
+  ok: boolean;
+  error?: string;
+  timedOut?: boolean;
+  dirty?: boolean;
+  /** True when another concurrent pull for the same repository completed while waiting for the lock. */
+  skipped?: boolean;
+}
+
+function resolveGitDir(repoDir: string): string | null {
+  const res = gitSync(['-C', repoDir, 'rev-parse', '--git-dir']);
+  if (!res.ok || !res.stdout.trim()) return null;
+  return path.resolve(repoDir, res.stdout.trim());
+}
+
+function readLastPullToken(lastPullPath: string): number {
+  try {
+    const raw = fs.readFileSync(lastPullPath, 'utf8').trim();
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function recordLastPullToken(lastPullPath: string): void {
+  try {
+    const prev = readLastPullToken(lastPullPath);
+    const next = Math.max(Date.now(), prev + 1);
+    fs.writeFileSync(lastPullPath, `${next}\n`, 'utf8');
+  } catch {
+    // Advisory marker for coalescing; never fail a completed pull on it.
+  }
+}
+
+function sleepAsync(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export async function gitPullFfOnly(
   repoDir: string,
   timeoutMs = 5000,
-): Promise<{ ok: boolean; error?: string; timedOut?: boolean; dirty?: boolean }> {
-  if (isDirty(repoDir)) {
-    return {
-      ok: false,
-      dirty: true,
-      error: `Serving clone at ${repoDir} has uncommitted local edits; refusing git pull --ff-only.`,
-    };
-  }
+  options: { coalesce?: boolean } = {},
+): Promise<GitPullResult> {
   if (!hasRemote(repoDir)) {
+    if (isDirty(repoDir)) {
+      return {
+        ok: false,
+        dirty: true,
+        error: `Serving clone at ${repoDir} has uncommitted local edits; refusing git pull --ff-only.`,
+      };
+    }
     return { ok: true };
   }
-  const res = await gitAsync(['-C', repoDir, 'pull', '--ff-only'], undefined, timeoutMs);
-  if (res.ok) return { ok: true };
-  if (res.timedOut) {
-    return { ok: false, timedOut: true, error: `git pull --ff-only timed out after ${timeoutMs}ms` };
+
+  const gitDir = resolveGitDir(repoDir);
+  if (!gitDir) {
+    return { ok: false, error: `Not a git repository: ${repoDir}` };
   }
-  return { ok: false, error: res.stderr.trim() || 'git pull --ff-only failed' };
+
+  const lockDir = path.join(gitDir, PULL_LOCK_NAME);
+  const lastPullPath = path.join(gitDir, PULL_LAST_NAME);
+  const coalesce = Boolean(options.coalesce);
+  const initialToken = coalesce ? readLastPullToken(lastPullPath) : 0;
+  const deadline = Date.now() + timeoutMs;
+  const staleMs = Math.max(MIN_STALE_LOCK_MS, timeoutMs + 5000);
+
+  let acquired = false;
+  let waitedForLock = false;
+
+  while (!acquired) {
+    if (coalesce && waitedForLock && readLastPullToken(lastPullPath) > initialToken) {
+      return { ok: true, skipped: true };
+    }
+    try {
+      fs.mkdirSync(lockDir);
+      try {
+        fs.writeFileSync(path.join(lockDir, 'pid'), String(process.pid), 'utf8');
+      } catch {
+        // PID file is diagnostic only.
+      }
+      acquired = true;
+      break;
+    } catch (err: unknown) {
+      const code =
+        err instanceof Error && 'code' in err ? (err as NodeJS.ErrnoException).code : undefined;
+      if (code !== 'EEXIST') {
+        return {
+          ok: false,
+          error: `Could not acquire pull lock at ${lockDir}: ${err instanceof Error ? err.message : String(err)}`,
+        };
+      }
+      waitedForLock = true;
+      try {
+        const stat = fs.statSync(lockDir);
+        if (Date.now() - stat.mtimeMs > staleMs) {
+          fs.rmSync(lockDir, { recursive: true, force: true });
+          continue;
+        }
+      } catch {
+        continue;
+      }
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        if (coalesce && readLastPullToken(lastPullPath) > initialToken) {
+          return { ok: true, skipped: true };
+        }
+        return { ok: false, timedOut: true, error: `git pull --ff-only timed out after ${timeoutMs}ms` };
+      }
+      await sleepAsync(Math.min(PULL_LOCK_POLL_MS, remaining));
+    }
+  }
+
+  try {
+    if (coalesce && waitedForLock && readLastPullToken(lastPullPath) > initialToken) {
+      return { ok: true, skipped: true };
+    }
+    if (isDirty(repoDir)) {
+      return {
+        ok: false,
+        dirty: true,
+        error: `Serving clone at ${repoDir} has uncommitted local edits; refusing git pull --ff-only.`,
+      };
+    }
+    const remainingMs = Math.max(1, deadline - Date.now());
+    const res = await gitAsync(['-C', repoDir, 'pull', '--ff-only'], undefined, remainingMs);
+    if (res.ok) {
+      recordLastPullToken(lastPullPath);
+      return { ok: true };
+    }
+    if (res.timedOut) {
+      return { ok: false, timedOut: true, error: `git pull --ff-only timed out after ${timeoutMs}ms` };
+    }
+    return { ok: false, error: res.stderr.trim() || 'git pull --ff-only failed' };
+  } finally {
+    try {
+      fs.rmSync(lockDir, { recursive: true, force: true });
+    } catch {
+      // Best-effort cleanup of lock directory.
+    }
+  }
 }
 
 export function createThrowawayWorktree(repoDir: string, defaultBranch: string): string {

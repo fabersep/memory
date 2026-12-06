@@ -36,6 +36,7 @@ import {
   isClientUnrestricted,
   ItemLineRenderer,
   mergeClientDefinitions,
+  findMissingBuildItems,
   ModelClient,
   normalizeMemberships,
   placeAndUpdateTree,
@@ -890,6 +891,19 @@ export async function runTreeBuild(
       warnings: built.warnings,
       errors: [
         `Tree build failed at step "${built.failedStep || 'unknown'}": ${built.errors.join('; ')}`,
+      ],
+    };
+  }
+
+  // 12 FR-06: full-build proposal gate: every active listed entry must be placed.
+  const missing = findMissingBuildItems(built.tree, items.map((it) => it.id));
+  if (missing.length > 0) {
+    return {
+      ok: false,
+      costPlan,
+      warnings: built.warnings,
+      errors: [
+        `Tree build proposal blocked: ${missing.length} active listed entr${missing.length === 1 ? 'y is' : 'ies are'} missing from the tree: ${missing.join(', ')}.`,
       ],
     };
   }

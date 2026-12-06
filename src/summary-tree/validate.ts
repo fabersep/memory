@@ -102,6 +102,16 @@ export function findStaleCategories(
  * Returns a map from itemId -> allowed leaf slugs (at most maxMembership),
  * and a map from leafSlug -> effective member itemIds.
  */
+/**
+ * 12 FR-06: full-build proposal gate. Returns the expected item ids that no leaf of the tree holds
+ * (in the given order). Only full builds must place every item; general validation still allows
+ * items added after a tree was committed.
+ */
+export function findMissingBuildItems(tree: SummaryTree, expectedIds: string[]): string[] {
+  const { itemLeaves } = normalizeMemberships(tree, Number.MAX_SAFE_INTEGER);
+  return expectedIds.filter((id) => !itemLeaves.has(id));
+}
+
 export function normalizeMemberships(
   tree: SummaryTree,
   maxMembership = 3,

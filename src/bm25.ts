@@ -86,6 +86,8 @@ export const INLINE_BODY_MAX_TOKENS = 250;
 export const INLINE_SECOND_RATIO = 0.9;
 /** 12 FR-04: term weight of a category title/description match (a summary match weighs 3, a body match 1). */
 export const CATEGORY_CONTEXT_WEIGHT = 0.5;
+/** 12 FR-04: the category boost stays below this share of one direct summary match of any query word. */
+export const CATEGORY_BOOST_CAP_RATIO = 0.9;
 
 interface IndexedDoc {
   key: string;
@@ -132,12 +134,13 @@ export class BM25Index {
   private avgBodyLen = 1;
   private readonly k1 = 1.5;
   private readonly b = 0.75;
-  /** 12 FR-04: search words of the categories each tree-listed entry sits in, by `<space>:<id>`. */
-  private categoryTerms = new Map<string, Set<string>>();
+  /** 12 FR-04: search words of each category on a tree-listed entry's paths, by `<space>:<id>`. */
+  private categoryTerms = new Map<string, Set<string>[]>();
 
   public rebuild(entries: MemoryEntry[], pendingProposals: Proposal[] = []): void {
     this.docs = [];
     this.docFreq.clear();
+    this.categoryTerms = new Map();
 
     for (const e of entries) {
       if (e.status !== 'active') continue;
@@ -223,30 +226,39 @@ export class BM25Index {
   public setCategoryContext(texts: Map<string, string[]>): void {
     this.categoryTerms = new Map();
     for (const [key, parts] of texts) {
-      const terms = new Set(parts.flatMap((p) => searchTerms(p)));
-      if (terms.size > 0) this.categoryTerms.set(key, terms);
+      const perCategory = parts.map((p) => new Set(searchTerms(p))).filter((terms) => terms.size > 0);
+      if (perCategory.length > 0) this.categoryTerms.set(key, perCategory);
     }
   }
 
+  private idf(term: string): number {
+    const N = Math.max(this.docs.length, 1);
+    const df = this.docFreq.get(term) || 0;
+    return Math.log(1 + (N - df + 0.5) / (df + 0.5));
+  }
+
   /**
-   * 12 FR-04: a small score for query words found in the entry's categories. Each word counts once,
-   * however many categories hold it, and weighs CATEGORY_CONTEXT_WEIGHT, so it always stays below
-   * one direct match of the same word in the summary (and in a normal-length body).
+   * 12 FR-04: a small score for query words found in the entry's categories. Only the strongest single
+   * category counts (never a sum across categories), and the boost is capped below the score of one
+   * direct summary match of any query word, so an entry lifted only by its category never outranks an
+   * entry whose summary matches the query.
    */
   private categoryBoost(doc: IndexedDoc, queryTerms: string[]): number {
     if (doc.pending) return 0;
-    const terms = this.categoryTerms.get(doc.key);
-    if (!terms) return 0;
-    const N = Math.max(this.docs.length, 1);
-    let boost = 0;
-    for (const term of queryTerms) {
-      if (!terms.has(term)) continue;
-      const df = this.docFreq.get(term) || 0;
-      const idf = Math.log(1 + (N - df + 0.5) / (df + 0.5));
-      const w = CATEGORY_CONTEXT_WEIGHT;
-      boost += idf * ((w * (this.k1 + 1)) / (w + this.k1));
+    const categories = this.categoryTerms.get(doc.key);
+    if (!categories) return 0;
+    const saturate = (w: number) => (w * (this.k1 + 1)) / (w + this.k1);
+    let best = 0;
+    for (const terms of categories) {
+      let boost = 0;
+      for (const term of queryTerms) {
+        if (terms.has(term)) boost += this.idf(term) * saturate(CATEGORY_CONTEXT_WEIGHT);
+      }
+      best = Math.max(best, boost);
     }
-    return boost;
+    if (best === 0) return 0;
+    const weakestSummaryHit = Math.min(...queryTerms.map((t) => this.idf(t) * saturate(FIELD_WEIGHTS.summary)));
+    return Math.min(best, weakestSummaryHit * CATEGORY_BOOST_CAP_RATIO);
   }
 
   /** Back-compatible: ranked results only. */

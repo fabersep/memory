@@ -226,8 +226,12 @@ test('STR-09: memory_get merges id and ids once each, in first-seen order', () =
   assert.deepEqual((res.body.entries as Array<{ id: string }>).map((e) => e.id), ['accounts-timeout', 'billing-timeout']);
 });
 
-test('STR-10: memory_get refuses missing or blank identifiers', () => {
+test('STR-10: memory_get refuses missing or blank identifiers without reading the store', () => {
   const { mcp } = storeWith([['one', 'First rule']]);
+  // Any store read would go through the index refresh; it must not run for invalid input.
+  (mcp as unknown as { refreshIndexIfNeeded: () => never }).refreshIndexIfNeeded = () => {
+    throw new Error('store was read');
+  };
   for (const args of [{}, { id: '   ', ids: [] }, { id: '' }]) {
     const res = call(mcp, 'memory_get', args);
     assert.equal(res.isError, true);
@@ -266,6 +270,38 @@ test('STR-11: category context lifts a tree member without outranking a direct s
   assert.ok(ids.includes('billing-retry-window'), JSON.stringify(ids));
   assert.ok(!ids.includes('lint-config'));
   assert.ok(ids.indexOf('billing-retry-window') > ids.indexOf('direct-delays'));
+});
+
+test('STR-11: a category-only match on every query word stays below a one-word direct summary hit, and categories never add up', () => {
+  const tmp = makeTempDir('faber-str-cap-');
+  const homeDir = path.join(tmp, 'home');
+  const personal = setupSpace(tmp, 'personal', true);
+  writeEntry(personal.path, 'weak-direct', 'Payment terms for partners');
+  writeEntry(personal.path, 'category-only', 'Window for billing jobs');
+  writeEntry(personal.path, 'aa-split-categories', 'Nightly batch schedule');
+  writeEntry(personal.path, 'filler-one', 'Lint configuration');
+  writeEntry(personal.path, 'filler-two', 'Release notes format');
+  const tree: SummaryTree = {
+    formatVersion: SUMMARY_TREE_FORMAT_VERSION,
+    categories: [
+      { slug: 'all-words', title: 'Settlement', description: 'Payment processing delays.', members: ['category-only'], fingerprint: '', origin: 'build' },
+      { slug: 'first-half', title: 'Ledger', description: 'Processing queue.', members: ['aa-split-categories'], fingerprint: '', origin: 'build' },
+      { slug: 'second-half', title: 'Queues', description: 'Delays in jobs.', members: ['aa-split-categories'], fingerprint: '', origin: 'build' },
+      { slug: 'general', title: 'General', description: 'Everything else.', members: ['weak-direct', 'filler-one', 'filler-two'], fingerprint: '', origin: 'build' },
+    ],
+  };
+  commitMarkdownFile(personal.path, TREE_FILENAME, serializeTreeFile(tree));
+  makeConfig(homeDir, [personal]);
+  const mcp = new FaberMemoryMcpServer({ homeDir, cwd: tmp });
+  const search = (query: string) =>
+    (call(mcp, 'memory_search', { query }).body.results as Array<{ id: string }>).map((r) => r.id);
+  const ids = search('payment processing delays');
+  assert.equal(ids[0], 'weak-direct', JSON.stringify(ids));
+  assert.ok(ids.indexOf('category-only') > 0, JSON.stringify(ids));
+  // "aa-split-categories" matches both words only across two categories (one word each), so it ranks
+  // below the entry whose single category holds both words.
+  const split = search('processing delays');
+  assert.ok(split.indexOf('aa-split-categories') > split.indexOf('category-only'), JSON.stringify(split));
 });
 
 test('STR-12: stemming is unchanged; tree-less spaces and l0: none entries get no category boost', () => {

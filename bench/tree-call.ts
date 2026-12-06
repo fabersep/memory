@@ -28,7 +28,9 @@ function required(name: string): string {
 
 function main(): number {
   const callsDir = required(TREE_CALL_ENV.callsDir);
-  const ledger = createLedger(required(TREE_CALL_ENV.ledgerDir), Number(required(TREE_CALL_ENV.sessionLimit)));
+  const limit = Number(required(TREE_CALL_ENV.sessionLimit));
+  if (!Number.isInteger(limit) || limit < 1) throw new Error(`${TREE_CALL_ENV.sessionLimit} must be a positive whole number`);
+  const ledger = createLedger(required(TREE_CALL_ENV.ledgerDir), limit);
   const cell = required(TREE_CALL_ENV.cell);
   const prompt = fs.readFileSync(0, 'utf8');
   const log = path.join(callsDir, TREE_CALL_LOG);
@@ -37,8 +39,11 @@ function main(): number {
   const evidence = path.join(callsDir, id);
   fs.mkdirSync(evidence, { recursive: true, mode: 0o700 });
   ledger.reserve(id);
+  // The Codex session gets the workspace environment without this harness's own variables.
+  const env = { ...process.env };
+  for (const name of Object.values(TREE_CALL_ENV)) delete env[name];
   const session = officialSession(
-    { executable: required(TREE_CALL_ENV.executable), env: process.env, workspace: required(TREE_CALL_ENV.workspace) } as Parameters<typeof officialSession>[0],
+    { executable: required(TREE_CALL_ENV.executable), env, workspace: required(TREE_CALL_ENV.workspace) } as Parameters<typeof officialSession>[0],
     prompt,
     evidence,
   );

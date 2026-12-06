@@ -648,8 +648,8 @@ export class FaberMemoryMcpServer {
     }
 
     if (name === 'memory_get') {
-      const { config, loaded } = this.refreshIndexIfNeeded();
-      // 12 FR-03: a single "id" is accepted next to "ids"; both merge in first-seen order.
+      // 12 FR-03: a single "id" is accepted next to "ids"; both merge in first-seen order. Invalid input
+      // is refused before any store file is read.
       const ids = mergeGetIds(args.id, args.ids);
       if (ids.length === 0) {
         return {
@@ -664,6 +664,7 @@ export class FaberMemoryMcpServer {
           ],
         };
       }
+      const { config, loaded } = this.refreshIndexIfNeeded();
       const t0 = performance.now();
       const found = [];
       const categoriesFound = [];

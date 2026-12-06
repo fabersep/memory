@@ -76,16 +76,16 @@ async function preflight(memory: PublishedMemory, executable: string, wire: bool
   try {
     const workspace = path.join(root, 'workspace');
     fs.mkdirSync(workspace);
+    const rules = renderFullScaleInstructions(corpus(memory, 20), memory);
     const prepared = configureCodex({ executable, root, workspace, memory, memoryHome: path.join(root, 'memory') });
     const cliVersion = inspectCodex(prepared, false);
-    if (wire) await runProbe(prepared, 'A', '');
+    if (wire) await runProbe(prepared, 'A', rules);
     const memoryHome = path.join(root, 'memory');
     const compiled = seedScaleStore(memoryHome, corpus(memory, 20), memory);
     const codex = configureCodex({ executable, root, workspace, memory, memoryHome, index: compiled.output, proposals: true });
     inspectCodex(codex, true);
     if (wire) {
-      await runProbe(codex, 'C', '');
-      const rules = renderFullScaleInstructions(corpus(memory, 20), memory);
+      await runProbe(codex, 'C', rules);
       fs.writeFileSync(path.join(workspace, 'AGENTS.md'), rules);
       await runProbe(configureCodex({ executable, root, workspace, memory, memoryHome }), 'B2', rules);
     }

@@ -4,7 +4,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { assertProfile, profile } from '../bench/codex-session.js';
+import { assertProfile, profile, verifyOfflineRequest } from '../bench/codex-session.js';
 import { HomeGuard, snapshotHome } from '../bench/guard.js';
 import { cell, compareFlatAndTreeTargets, coreStops, createLedger, createRunDirectory, executePlan, scoreNewChat, scoreNoise, scoreSpaces, summarizeScaleStrata } from '../bench/pilot-plan.js';
 import { scoreArtifact } from '../bench/pilot-scenarios.js';
@@ -262,4 +262,45 @@ test('AC-43: HomeGuard.runAsync restores real-home edits after an async probe', 
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('wire-check: empty Markdown does not false-match layout A or C, and B2 requires non-empty Markdown', () => {
+  const basePayload = {
+    model: profile.model,
+    reasoning: { effort: profile.effort },
+    service_tier: 'default',
+    input: 'Return a JSON object.',
+  };
+  assert.deepEqual(verifyOfflineRequest(JSON.stringify(basePayload), 'A', ''), {
+    fullMarkdown: false,
+    faberInstructions: false,
+    faberToolVisibility: 'absent',
+  });
+  assert.deepEqual(verifyOfflineRequest(JSON.stringify(basePayload), 'A', '   \n'), {
+    fullMarkdown: false,
+    faberInstructions: false,
+    faberToolVisibility: 'absent',
+  });
+  const cPayload = {
+    ...basePayload,
+    instructions: '<!-- faber-memory:start -->\n# Memory\n<!-- faber-memory:end -->',
+    tools: [{ name: 'memory_search' }, { name: 'memory_get' }],
+  };
+  assert.deepEqual(verifyOfflineRequest(JSON.stringify(cPayload), 'C', ''), {
+    fullMarkdown: false,
+    faberInstructions: true,
+    faberToolVisibility: 'observed',
+  });
+  const rules = '# Scale Rules\nUse header X-Test: 1\n';
+  const b2Payload = {
+    ...basePayload,
+    instructions: rules,
+  };
+  assert.deepEqual(verifyOfflineRequest(JSON.stringify(b2Payload), 'B2', rules), {
+    fullMarkdown: true,
+    faberInstructions: false,
+    faberToolVisibility: 'absent',
+  });
+  assert.throws(() => verifyOfflineRequest(JSON.stringify(basePayload), 'B2', ''), /layout mismatch for B2/);
+  assert.throws(() => verifyOfflineRequest(JSON.stringify(b2Payload), 'A', rules), /layout mismatch for A/);
 });

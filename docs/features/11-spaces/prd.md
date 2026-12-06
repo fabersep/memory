@@ -8,7 +8,7 @@ last_updated: 2026-12-06
 
 # FaberSEP Memory: Spaces — Product Requirements Document (PRD)
 
-> **Approved 2026-12-04.** Replaces the fixed personal and team stores with **spaces**: one default space that is always on, plus any number of named spaces (a company, a client, a team) that the user turns on everywhere or only in the projects they choose (**WHAT** and **WHY**). Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md) (`SPC-` prefix). The category tree of [feature 10](../10-category-tree-index/prd.md) becomes per space (FR-19).
+> **Approved 2026-12-04** (amended 2026-12-06, owner-approved FR-12 concurrent pull serialization fix, discussion waived). Replaces the fixed personal and team stores with **spaces**: one default space that is always on, plus any number of named spaces (a company, a client, a team) that the user turns on everywhere or only in the projects they choose (**WHAT** and **WHY**). Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md) (`SPC-` prefix). The category tree of [feature 10](../10-category-tree-index/prd.md) becomes per space (FR-19).
 
 ---
 

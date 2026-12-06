@@ -222,9 +222,15 @@ export function gitCommitFiles(repoDir: string, relPaths: string[], message: str
 }
 
 const PULL_LOCK_NAME = 'faber-memory-pull.lock';
+const PULL_META_LOCK_NAME = 'faber-memory-pull.lock.meta';
 const PULL_LAST_NAME = 'faber-memory-pull.last';
 const PULL_LOCK_POLL_MS = 25;
 const MIN_STALE_LOCK_MS = 30_000;
+const META_STALE_LOCK_MS = 5_000;
+const META_LOCK_TIMEOUT_MS = 1_000;
+
+/** Tracks lock directories currently held by in-flight async pulls in this process to prevent sync self-deadlock. */
+const activeInProcessAsyncPullLocks = new Set<string>();
 
 export interface GitPullResult {
   ok: boolean;
@@ -261,8 +267,107 @@ function recordLastPullToken(lastPullPath: string): void {
   }
 }
 
+function readLockOwner(lockDir: string): string | null {
+  try {
+    return fs.readFileSync(path.join(lockDir, 'owner'), 'utf8').trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+function withPullMetaLock<T>(gitDir: string, fn: () => T, fallback: T): T {
+  const metaDir = path.join(gitDir, PULL_META_LOCK_NAME);
+  const deadline = Date.now() + META_LOCK_TIMEOUT_MS;
+  let acquired = false;
+  while (!acquired) {
+    try {
+      fs.mkdirSync(metaDir);
+      acquired = true;
+      break;
+    } catch (err: unknown) {
+      const code =
+        err instanceof Error && 'code' in err ? (err as NodeJS.ErrnoException).code : undefined;
+      if (code !== 'EEXIST') return fallback;
+      try {
+        const mStat = fs.statSync(metaDir);
+        if (Date.now() - mStat.mtimeMs > META_STALE_LOCK_MS) {
+          fs.rmSync(metaDir, { recursive: true, force: true });
+          continue;
+        }
+      } catch {
+        continue;
+      }
+      if (Date.now() >= deadline) return fallback;
+      sleepSyncMs(5);
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    try {
+      fs.rmSync(metaDir, { recursive: true, force: true });
+    } catch {
+      // Best-effort cleanup.
+    }
+  }
+}
+
+function releasePullLock(gitDir: string, lockDir: string, ownerToken: string): void {
+  withPullMetaLock(
+    gitDir,
+    () => {
+      try {
+        if (readLockOwner(lockDir) !== ownerToken) return;
+        fs.rmSync(lockDir, { recursive: true, force: true });
+      } catch {
+        // Best-effort cleanup of lock directory.
+      }
+    },
+    undefined,
+  );
+}
+
+/**
+ * Reclaims a stale pull lock safely without deleting a fresh lock acquired by another process.
+ * Shares `PULL_META_LOCK_NAME` with `releasePullLock` so neither the original owner nor another
+ * waiter can remove and recreate `lockDir` between stale verification and removal.
+ */
+function tryReclaimStalePullLock(gitDir: string, lockDir: string, staleMs: number): boolean {
+  let firstStat: fs.Stats;
+  try {
+    firstStat = fs.statSync(lockDir);
+  } catch {
+    return true;
+  }
+  if (Date.now() - firstStat.mtimeMs <= staleMs) return false;
+  const observedOwner = readLockOwner(lockDir);
+
+  return withPullMetaLock(
+    gitDir,
+    () => {
+      try {
+        const currentStat = fs.statSync(lockDir);
+        if (Date.now() - currentStat.mtimeMs <= staleMs) return false;
+        if (currentStat.ino !== firstStat.ino) return false;
+        if (readLockOwner(lockDir) !== observedOwner) return false;
+        fs.rmSync(lockDir, { recursive: true, force: true });
+        return true;
+      } catch {
+        return true;
+      }
+    },
+    false,
+  );
+}
+
 function sleepAsync(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function sleepSyncMs(ms: number): void {
+  const buf = new SharedArrayBuffer(4);
+  const arr = new Int32Array(buf);
+  Atomics.wait(arr, 0, 0, Math.max(1, ms));
 }
 
 export async function gitPullFfOnly(
@@ -292,6 +397,7 @@ export async function gitPullFfOnly(
   const initialToken = coalesce ? readLastPullToken(lastPullPath) : 0;
   const deadline = Date.now() + timeoutMs;
   const staleMs = Math.max(MIN_STALE_LOCK_MS, timeoutMs + 5000);
+  const ownerToken = `${process.pid}-${crypto.randomBytes(8).toString('hex')}`;
 
   let acquired = false;
   let waitedForLock = false;
@@ -302,11 +408,8 @@ export async function gitPullFfOnly(
     }
     try {
       fs.mkdirSync(lockDir);
-      try {
-        fs.writeFileSync(path.join(lockDir, 'pid'), String(process.pid), 'utf8');
-      } catch {
-        // PID file is diagnostic only.
-      }
+      fs.writeFileSync(path.join(lockDir, 'owner'), `${ownerToken}\n`, 'utf8');
+      activeInProcessAsyncPullLocks.add(lockDir);
       acquired = true;
       break;
     } catch (err: unknown) {
@@ -319,13 +422,7 @@ export async function gitPullFfOnly(
         };
       }
       waitedForLock = true;
-      try {
-        const stat = fs.statSync(lockDir);
-        if (Date.now() - stat.mtimeMs > staleMs) {
-          fs.rmSync(lockDir, { recursive: true, force: true });
-          continue;
-        }
-      } catch {
+      if (tryReclaimStalePullLock(gitDir, lockDir, staleMs)) {
         continue;
       }
       const remaining = deadline - Date.now();
@@ -361,18 +458,129 @@ export async function gitPullFfOnly(
     }
     return { ok: false, error: res.stderr.trim() || 'git pull --ff-only failed' };
   } finally {
-    try {
-      fs.rmSync(lockDir, { recursive: true, force: true });
-    } catch {
-      // Best-effort cleanup of lock directory.
-    }
+    activeInProcessAsyncPullLocks.delete(lockDir);
+    releasePullLock(gitDir, lockDir, ownerToken);
   }
 }
 
+function withPullLockSync<T>(
+  repoDir: string,
+  timeoutMs: number,
+  fn: (lastPullPath: string) => T,
+  onLockFailure: (err: GitPullResult) => T,
+): T {
+  const gitDir = resolveGitDir(repoDir);
+  if (!gitDir) {
+    return onLockFailure({ ok: false, error: `Not a git repository: ${repoDir}` });
+  }
+
+  const lockDir = path.join(gitDir, PULL_LOCK_NAME);
+  const lastPullPath = path.join(gitDir, PULL_LAST_NAME);
+  const deadline = Date.now() + timeoutMs;
+  const staleMs = Math.max(MIN_STALE_LOCK_MS, timeoutMs + 5000);
+  const ownerToken = `${process.pid}-${crypto.randomBytes(8).toString('hex')}`;
+
+  let acquired = false;
+  while (!acquired) {
+    if (activeInProcessAsyncPullLocks.has(lockDir)) {
+      return onLockFailure({
+        ok: false,
+        error: 'pull lock is held by an in-progress async pull in this process',
+      });
+    }
+    try {
+      fs.mkdirSync(lockDir);
+      fs.writeFileSync(path.join(lockDir, 'owner'), `${ownerToken}\n`, 'utf8');
+      acquired = true;
+      break;
+    } catch (err: unknown) {
+      const code =
+        err instanceof Error && 'code' in err ? (err as NodeJS.ErrnoException).code : undefined;
+      if (code !== 'EEXIST') {
+        return onLockFailure({
+          ok: false,
+          error: `Could not acquire pull lock at ${lockDir}: ${err instanceof Error ? err.message : String(err)}`,
+        });
+      }
+      if (activeInProcessAsyncPullLocks.has(lockDir)) {
+        return onLockFailure({
+          ok: false,
+          error: 'pull lock is held by an in-progress async pull in this process',
+        });
+      }
+      if (tryReclaimStalePullLock(gitDir, lockDir, staleMs)) {
+        continue;
+      }
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        return onLockFailure({
+          ok: false,
+          timedOut: true,
+          error: `git pull --ff-only timed out after ${timeoutMs}ms`,
+        });
+      }
+      sleepSyncMs(Math.min(PULL_LOCK_POLL_MS, remaining));
+    }
+  }
+
+  try {
+    return fn(lastPullPath);
+  } finally {
+    releasePullLock(gitDir, lockDir, ownerToken);
+  }
+}
+
+/**
+ * Synchronous companion to `gitPullFfOnly` sharing the same per-repository pull lock.
+ * Used by synchronous write paths (e.g. `move.ts`) so they never race with concurrent sync pulls.
+ */
+export function gitPullFfOnlySync(repoDir: string, timeoutMs = 5000): GitPullResult {
+  if (!hasRemote(repoDir)) {
+    if (isDirty(repoDir)) {
+      return {
+        ok: false,
+        dirty: true,
+        error: `Serving clone at ${repoDir} has uncommitted local edits; refusing git pull --ff-only.`,
+      };
+    }
+    return { ok: true };
+  }
+
+  return withPullLockSync<GitPullResult>(
+    repoDir,
+    timeoutMs,
+    (lastPullPath) => {
+      if (isDirty(repoDir)) {
+        return {
+          ok: false,
+          dirty: true,
+          error: `Serving clone at ${repoDir} has uncommitted local edits; refusing git pull --ff-only.`,
+        };
+      }
+      const res = gitSync(['-C', repoDir, 'pull', '--ff-only']);
+      if (res.ok) {
+        recordLastPullToken(lastPullPath);
+        return { ok: true };
+      }
+      return { ok: false, error: res.stderr.trim() || 'git pull --ff-only failed' };
+    },
+    (err) => err,
+  );
+}
+
 export function createThrowawayWorktree(repoDir: string, defaultBranch: string): string {
-  // Fetch latest remote refs if available (best effort)
+  // Fetch latest remote refs if available (best effort), serialized with the pull lock so FETCH_HEAD never races.
   if (hasRemote(repoDir)) {
-    gitSync(['-C', repoDir, 'fetch', 'origin', defaultBranch]);
+    withPullLockSync(
+      repoDir,
+      5000,
+      () => {
+        gitSync(['-C', repoDir, 'fetch', 'origin', defaultBranch]);
+      },
+      () => {
+        // Best-effort fetch; if lock acquisition fails, fall back to existing local/remote refs.
+      },
+    );
   }
   const tmpDir = path.join(
     os.tmpdir(),

@@ -11,6 +11,7 @@ import {
   getRemoteUrl,
   gitCommitFiles,
   gitPullFfOnly,
+  gitPullFfOnlySync,
   gitSync,
   hasRemote,
   isBranchProtectionRejection,
@@ -135,8 +136,14 @@ export function commitEntryToSpace(
     if (submitMode === 'auto') {
       const direct = gitSync(['-C', wt, 'push', 'origin', `HEAD:${defaultBranch}`]);
       if (direct.ok) {
-        gitSync(['-C', space.path, 'pull', '--ff-only']);
-        return { live: true, messages: [`Pushed "${entryId}" directly to ${space.name} (${defaultBranch}).`] };
+        const pull = gitPullFfOnlySync(space.path, 5000);
+        const msgs = [`Pushed "${entryId}" directly to ${space.name} (${defaultBranch}).`];
+        if (!pull.ok) {
+          msgs.push(
+            `Warning: local clone of ${space.name} could not fast-forward (${pull.error || 'pull failed'}); run "faber-memory sync" to refresh it.`,
+          );
+        }
+        return { live: true, messages: msgs };
       }
       if (!isBranchProtectionRejection(direct.stderr)) {
         return {
@@ -220,8 +227,14 @@ export function removeEntryFromSpace(
     if (submitMode === 'auto') {
       const direct = gitSync(['-C', wt, 'push', 'origin', `HEAD:${defaultBranch}`]);
       if (direct.ok) {
-        gitSync(['-C', space.path, 'pull', '--ff-only']);
-        return { removed: true, messages: [`Removed "${entryId}" from ${space.name} (${defaultBranch}).`] };
+        const pull = gitPullFfOnlySync(space.path, 5000);
+        const msgs = [`Removed "${entryId}" from ${space.name} (${defaultBranch}).`];
+        if (!pull.ok) {
+          msgs.push(
+            `Warning: local clone of ${space.name} could not fast-forward (${pull.error || 'pull failed'}); run "faber-memory sync" to refresh it.`,
+          );
+        }
+        return { removed: true, messages: msgs };
       }
       if (!isBranchProtectionRejection(direct.stderr)) {
         return {

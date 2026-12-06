@@ -1,61 +1,26 @@
 # Benchmark harness
 
-Maintainer-only tool for feature [05-benchmark](../docs/features/05-benchmark/prd.md). It is not part of the published package.
+The [Benchmark Evidence protocol](../docs/features/08-benchmark-evidence/prd.md) compares A (no memory), B (Codex built-in memory), B2 (repository instructions), and C (FaberSEP Memory). Codex native memory is reported as unavailable until its seeding and retrieval can be verified.
 
-It compares four setups on the same tasks: **A** no memory, **B** the engine's built-in memory, **B2** a repository instruction file (`AGENTS.md` / `CLAUDE.md`), **C** FaberSEP Memory (this repository's local build). Every pass/fail is decided by a script (`checks.ts`); no model judges.
-
-## Run
+## Offline preflight
 
 ```bash
 npm run build
-node dist/bench/run.js                 # the pilot stage: S1, explicit teach, claude-code, every setup
-node dist/bench/run.js --only C/R1     # one cell
-node dist/bench/run.js --dry           # list the cells that would run
+prefix="$(mktemp -d)"
+npm install --prefix "$prefix" --ignore-scripts --no-save --package-lock=false @fabersep/memory@0.8.0
+node dist/bench/codex-pilot.js --package-prefix "$prefix"
 ```
 
-- Results go outside the repository: `--results <dir>`, `FABER_BENCH_RESULTS`, or `~/.faber/bench/memory` by default. Raw transcripts stay there and are never committed.
-- Every session runs in its own temporary home with a fresh copy of `bench/fixture/`; the maintainer's own agent configuration is never used. On macOS the login keychain is linked so the CLI can authenticate; on Linux `~/.claude/.credentials.json` is linked.
-- Real-home guard: sessions are denied file-tool writes under the real home (`USER` stays for the keychain login); the runner snapshots the real agent instruction files before every cell and, if a cell changed one, restores it, keeps the changed copy under the run's `real-home-after/`, marks the run invalid and stops.
-- Finished valid runs are kept; starting again reruns only failed and invalid runs.
-- Changing a rule, task, checker, matcher, setup, profile or the fixture under the same major version stops the run; bump `SUITE_VERSION`.
-- The runner stops after each stage. Read the report before starting the next stage, so a harness or rule defect is fixed after a small pilot instead of a full run.
+This verifies package provenance (default `0.8.0`, or pass `--version <semver>` for another published release), deterministic scenario scoring, owner approval of synthetic proposals, and project space controls. It calls the installed package and Codex CLI configuration inspection commands without a model session. The optional `--wire-check` captures a prepared request on a loopback endpoint without forwarding it.
 
-## Files
+## Authorized protocol v2 pilot
 
-| File | What it holds |
-| :--- | :--- |
-| `suite.ts` | Suite version, profiles, setups, house rules, stages, fingerprints |
-| `checks.ts` | Task checkers and memory matchers |
-| `score.ts` | Metrics, memory-state guard, totals, report, privacy check |
-| `run.ts` | Runner: homes, fixture, sessions, owner steps, resume |
-| `guard.ts` | Real-home guard: snapshot, restore, deny rules |
-| `fixture/` | The small project every session works on |
+After the harness change is merged, use the pinned installation with `--live`. The runner uses a fresh Codex conversation for each session with GPT-6 Luna at Standard speed and low effort. The core block starts with C's new-chat, 300-rule flat scale and spaces cells, followed by their A controls. A core C cell that does not pass, any invalid session, or a defect stops the run; a valid failed A control is the expected no-memory measurement and does not. After the core passes, the pilot can build and approve the 300-rule tree and run further matched blocks. The 300-rule blocks take priority, followed by the 20-rule scale comparison. A matched block starts only if its sessions fit within the 30-session ceiling. Teaching, follow-up, build, and interrupted sessions each use one slot.
 
-## Measure memory payload as the rule store grows
+The pilot's private output is under `~/.faber/bench-runs/protocol-v2-pilot`. Its `sessions/` directory holds the append-only session reservations shared by every invocation. Each invocation writes its manifest, raw events and artifacts, per-cell scores and summary to a new `run-<n>/` directory, so a rerun after a fix never overwrites an earlier attempt. Record matched correctness and token usage together when publishing. Treat an unavailable tree partner as unpaired, and report differing reachability strata separately. Keep tree-build usage separate from task usage.
 
-```bash
-npm run build
-node dist/bench/scale.js
-```
+The guard saves its snapshot and unfinished-session marker before each session. It restores a change detected during a session and stops the stage, preserving the changed content as private evidence. If a run is interrupted, startup reconciliation records both copies and stops for the owner. The owner can inspect the recovery directory under `~/.faber/bench-runs/real-home-guard` and clear the marker after review. The previous run directory and reservations must be preserved. An affected matched block is rerun on the fixed version under the same authorization and its remaining session allowance.
 
-The component benchmark compiles temporary Git stores at 20, 100 and 300 rules, calls the production MCP handlers and prints a Markdown table. It compares full-file startup payload with FaberSEP's index and tool overhead, and reports search ranks and estimated payload for one lookup. It runs without a model account. See the [recorded results](../docs/benchmark.md).
+## Historical harness
 
-## Check the Codex scale pilot offline
-
-```bash
-npm run build
-node dist/bench/codex-pilot.js
-node dist/bench/codex-pilot.js --wire-check
-```
-
-The preflight builds isolated Codex homes and workspaces for A, B2 and C at 20 and 300 rules. It checks task scoring, rule placement, available CLI configuration, retrieval from the synthetic FaberSEP store, and startup payload estimates. The optional wire check captures Codex's first prepared request on a loopback-only endpoint. It records the model and effort, verifies instruction placement and records whether the request exposes the FaberSEP tools. Neither command contacts a model provider.
-
-The B layout is unavailable until its native memory can be seeded and verified. Follow the [benchmark evidence requirements](../docs/features/08-benchmark-evidence/prd.md) for the live pilot and report pilot results separately from confirmation.
-
-For an authorized pilot on an existing ChatGPT subscription with paid credits and automatic reload disabled, run:
-
-```bash
-node dist/bench/codex-pilot.js --live-included --confirm-no-paid-credits-or-auto-reload
-```
-
-The runner uses 18 reserved session slots and a 15-minute deadline, counts interrupted attempts against the reservation, limits each session to 45 seconds, and stops on provider limits. It starts with complete task comparisons at 300 rules. It stages the CLI's file-based ChatGPT login inside each temporary Codex home and restricts agent filesystem access to the synthetic workspace, store, and required runtime files. Raw events and artifacts stay in the private results directory printed by the runner.
+`node dist/bench/run.js --dry` lists the archived S1 suite. `node dist/bench/scale.js` runs the local-build component measurements without agent sessions. The historical measurements and any v2 results are reported in [Benchmark results](../docs/benchmark.md).

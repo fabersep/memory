@@ -3,7 +3,7 @@ id: feature.benchmark-evidence.prd
 type: prd
 feature: benchmark-evidence
 status: approved
-last_updated: 2026-12-05
+last_updated: 2026-12-06
 ---
 
 # Benchmark Evidence — Product Requirements Document
@@ -17,7 +17,7 @@ last_updated: 2026-12-05
 | Matched model-driven scale comparison and cache measurements | Follow-on benchmark | P0 | Maintainer | Planned |
 | Reproducible reports with evidence for each claim | Follow-on benchmark | P0 | README and LinkedIn reader | Planned |
 | Portability and stale or rejected rule tests | Follow-on benchmark | P1 | Maintainer and teams | Planned |
-| Protocol v2 on FaberSEP Memory 0.7.0: new-chat, scale with flat and tree index, spaces and noise scenarios | Benchmark v2 | P0 | Maintainer and README reader | Planned |
+| Protocol v2 on FaberSEP Memory 0.8.0: new-chat, scale with flat and tree index, spaces and noise scenarios | Benchmark v2 | P0 | Maintainer and README reader | Planned |
 | Release gate: smoke set before every release, full benchmark on minor versions | Benchmark v2 | P1 | Maintainer | Planned |
 
 ## 2. Problem Statement & Value
@@ -84,12 +84,12 @@ The maintainer can see how many tasks succeeded, what each valid session consume
 - Register each proposed public claim with its comparison, cell IDs, counts and denominators, protocol version, and category (component estimate, descriptive observation, or pre-registered inference). Refuse unregistered claims at publication review. Keep historic S1 and component estimates distinct from model-driven scale, cache, and portability. Pair observed cost with correctness for the same task set. Always show available paraphrase and null results, including unfavorable outcomes.
 - Scope each headline to its tested workload and setup. Claims of comparable quality with lower cost require an owner-approved margin and decision rule frozen before confirmation, paired evidence and an interval that satisfies the rule, plus observed savings in the named cost category. A partial study may yield scoped descriptive claims with complete denominators. The owner approves external wording and publication.
 
-### FR-08 — Protocol v2 on FaberSEP Memory 0.7.0
+### FR-08 — Protocol v2 on FaberSEP Memory 0.8.0
 
-- The first v2 run measures the published FaberSEP Memory 0.7.0. The harness loads every Memory component it measures (CLI, MCP server and compiler) from that published package, never from a local build, and records the resolved package and version before any measurement. Later releases are measured as separate release runs or defect reruns. Protocol v2 covers spaces (feature 11), the category tree index (feature 10) and the search changes of feature 09, and uses the FR-01 profile: Codex CLI, `gpt-6-luna`, Standard speed. Cross-tool portability stays deferred.
+- The first v2 run measures the published FaberSEP Memory 0.8.0. The harness loads every Memory component it measures (CLI, MCP server and compiler) from that published package, never from a local build, and records the resolved package and version before any measurement. Later releases are measured as separate release runs or defect reruns. Protocol v2 covers spaces (feature 11), the category tree index (feature 10) and the search changes of feature 09, and uses the FR-01 profile: Codex CLI, `gpt-6-luna`, Standard speed. Cross-tool portability stays deferred.
 - Protocol v2 starts only after the owner approves this version of the specification by name. The approval and its date are recorded with the results.
 - **Matrix.** v2 runs the new-chat, scale, spaces and noise scenarios (FR-09 to FR-12) on setups A, B where Codex built-in memory can be seeded and verified (FR-02), B2 and C. The scale sizes are 20, 100, 300 and 1,000 rules. FR-01 priorities still apply: matched headline blocks at 300 rules come first, and 1,000-rule cells are supplementary. The cache probes (FR-04) and transfer tests (FR-06) carry forward unchanged as later stages and are not part of the v2 pilot.
-- **Core block first.** Every v2 run, the pilot included, starts with a core block: one C cell each of S-new-chat, S-scale at 300 rules and S-spaces, with their A partners. If any core cell fails, is invalid, or exposes a product or harness defect, the run stops there and no other cell starts. The rest of the matrix runs only after the cause is fixed and the core block passes again on the fixed version. Running the other scenarios without a working core result would measure nothing useful.
+- **Core block first.** Every v2 run, the pilot included, starts with a core block: one C cell each of S-new-chat, S-scale at 300 rules and S-spaces, with their A partners. If any core C cell fails, any core cell is invalid, or a cell exposes a product or harness defect, the run stops there and no other cell starts. A valid failed result of an A partner is the expected no-memory control measurement and does not stop the run. The rest of the matrix runs only after the cause is fixed and the core block passes again on the fixed version. Running the other scenarios without a working core result would measure nothing useful.
 - **Session accounting.** Every model session counts against the approved ceilings and the profile gate (FR-01, AC-41). This includes both conversations of a new-chat cell, tree builds, smoke runs, retries and interrupted attempts.
 - Earlier results stay as historical evidence under their own versions: component v1 and the Codex scale pilot on 0.5.2, and S1 on Claude Code Haiku. Reports never merge them into v2 tables (AC-40).
 - The harness seeds memory through the spaces configuration: a default space, named spaces, and project enablement where a scenario needs it. Proposals name a `space`; the harness never sends the retired `scope` values.
@@ -168,7 +168,7 @@ flowchart TD
 | A space rule shows up in a project where the space is off | Count a space leak failure for that route and cell. |
 | The tree index renders flat or its build fails | Mark the tree cell unavailable and report its flat partner unpaired. |
 | The real-home restore fails | Stop all stages and ask the owner. |
-| A core block cell fails or is invalid | Stop the run; start no other cell until the cause is fixed and the core block passes again. |
+| A core C cell fails, or any core cell is invalid | Stop the run; start no other cell until the cause is fixed and the core block passes again. |
 | The smoke set fails, is incomplete or lacks authorization before a release | Block the release merge until fixed or waived by the owner. |
 | A public claim needs stronger evidence | Report narrower observations with limitations and leave the stronger claim unsubstantiated. |
 

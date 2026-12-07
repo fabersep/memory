@@ -1086,11 +1086,14 @@ export async function buildTree(
           options,
         );
         if (!res.ok) {
-          warnings.push(
-            `Could not merge small leaf "${g.title}" (${res.errors.join('; ')}); keeping leaf unmerged.`,
-          );
-          idx++;
-          continue;
+          return {
+            ok: false,
+            errors: res.errors,
+            warnings,
+            failedStep: `merge-small-leaf-${g.title}`,
+            callsMade: tracker.callsMade,
+            inputTokens: tracker.inputTokens,
+          };
         }
         changedInPass = true;
         const targetEntry = eligible.find((e) => e.cand.id === res.value.target)!;

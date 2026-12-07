@@ -585,7 +585,7 @@ test('STR-21: uncached input tokens follow each engine and show n/a when unrepor
   assert.ok(table.includes('| no-usage | n/a | n/a | n/a | n/a |'));
 });
 
-test('MERGE_SMALL_LEAF prompt states character limits, reports exact overflow on retry, and falls back with a warning on failure', async () => {
+test('MERGE_SMALL_LEAF prompt states character limits, reports exact overflow on retry, and stops cleanly on persistent failure (FR-08)', async () => {
   const all = items(10, 2, 'Short standard rule.');
   const calls: string[] = [];
   let mergeAttempt = 0;
@@ -629,7 +629,7 @@ test('MERGE_SMALL_LEAF prompt states character limits, reports exact overflow on
   assert.ok(mergePrompts[1].includes('Title exceeds 60 characters (75).'));
   assert.equal(placedIds(retried.tree!).size, 10);
 
-  // If MERGE_SMALL_LEAF still fails after retry, keep the leaf unmerged with a warning instead of aborting.
+  // Per FR-08, a second MERGE_SMALL_LEAF failure stops the build cleanly without producing a tree.
   const failingClient = {
     name: 'fake',
     model: 'fake',
@@ -649,8 +649,9 @@ test('MERGE_SMALL_LEAF prompt states character limits, reports exact overflow on
       });
     },
   };
-  const fallback = await buildTree(all, failingClient);
-  assert.equal(fallback.ok, true, fallback.errors.join('; '));
-  assert.equal(placedIds(fallback.tree!).size, 10);
-  assert.ok(fallback.warnings.some((w) => w.includes('Could not merge small leaf') && w.includes('keeping leaf unmerged')));
+  const stopped = await buildTree(all, failingClient);
+  assert.equal(stopped.ok, false);
+  assert.equal(stopped.tree, undefined);
+  assert.equal(stopped.failedStep, 'merge-small-leaf-Group A');
+  assert.ok(stopped.errors.some((e) => e.includes('Title exceeds 60 characters (80).')));
 });

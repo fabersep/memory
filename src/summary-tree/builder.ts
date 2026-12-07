@@ -1115,7 +1115,9 @@ export async function buildTree(
         };
       }
       for (const id of res.fallbackIds) {
-        if (!fallbackIds.includes(id)) fallbackIds.push(id);
+        if ((otherLeafCounts.get(id) || 0) === 0 && !fallbackIds.includes(id)) {
+          fallbackIds.push(id);
+        }
       }
       for (const ng of res.groups) {
         groupSeq++;

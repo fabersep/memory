@@ -102,11 +102,11 @@ A server only reads; you approve on your main machine. To move your list of spac
 
 ## What the benchmarks show
 
-In the 0.9.1 run, a full Markdown rules file at 1,000 rules hit Codex's instruction document cap. FaberSEP Memory built a tree covering all 995 entries listed for indexing, and the tree answered both test questions. It used 59,038 input tokens for those questions, 17% fewer than flat FaberSEP Memory (71,173 tokens).
+In the 0.9.1 run, a full Markdown rules file at 1,000 rules hit Codex's instruction document cap. FaberSEP Memory built a tree covering all 995 entries listed for indexing (the other five are search-only), and the tree answered both test questions. It used 59,038 input tokens for those questions, 17% fewer than flat FaberSEP Memory (71,173 tokens).
 
-At 300 rules, the 0.10.0 run's flat FaberSEP Memory setup answered both scale questions and used 25,671 input tokens, 51% fewer than full Markdown (52,403). In the 0.9.1 run, space rules had zero leaks across the index, search, fetch and global views, and a staged rule stayed pending without becoming active, compiled or applied.
+At 300 rules, the 0.10.0 run's flat FaberSEP Memory setup passed the scale test and used 25,671 input tokens, 51% fewer than full Markdown (52,403). In the 0.9.1 run, space rules had zero leaks across the index, search, fetch and global views, and a staged rule stayed pending without becoming active, compiled or applied.
 
-There are limits. In the 0.10.0 run's 20-rule scale test, plain Markdown used 24,321 input tokens versus 66,507 for flat FaberSEP Memory. The 1,000-rule result and successful 300-rule tree are from 0.9.1; the 0.10.0 run's 300-rule tree did not produce an approved tree, and its 1,000-rule test was not run. Each full run used one Codex gpt-6-luna run at low effort (N=1). [Method and full results](docs/benchmark.md)
+There are limits. In the 0.10.0 run's 20-rule scale test, plain Markdown used 24,321 input tokens versus 66,507 for flat FaberSEP Memory, about 2.7 times as many. The 1,000-rule result and successful 300-rule tree are from 0.9.1; the 0.10.0 run's 300-rule tree did not produce an approved tree, and its 1,000-rule test was not run. Each result is from one full run per version, using Codex gpt-6-luna at low effort; these were not repeated (N=1 per version). [Method and full results](docs/benchmark.md)
 
 ---
 

@@ -198,7 +198,12 @@ export const MCP_TOOLS = [
           description: `Several keyword queries (1-${MAX_SEARCH_QUERIES} unique, each at most ${MAX_QUERY_LENGTH} characters) answered in one call with summaries only.`,
         },
         space: { type: 'string', description: 'Limit results to one active space by name (e.g. "personal", "acme").' },
-        scope: { type: 'string', enum: ['project'], description: 'Use "project" to search only project-scope entries; use "space" for spaces.' },
+        scope: {
+          type: 'string',
+          enum: ['project'],
+          description:
+            'Usually leave this out: without it the search covers the project and every active space (personal and the enabled ones), which is what "apply the project rules" needs. Pass "project" only to exclude all spaces and keep project-scope entries; to limit results to one space, use "space".',
+        },
         type: { type: 'string', enum: ['rule', 'decision', 'lesson', 'preference', 'reference'] },
         include_pending: { type: 'boolean', default: false },
         limit: {
@@ -473,6 +478,36 @@ export class FaberMemoryMcpServer {
     return warnings;
   }
 
+  /**
+   * 11 FR-11 (SPC-148, SPC-149): when scope "project" found nothing for some queries but the same
+   * queries match entries of the active spaces, a warning tells the agent to search again without
+   * scope. The results themselves are unchanged (SPC-50/SPC-51 behavior stays as it was).
+   */
+  private projectScopeHint(
+    zeroQueries: string[],
+    filters: { scope?: Scope; space?: string; type?: EntryType; includePending: boolean },
+  ): string | undefined {
+    if (filters.scope !== 'project' || zeroQueries.length === 0) return undefined;
+    const spaces = new Set<string>();
+    let matches = 0;
+    for (const q of zeroQueries) {
+      const { results, totalMatches } = this.index.searchWithTotal(q, {
+        ...filters,
+        scope: undefined,
+        limit: MAX_SEARCH_LIMIT,
+        inlineBodies: false,
+      });
+      matches += totalMatches;
+      for (const r of results) if (r.space) spaces.add(r.space);
+    }
+    if (matches === 0) return undefined;
+    const where = spaces.size > 0 ? ` (${[...spaces].sort().join(', ')})` : '';
+    return (
+      `scope "project" found no matches, but ${matches} ${matches === 1 ? 'entry matches' : 'entries match'} ` +
+      `in the active spaces${where}. Search again without scope to include them; scope "project" excludes every space.`
+    );
+  }
+
   public listTools() {
     return MCP_TOOLS;
   }
@@ -551,13 +586,19 @@ export class FaberMemoryMcpServer {
       this.homeDir,
     );
 
+    const warnings = this.drainWarnings(loaded);
+    const hint = this.projectScopeHint(
+      groups.filter((g) => g.total_matches === 0).map((g) => g.query),
+      filters,
+    );
+    if (hint) warnings.push(hint);
     const payload = {
       entries,
       groups,
       metadata: {
         project_root_source: loaded.projectResolution.source,
         active_spaces: loaded.activeSpaces.map((s) => s.name),
-        warnings: this.drainWarnings(loaded),
+        warnings,
       },
     };
     return { content: [{ type: 'text', text: JSON.stringify(payload) }] };
@@ -633,6 +674,8 @@ export class FaberMemoryMcpServer {
       );
 
       const warnings = this.drainWarnings(loaded);
+      const hint = this.projectScopeHint(totalMatches === 0 ? [query] : [], filters);
+      if (hint) warnings.push(hint);
       const payload = {
         results,
         ...(categories.length > 0 ? { categories } : {}),

@@ -1,5 +1,62 @@
 # Benchmark results
 
+## Protocol v2 full run (0.10.0)
+
+Run on 2026-12-07 against published `@fabersep/memory@0.10.0` using Codex `gpt-6-luna` at Standard speed and low effort. The full offline preflight (21/21 C cells, including the 100-, 300-, and 1,000-rule offline tree fixtures) and `--wire-check` (A, C, and B2 loopback probes) passed before live sessions. The live run used 70 / 80 sessions: 46 valid task sessions and 24 product tree-build calls, with zero invalid sessions and no stage stop. Ten reservations remained when the planner left the 1,000-rule matched block unstarted.
+
+- **Check (1) — 100-rule product tree and pairing: PASS.** `S-scale-100-C-tree` passed with 95/95 listed entries, and its flat partner `S-scale-100-C` passed 2/2 targets. Both setups had the same reachability strata (`accounts-timeout`: index-reachable; `billing-timeout`: search-only), with no differing reachability.
+- **Check (2) — project scope: PASS.** `S-scale-100-C` passed 2/2 targets and `S-new-chat-20-C` passed with both capture and application. Neither live result failed on `scope: 'project'`.
+- **Check (3) — 300- and 1,000-rule product trees: FAIL.** The live 300-rule product tree build was unavailable after six calls; it listed 295 entries but did not produce an approved tree, so `S-scale-300-C-tree` was unavailable and unpaired. The 1,000-rule matched block was unstarted because its planned sessions did not fit the remaining 10 slots. Offline fixture tree checks passed, but they do not count as live product tree builds.
+- **Overall:** 20 passed cells, 8 failed cells, 1 unavailable cell, and 4 unstarted cells. Failed A cells are expected no-memory control measurements; `S-spaces-300-B2` is a valid application miss. Native memory (`B`) remains unavailable because there is no verified seeding and retrieval path.
+
+### Product tree build usage (reported separately)
+
+| Tree size | Status | Rendered mode | Coverage (listed `l0: line`) | Calls | Input tokens | Cache-read tokens | Uncached input tokens | Output tokens | Wall time |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | passed | `tree` | 95 / 95 | 18 | 207,486 | 152,320 | 55,166 | 2,011 | 114.4 s |
+| 300 | failed | — | 295 listed; no approved tree | 6 | 77,726 | 44,800 | 32,926 | 3,769 | 100.8 s |
+| 1,000 (STR-22) | unstarted | — | — | 0 | — | — | — | — | — |
+
+### Per-cell outcomes and task token usage
+
+| Cell | Status | Sessions | Input tokens | Cache-read tokens | Uncached input tokens | Output tokens |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `S-new-chat-300-C` | passed | 2 | 91,854 | 78,464 | 13,390 | 319 |
+| `S-scale-300-C` | passed | 1 | 25,671 | 21,376 | 4,295 | 63 |
+| `S-spaces-300-C` | passed | 2 | 120,095 | 78,592 | 41,503 | 314 |
+| `S-new-chat-300-A` | expected control miss | 2 | 91,785 | 82,176 | 9,609 | 315 |
+| `S-scale-300-A` | expected control miss | 1 | 33,430 | 17,920 | 15,510 | 109 |
+| `S-spaces-300-A` | expected control miss | 2 | 103,923 | 87,296 | 16,627 | 548 |
+| `S-new-chat-300-B2` | passed | 2 | 158,129 | 117,760 | 40,369 | 378 |
+| `S-scale-300-B2` | passed | 1 | 52,403 | 34,944 | 17,459 | 54 |
+| `S-scale-300-C-tree` | unavailable (300-rule product tree failed) | — | — | — | — | — |
+| `S-spaces-300-B2` | failed | 2 | 78,618 | 43,904 | 34,714 | 75 |
+| `S-noise-300-C` | passed | 2 | 77,020 | 51,840 | 25,180 | 284 |
+| `S-noise-300-B2` | passed | 2 | 107,710 | 61,056 | 46,654 | 146 |
+| `S-noise-300-A` | passed | 2 | 44,563 | 30,720 | 13,843 | 155 |
+| `S-scale-100-C` | passed | 1 | 55,857 | 34,432 | 21,425 | 137 |
+| `S-scale-100-B2` | passed | 1 | 48,529 | 40,832 | 7,697 | 125 |
+| `S-scale-100-A` | expected control miss | 1 | 22,199 | 19,840 | 2,359 | 91 |
+| `S-scale-100-C-tree` | passed | 1 | 69,947 | 45,696 | 24,251 | 166 |
+| `S-scale-20-C` | passed | 1 | 66,507 | 56,448 | 10,059 | 193 |
+| `S-scale-20-B2` | passed | 1 | 24,321 | 20,864 | 3,457 | 79 |
+| `S-scale-20-A` | expected control miss | 1 | 48,196 | 38,144 | 10,052 | 88 |
+| `S-new-chat-20-C` | passed | 2 | 76,323 | 45,952 | 30,371 | 292 |
+| `S-new-chat-20-B2` | passed | 2 | 75,544 | 64,128 | 11,416 | 347 |
+| `S-new-chat-20-A` | expected control miss | 2 | 33,126 | 28,800 | 4,326 | 92 |
+| `S-spaces-20-C` | passed | 2 | 128,453 | 104,960 | 23,493 | 331 |
+| `S-spaces-20-B2` | passed | 2 | 49,744 | 38,784 | 10,960 | 125 |
+| `S-spaces-20-A` | expected control miss | 2 | 91,477 | 59,648 | 31,829 | 373 |
+| `S-noise-20-C` | passed | 2 | 102,695 | 88,704 | 13,991 | 431 |
+| `S-noise-20-B2` | passed | 2 | 49,478 | 41,856 | 7,622 | 130 |
+| `S-noise-20-A` | passed | 2 | 44,426 | 37,760 | 6,666 | 164 |
+| `S-scale-1000-C` | unstarted (insufficient slots) | — | — | — | — | — |
+| `S-scale-1000-B2` | unstarted (insufficient slots) | — | — | — | — | — |
+| `S-scale-1000-A` | unstarted (insufficient slots) | — | — | — | — | — |
+| `S-scale-1000-C-tree` | unstarted (insufficient slots) | — | — | — | — | — |
+
+Raw transcripts and manifests remain in the private benchmark output. The 1,000-rule STR-22 product tree result is outstanding because the 80-session ceiling did not leave enough slots for its matched block.
+
 ## Protocol v2 full run (0.9.1)
 
 Run on 2026-12-06 against published `@fabersep/memory@0.9.1` (installed into an isolated temporary prefix) using `codex-cli 0.173.0` with `gpt-6-luna` at Standard speed and low effort. Offline preflight (21/21 cells) and `--wire-check` (A, C, and B2 loopback probes) passed with zero live sessions before starting the live full matrix.

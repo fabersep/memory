@@ -30,7 +30,13 @@ export const queries = [
   { system: 'notifications', direct: 'notifications timeout', paraphrase: 'notifications waiting too long' },
 ];
 
-export function buildScaleCorpus(size: number, budget: number, memory: ScaleMemory, listAll = false): MemoryEntry[] {
+export function buildScaleCorpus(
+  size: number,
+  budget: number,
+  memory: ScaleMemory,
+  listAll = false,
+  reserveSearchTargets = true,
+): MemoryEntry[] {
   const extendedOperations = [...operations, ...['api', 'worker', 'event', 'stream', 'admin', 'storage', 'edge']
     .flatMap((area) => operations.slice(0, 5).map((operation) => `${area}-${operation}`))];
   const entries = extendedOperations.flatMap((operation, row) => systems.map((system, column): MemoryEntry => {
@@ -53,9 +59,13 @@ export function buildScaleCorpus(size: number, budget: number, memory: ScaleMemo
     };
   })).slice(0, size);
 
-  // Reserve the same five lookups for search at every size. Fill the rest in
-  // corpus order up to the real compiler's default budget.
-  const candidates = entries.filter((entry) => !queries.some(({ direct }) => entry.id === direct.replace(' ', '-')));
+  // Reserve the same five lookups for search at larger sizes (and component search
+  // benchmarks). When reserveSearchTargets is false (e.g. the realistic 20-rule
+  // store), every entry uses the default l0: line so progressive L0 expansion is
+  // measured without artificially forced search-only targets.
+  const candidates = reserveSearchTargets
+    ? entries.filter((entry) => !queries.some(({ direct }) => entry.id === direct.replace(' ', '-')))
+    : entries;
   for (const entry of candidates) {
     entry.l0 = 'line';
     if (listAll || memory.compiler.estimateTokens(memory.compiler.renderGlobalL0(entries, [])) <= budget) continue;

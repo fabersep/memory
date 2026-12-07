@@ -1,10 +1,10 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { configureCodex, executablePath, inspectCodex, officialSession, probeRequest, profile } from './codex-session.js';
 import { HomeGuard } from './guard.js';
-import { cell, compareFlatAndTreeTargets, core, createLedger, createRunDirectory, executePlan, FULL_SESSION_LIMIT, fullRemaining, remaining, SESSION_LIMIT, type Outcome, type ScaleTargetResult } from './pilot-plan.js';
+import { cell, compareFlatAndTreeTargets, core, createLedger, createRunDirectory, executePlan, filterPlan, FULL_SESSION_LIMIT, fullRemaining, remaining, SESSION_LIMIT, type Cell, type Outcome, type ScaleTargetResult } from './pilot-plan.js';
 import { buildFrozenTree, buildProductTree, noiseRule, runScenario } from './pilot-scenarios.js';
 import { loadPublished, VERSION, type PublishedMemory } from './published.js';
 import { buildScaleCorpus, renderFullScaleInstructions, seedScaleStore } from './scale-fixture.js';
@@ -18,8 +18,8 @@ function save(file: string, value: unknown) {
   fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n', { flag: 'wx', mode: 0o600, flush: true });
 }
 
-function corpus(memory: PublishedMemory, size: number) {
-  return buildScaleCorpus(size, memory.config.defaultConfig().tokenBudget, memory, true);
+export function corpus(memory: PublishedMemory, size: number) {
+  return buildScaleCorpus(size, memory.config.defaultConfig().tokenBudget, memory, true, size > 20);
 }
 
 function withWorkspace<T>(action: (workspace: string) => T): T {
@@ -32,11 +32,18 @@ function withWorkspace<T>(action: (workspace: string) => T): T {
   }
 }
 
-async function preflight(memory: PublishedMemory, executable: string, wire: boolean, full: boolean, guard?: HomeGuard, guardEvidenceRoot?: string) {
+async function preflight(
+  memory: PublishedMemory,
+  executable: string,
+  wire: boolean,
+  plannedCore: Cell[],
+  plannedLater: Cell[][],
+  guard?: HomeGuard,
+  guardEvidenceRoot?: string,
+) {
   const reports = [];
-  const plannedLater = full ? fullRemaining : remaining;
-  for (const candidate of [...core, ...plannedLater.flat()].filter(({ size, setup }) => size === 20 || setup === 'C')) {
-    if (candidate.mode === 'tree') continue;
+  const plannedAll = [...plannedCore, ...plannedLater.flat()];
+  for (const candidate of plannedAll.filter(({ size, setup, mode }) => mode !== 'tree' && (size === 20 || setup === 'C'))) {
     const result = withWorkspace((root) => runScenario(candidate, root, executable, memory,
       corpus(memory, candidate.size), (name, prepared) => offlineSession(offlineArtifact(name, prepared, memory, candidate.setup))));
     if (result.status !== 'passed') {
@@ -45,7 +52,8 @@ async function preflight(memory: PublishedMemory, executable: string, wire: bool
     reports.push({ id: candidate.id, status: result.status, reason: result.reason });
   }
 
-  for (const treeSize of full ? [100, 300, 1000] : [300]) {
+  const plannedTrees = [...new Set(plannedLater.flat().filter(({ mode }) => mode === 'tree').map(({ size }) => size))];
+  for (const treeSize of plannedTrees) {
     const entries = corpus(memory, treeSize);
     const grouped = new Map<string, string[]>();
     for (const { id } of memory.tree.entriesToTreeItems(entries)) {
@@ -93,7 +101,12 @@ async function preflight(memory: PublishedMemory, executable: string, wire: bool
       fs.writeFileSync(path.join(workspace, 'AGENTS.md'), rules);
       await runProbe(configureCodex({ executable, root, workspace, memory, memoryHome }), 'B2', rules);
     }
-    return { cliVersion, cells: reports };
+    return {
+      cliVersion,
+      plannedCells: plannedAll.map(({ id }) => id),
+      plannedTrees,
+      cells: reports,
+    };
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -134,12 +147,21 @@ function offlineArtifact(name: string, prepared: ReturnType<typeof configureCode
   return JSON.stringify(artifacts[name]);
 }
 
-function livePilot(memory: PublishedMemory, executable: string, cliVersion: string, guard: HomeGuard, root: string, full: boolean) {
+function livePilot(
+  memory: PublishedMemory,
+  executable: string,
+  cliVersion: string,
+  guard: HomeGuard,
+  root: string,
+  full: boolean,
+  plannedCore: Cell[],
+  plannedLater: Cell[][],
+  only: string[],
+) {
   // Every invocation shares one stage directory and its append-only session reservations, so a rerun after a
   // fix keeps counting against the same ceiling. Each invocation writes its records under its own run directory.
   const stage = full ? 'full' : 'pilot';
   const sessionLimit = full ? FULL_SESSION_LIMIT : SESSION_LIMIT;
-  const laterBlocks = full ? fullRemaining : remaining;
   const directory = path.join(root, full ? 'protocol-v2-full' : 'protocol-v2-pilot');
   fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
   const ledgerDir = path.join(directory, 'sessions');
@@ -154,7 +176,8 @@ function livePilot(memory: PublishedMemory, executable: string, cliVersion: stri
   save(path.join(run, 'manifest.json'), {
     protocol: 2, stage, run: path.basename(run), date: new Date().toISOString(), ownerApproval, profile, cliVersion,
     package: memory.metadata, sessionLimit, nativeMemory,
-    core, remaining: laterBlocks,
+    ...(only.length > 0 ? { only } : {}),
+    core: plannedCore, remaining: plannedLater,
   });
 
   const launch = (cellId: string) => (name: string, prepared: ReturnType<typeof configureCodex>, prompt: string) => {
@@ -219,8 +242,8 @@ function livePilot(memory: PublishedMemory, executable: string, cliVersion: stri
       save(path.join(run, `tree-build-${size}.json`), built);
       return built;
     },
-    core,
-    laterBlocks,
+    plannedCore,
+    plannedLater,
   );
   const compareFor = (size: number) => {
     const flat = results.find(({ id }) => id === `S-scale-${size}-C`);
@@ -232,15 +255,16 @@ function livePilot(memory: PublishedMemory, executable: string, cliVersion: stri
       ? compareFlatAndTreeTargets(flat.targets as ScaleTargetResult[], treeCell.targets as ScaleTargetResult[])
       : 'unpaired';
   };
-  const treeSizes = full ? [300, 100, 1000] : [300];
+  const treeSizes = [...new Set(plannedLater.flat().filter(({ mode }) => mode === 'tree').map(({ size }) => size))];
   const scaleComparisons = Object.fromEntries(treeSizes.map((size) => [String(size), compareFor(size)]));
   const summary = {
     protocol: 2, stage, run: path.basename(run), cliVersion, profile, packageVersion: memory.metadata.version,
+    ...(only.length > 0 ? { only } : {}),
     sessionsUsed: ledger.used(), sessionLimit, stopped: stopped ?? null,
     tree: trees.get(300) ?? null,
     trees: Object.fromEntries([...trees.entries()].map(([size, outcome]) => [String(size), outcome])),
     results, nativeMemory,
-    scaleComparison: scaleComparisons['300'],
+    scaleComparison: scaleComparisons['300'] ?? 'unpaired',
     scaleComparisons,
     taskUsage: sessions.map((session) => ({ ...session, uncached_input_tokens: uncachedInputTokens(session.usage) })),
     taskUsageTotals: sumUsage(sessions.map(({ usage }) => usage)),
@@ -255,12 +279,13 @@ function livePilot(memory: PublishedMemory, executable: string, cliVersion: stri
   if (stopped !== undefined) process.exitCode = 1;
 }
 
-function parseCliArgs(args: string[]) {
-  const usage = 'Usage: node dist/bench/codex-pilot.js --package-prefix <temporary npm prefix> [--version <semver>] [--full] [--wire-check | --live]';
+export function parseCliArgs(args: string[]) {
+  const usage = 'Usage: node dist/bench/codex-pilot.js --package-prefix <temporary npm prefix> [--version <semver>] [--full] [--only <selector,...>] [--wire-check | --live]';
   let prefix: string | undefined;
   let expectedVersion = VERSION;
   let mode: '--wire-check' | '--live' | undefined;
   let full = false;
+  const only: string[] = [];
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     if (arg === '--package-prefix') {
@@ -269,6 +294,12 @@ function parseCliArgs(args: string[]) {
       expectedVersion = args[++i] ?? '';
     } else if (arg === '--full') {
       full = true;
+    } else if (arg === '--only') {
+      const raw = args[++i];
+      if (!raw) throw new Error(usage);
+      const parts = raw.split(',').map((part) => part.trim());
+      if (parts.some((part) => part.length === 0)) throw new Error(usage);
+      only.push(...parts);
     } else if ((arg === '--wire-check' || arg === '--live') && mode === undefined) {
       mode = arg;
     } else {
@@ -278,26 +309,38 @@ function parseCliArgs(args: string[]) {
   if (!prefix || !expectedVersion) {
     throw new Error(usage);
   }
-  return { prefix, expectedVersion, mode, full };
+  return { prefix, expectedVersion, mode, full, only: [...new Set(only)] };
 }
 
 async function main(args: string[]) {
-  const { prefix, expectedVersion, mode, full } = parseCliArgs(args);
+  const { prefix, expectedVersion, mode, full, only } = parseCliArgs(args);
   const live = mode === '--live';
   const wire = live || mode === '--wire-check';
+  const allFullCells = [...core, ...fullRemaining.flat()];
+  const { core: plannedCore, remaining: plannedLater } = filterPlan(
+    core,
+    full ? fullRemaining : remaining,
+    only,
+    allFullCells,
+  );
   const root = path.join(os.homedir(), '.faber', 'bench-runs');
   const guard = wire ? new HomeGuard(os.homedir(), path.join(root, 'real-home-guard')) : undefined;
   guard?.reconcile();
   const memory = await loadPublished(prefix, checkout, expectedVersion);
   const executable = executablePath();
-  const report = await preflight(memory, executable, wire, full, guard, path.join(root, 'real-home-guard'));
-  if (live && guard) livePilot(memory, executable, report.cliVersion, guard, root, full);
-  else console.log(JSON.stringify({ protocol: 2, stage: full ? 'full' : 'pilot', profile, package: memory.metadata, liveSessions: 0, nativeMemory, ...report }, null, 2));
+  const report = await preflight(memory, executable, wire, plannedCore, plannedLater, guard, path.join(root, 'real-home-guard'));
+  if (live && guard) livePilot(memory, executable, report.cliVersion, guard, root, full, plannedCore, plannedLater, only);
+  else console.log(JSON.stringify({
+    protocol: 2, stage: full ? 'full' : 'pilot', ...(only.length > 0 ? { only } : {}),
+    profile, package: memory.metadata, liveSessions: 0, nativeMemory, ...report,
+  }, null, 2));
 }
 
-try {
-  await main(process.argv.slice(2));
-} catch (error) {
-  console.error(error instanceof Error ? error.message : 'Benchmark failed');
-  process.exitCode = 1;
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  try {
+    await main(process.argv.slice(2));
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : 'Benchmark failed');
+    process.exitCode = 1;
+  }
 }

@@ -655,3 +655,169 @@ test('MERGE_SMALL_LEAF prompt states character limits, reports exact overflow on
   assert.equal(stopped.failedStep, 'merge-small-leaf-Group A');
   assert.ok(stopped.errors.some((e) => e.includes('Title exceeds 60 characters (80).')));
 });
+
+test('SPLIT_LEAF repairs minor omitted items and ignores stray unknown IDs via PLACE_MISSING', async () => {
+  const all = items(20, 2, longSummary);
+  const calls: string[] = [];
+  const client = {
+    name: 'fake',
+    model: 'fake',
+    call: async (prompt: string) => {
+      calls.push(prompt);
+      if (prompt.startsWith('TASK: GROUP_BATCH')) {
+        return JSON.stringify({
+          groups: [
+            { title: 'All rules', description: 'Oversized single leaf.', members: all.map((i) => i.id) },
+          ],
+        });
+      }
+      if (prompt.startsWith('TASK: SPLIT_LEAF')) {
+        // Drop 1 item (last) and include 1 stray unknown ID — mirrors the 0.10.0 300-rule failure.
+        return JSON.stringify({
+          groups: [
+            { title: 'Part one', description: 'First half of rules.', members: [...all.slice(0, 10).map((i) => i.id), 'orders-monitoring'] },
+            { title: 'Part two', description: 'Second half of rules.', members: all.slice(10, 19).map((i) => i.id) },
+          ],
+        });
+      }
+      if (prompt.startsWith('TASK: PLACE_MISSING')) {
+        return JSON.stringify({
+          placements: [{ id: all[19].id, group: 'G2' }],
+        });
+      }
+      throw new Error(`Unexpected prompt: ${prompt.slice(0, 50)}`);
+    },
+  };
+  const built = await buildTree(all, client, { limits: { leafBudget: 250 } });
+  assert.equal(built.ok, true, built.errors.join('; '));
+  assert.equal(placedIds(built.tree!).size, 20);
+  assert.equal(calls.filter((p) => p.startsWith('TASK: SPLIT_LEAF')).length, 1);
+  assert.equal(calls.filter((p) => p.startsWith('TASK: PLACE_MISSING')).length, 1);
+  assert.ok(!placedIds(built.tree!).has('orders-monitoring'));
+});
+
+test('GROUP_BATCH gives target group-count guidance and MERGE_SMALL_LEAVES consolidates many small leaves in one call', async () => {
+  const all = items(18, 6, 'Short standard rule for service.');
+  const calls: string[] = [];
+  const client = {
+    name: 'fake',
+    model: 'fake',
+    call: async (prompt: string) => {
+      calls.push(prompt);
+      if (prompt.startsWith('TASK: GROUP_BATCH')) {
+        // Simulate model producing 6 small leaves (~3 items each, under leafBudget / 4).
+        const groups = Array.from({ length: 6 }, (_, gi) => ({
+          title: `Service ${gi + 1}`,
+          description: `Rules for service ${gi + 1}.`,
+          members: all.slice(gi * 3, (gi + 1) * 3).map((i) => i.id),
+        }));
+        return JSON.stringify({ groups });
+      }
+      if (prompt.startsWith('TASK: MERGE_SMALL_LEAVES')) {
+        const gids = [...prompt.matchAll(/^- (g\d+) /gm)].map((m) => m[1]);
+        return JSON.stringify({
+          groups: [
+            { title: 'Services 1 to 3', description: 'Combined rules for services 1-3.', groups: gids.slice(0, 3) },
+            { title: 'Services 4 to 6', description: 'Combined rules for services 4-6.', groups: gids.slice(3) },
+          ],
+        });
+      }
+      throw new Error(`Unexpected prompt: ${prompt.slice(0, 50)}`);
+    },
+  };
+  const built = await buildTree(all, client, { limits: { leafBudget: 400 } });
+  assert.equal(built.ok, true, built.errors.join('; '));
+  assert.equal(placedIds(built.tree!).size, 18);
+  assert.equal(calls.filter((p) => p.startsWith('TASK: MERGE_SMALL_LEAVES')).length, 1);
+  assert.equal(calls.filter((p) => p.startsWith('TASK: MERGE_SMALL_LEAF (')).length, 0);
+  // Also verify GROUP_BATCH includes size guidance when batch > minLeafBudget.
+  const largeBatch = items(30, 3, longSummary);
+  const guidanceCalls: string[] = [];
+  await buildTree(largeBatch, {
+    name: 'fake',
+    model: 'fake',
+    call: async (prompt: string) => {
+      guidanceCalls.push(prompt);
+      const ids = [...prompt.matchAll(/`(s\d+-e\d+)`/g)].map((m) => m[1]);
+      const mid = Math.ceil(ids.length / 2);
+      return JSON.stringify({
+        groups: [
+          { title: 'Half A', description: 'First half.', members: ids.slice(0, mid) },
+          { title: 'Half B', description: 'Second half.', members: ids.slice(mid) },
+        ],
+      });
+    },
+  });
+  assert.ok(guidanceCalls[0].includes('Aim for '), guidanceCalls[0]);
+});
+
+test('SPLIT_LEAF stops cleanly on >10% post-repair omission and MERGE_SMALL_LEAVES falls back on over-budget merge', async () => {
+  const all = items(20, 2, longSummary);
+  // 1) SPLIT_LEAF leaves 3/20 (15%) unplaced even after PLACE_MISSING -> fails cleanly without a tree.
+  const failingSplit = await buildTree(all, {
+    name: 'fake',
+    model: 'fake',
+    call: async (prompt: string) => {
+      if (prompt.startsWith('TASK: GROUP_BATCH')) {
+        return JSON.stringify({
+          groups: [{ title: 'Oversized', description: 'Too large.', members: all.map((i) => i.id) }],
+        });
+      }
+      if (prompt.startsWith('TASK: SPLIT_LEAF')) {
+        return JSON.stringify({
+          groups: [
+            { title: 'Part A', description: 'First part.', members: all.slice(0, 9).map((i) => i.id) },
+            { title: 'Part B', description: 'Second part.', members: all.slice(9, 17).map((i) => i.id) },
+          ],
+        });
+      }
+      if (prompt.startsWith('TASK: PLACE_MISSING')) {
+        return JSON.stringify({ placements: [] });
+      }
+      throw new Error(`Unexpected prompt: ${prompt.slice(0, 50)}`);
+    },
+  }, { limits: { leafBudget: 250 } });
+  assert.equal(failingSplit.ok, false);
+  assert.equal(failingSplit.tree, undefined);
+  assert.equal(failingSplit.failedStep, 'split-leaf-Oversized');
+
+  // 2) MERGE_SMALL_LEAVES returns an over-budget combined group -> ignored and falls back to MERGE_SMALL_LEAF.
+  const smallItems = items(18, 6, 'Short standard rule for service.');
+  const fallbackCalls: string[] = [];
+  const fallbackBuilt = await buildTree(smallItems, {
+    name: 'fake',
+    model: 'fake',
+    call: async (prompt: string) => {
+      fallbackCalls.push(prompt);
+      if (prompt.startsWith('TASK: GROUP_BATCH')) {
+        return JSON.stringify({
+          groups: Array.from({ length: 6 }, (_, gi) => ({
+            title: `Svc ${gi + 1}`,
+            description: `Rules for svc ${gi + 1}.`,
+            members: smallItems.slice(gi * 3, (gi + 1) * 3).map((i) => i.id),
+          })),
+        });
+      }
+      if (prompt.startsWith('TASK: MERGE_SMALL_LEAVES')) {
+        const gids = [...prompt.matchAll(/^- (g\d+) /gm)].map((m) => m[1]);
+        // Merging all 6 into 1 exceeds leafBudget=220 -> must be rejected and fall back.
+        return JSON.stringify({
+          groups: [{ title: 'Everything', description: 'Too big.', groups: gids }],
+        });
+      }
+      if (prompt.startsWith('TASK: MERGE_SMALL_LEAF')) {
+        const firstSibling = prompt.match(/^- (g\d+) /m)?.[1] ?? 'g2';
+        return JSON.stringify({
+          target: firstSibling,
+          title: 'Combined services',
+          description: 'Merged service rules.',
+        });
+      }
+      throw new Error(`Unexpected prompt: ${prompt.slice(0, 50)}`);
+    },
+  }, { limits: { leafBudget: 220 } });
+  assert.equal(fallbackBuilt.ok, true, fallbackBuilt.errors.join('; '));
+  assert.equal(placedIds(fallbackBuilt.tree!).size, 18);
+  assert.ok(fallbackCalls.some((p) => p.startsWith('TASK: MERGE_SMALL_LEAVES')));
+  assert.ok(fallbackCalls.some((p) => p.startsWith('TASK: MERGE_SMALL_LEAF (')));
+});

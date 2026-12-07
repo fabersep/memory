@@ -421,6 +421,7 @@ function parseLeafGroupsAnswer(
   expectedIds: Set<string>,
   limits: TreeLimits,
   checkHygiene?: HygieneChecker,
+  options: { ignoreMinorUnknowns?: boolean } = {},
 ): LeafGroupsParse {
   let obj: Record<string, unknown>;
   try {
@@ -435,6 +436,7 @@ function parseLeafGroupsAnswer(
   const errors: string[] = [];
   const counts = new Map<string, number>();
   const groups: RawGroup[] = [];
+  const unknownErrors: string[] = [];
 
   for (let i = 0; i < obj.groups.length; i++) {
     const g = obj.groups[i] as Record<string, unknown>;
@@ -464,7 +466,7 @@ function parseLeafGroupsAnswer(
     for (const rawId of g.members) {
       const id = String(rawId);
       if (!expectedIds.has(id)) {
-        errors.push(`Unknown member identifier "${id}" in group "${title || i}".`);
+        unknownErrors.push(`Unknown member identifier "${id}" in group "${title || i}".`);
         continue;
       }
       if (seenInGroup.has(id)) continue;
@@ -472,12 +474,24 @@ function parseLeafGroupsAnswer(
       members.push(id);
       counts.set(id, (counts.get(id) || 0) + 1);
     }
+    if (members.length === 0) {
+      errors.push(`groups[${i}] (${title || 'untitled'}) has no valid members from the input list.`);
+      continue;
+    }
     groups.push({
       slug: typeof g.slug === 'string' ? g.slug : undefined,
       title,
       description,
       members,
     });
+  }
+
+  const ignoreUnknowns =
+    options.ignoreMinorUnknowns &&
+    unknownErrors.length > 0 &&
+    unknownErrors.length * REPAIRABLE_OMISSION_DIVISOR <= expectedIds.size;
+  if (!ignoreUnknowns) {
+    errors.push(...unknownErrors);
   }
 
   const omitted: string[] = [];
@@ -628,11 +642,22 @@ async function groupBatch(
 ): Promise<BatchGrouping> {
   const expectedIds = new Set(batch.map((it) => it.id));
   const size = batch.length;
+  const batchTokens = batch.reduce((sum, it) => sum + estimate(renderLine(it)), 0);
+  const minLeafBudget = Math.floor(limits.leafBudget / 4);
+  const sizeGuidance: string[] = [];
+  if (batchTokens > minLeafBudget) {
+    const targetMinGroups = Math.max(1, Math.ceil(batchTokens / limits.leafBudget));
+    const targetMaxGroups = Math.max(targetMinGroups, Math.floor(batchTokens / minLeafBudget));
+    sizeGuidance.push(
+      `- Aim for ${targetMinGroups} to ${targetMaxGroups} broader groups (roughly ${minLeafBudget} to ${limits.leafBudget} tokens each) instead of many tiny groups.`,
+    );
+  }
   const basePrompt = [
     `TASK: GROUP_BATCH (${index + 1}/${total})`,
     `Group these items into coherent leaf categories.`,
     `Rules:`,
     `- Every item must appear in 1 group by default, and at most ${limits.maxMembership} groups if it genuinely spans subjects.`,
+    ...sizeGuidance,
     `- Each title at most ${limits.maxTitleLength} chars; each description at most ${limits.maxDescriptionLength} chars saying what is inside and when to look.`,
     `- Reply with JSON only: {"groups": [{"title": "...", "description": "...", "members": ["id1", ...]}]}`,
     ``,
@@ -696,15 +721,23 @@ async function repairOmittedItems(
   estimate: TokenEstimator,
   limits: TreeLimits,
   options: BuildTreeOptions,
+  repairOptions: { allowNewGroups?: boolean } = {},
 ): Promise<{ ok: true; groups: RawGroup[]; omitted: string[] } | { ok: false; errors: string[] }> {
+  const allowNewGroups = repairOptions.allowNewGroups !== false;
   const groups = draft.groups.map((g) => ({ ...g, members: [...g.members] }));
   const omittedSet = new Set(draft.omitted);
   const omittedLines = batch.filter((it) => omittedSet.has(it.id)).map((it) => renderLine(it));
   const prompt = [
     `TASK: PLACE_MISSING`,
-    `These items were left out of the existing groups. Place each one: into an existing group by its key, or into a new group when none fits.`,
-    `- Each new title at most ${limits.maxTitleLength} chars; each description at most ${limits.maxDescriptionLength} chars.`,
-    `- Reply with JSON only: {"placements": [{"id": "item-id", "group": "G1"}], "new_groups": [{"title": "...", "description": "...", "members": ["item-id", ...]}]}`,
+    allowNewGroups
+      ? `These items were left out of the existing groups. Place each one: into an existing group by its key, or into a new group when none fits.`
+      : `These items were left out of the split groups. Place each one into the best-fitting existing group by its key.`,
+    ...(allowNewGroups
+      ? [`- Each new title at most ${limits.maxTitleLength} chars; each description at most ${limits.maxDescriptionLength} chars.`]
+      : []),
+    allowNewGroups
+      ? `- Reply with JSON only: {"placements": [{"id": "item-id", "group": "G1"}], "new_groups": [{"title": "...", "description": "...", "members": ["item-id", ...]}]}`
+      : `- Reply with JSON only: {"placements": [{"id": "item-id", "group": "G1"}]}`,
     ``,
     `Existing groups:`,
     ...groups.map((g, i) => `- G${i + 1} ${g.title}: ${g.description}`),
@@ -734,7 +767,7 @@ async function repairOmittedItems(
       placed.add(id);
     }
   }
-  if (obj && Array.isArray(obj.new_groups)) {
+  if (allowNewGroups && obj && Array.isArray(obj.new_groups)) {
     for (const ng of obj.new_groups as Record<string, unknown>[]) {
       const title = typeof ng?.title === 'string' ? ng.title.replace(/\s+/g, ' ').trim() : '';
       const description = typeof ng?.description === 'string' ? ng.description.replace(/\s+/g, ' ').trim() : '';
@@ -750,6 +783,104 @@ async function repairOmittedItems(
     }
   }
   return { ok: true, groups, omitted: draft.omitted.filter((id) => !placed.has(id)) };
+}
+
+/**
+ * Resilient leaf split: mirrors `groupBatch` so a 1-2 item omission or stray unknown ID out of
+ * 150+ members is repaired with one targeted `PLACE_MISSING` call instead of aborting the build.
+ */
+async function splitOversizedLeaf(
+  leafTitle: string,
+  memberItems: TreeItem[],
+  tokens: number,
+  otherLeafCounts: Map<string, number>,
+  client: ModelClient,
+  tracker: CallTracker,
+  renderLine: ItemLineRenderer,
+  estimate: TokenEstimator,
+  limits: TreeLimits,
+  options: BuildTreeOptions,
+): Promise<BatchGrouping> {
+  const expectedIds = new Set(memberItems.map((it) => it.id));
+  const size = memberItems.length;
+  const memberLines = memberItems.map((it) => renderLine(it)).join('\n');
+  const basePrompt = [
+    `TASK: SPLIT_LEAF (${leafTitle})`,
+    `Split this oversized leaf (~${tokens} tokens, limit ${limits.leafBudget}) into 2 to 4 smaller leaves.`,
+    `Every listed item must appear in at least 1 child leaf, and total leaves per item across the tree must stay <= ${limits.maxMembership}.`,
+    `Keep each title at most ${limits.maxTitleLength} characters and each description at most ${limits.maxDescriptionLength} characters.`,
+    `Reply with JSON only: {"groups": [{"title": "...", "description": "...", "members": ["id1", ...]}]}`,
+    ``,
+    memberLines,
+  ].join('\n');
+
+  const checkSplitConstraints = (parsed: LeafGroupsParse): string[] => {
+    const errs = [...parsed.errors];
+    if (parsed.groups.length < 2 || parsed.groups.length > 4) {
+      errs.push(`Split must produce 2 to 4 leaves (got ${parsed.groups.length}).`);
+    }
+    for (const m of expectedIds) {
+      const inNew = parsed.groups.filter((ng) => ng.members.includes(m)).length;
+      const total = (otherLeafCounts.get(m) || 0) + inNew;
+      if (total > limits.maxMembership) {
+        errs.push(`Item "${m}" would be in ${total} leaves after split (maximum is ${limits.maxMembership}).`);
+      }
+    }
+    return errs;
+  };
+
+  let prompt = basePrompt;
+  let draft: LeafGroupsParse | undefined;
+  for (let attempt = 0; attempt < 2 && !draft; attempt++) {
+    const called = await callOnce(client, prompt, tracker, estimate, options);
+    if (!called.ok) return called;
+    const parsed = parseLeafGroupsAnswer(called.raw, expectedIds, limits, options.checkHygiene, {
+      ignoreMinorUnknowns: true,
+    });
+    const constraintErrors = checkSplitConstraints(parsed);
+    if (constraintErrors.length === 0 && parsed.omitted.length * REPAIRABLE_OMISSION_DIVISOR <= size) {
+      draft = parsed;
+      break;
+    }
+    const problems = [
+      ...constraintErrors,
+      ...parsed.omitted.map(
+        (id) => `Item "${id}" was left unplaced (must appear in 1 to ${limits.maxMembership} groups).`,
+      ),
+    ];
+    if (attempt === 1) {
+      const count = parsed.omitted.length > 0
+        ? [`${parsed.omitted.length} of ${size} items in split "${leafTitle}" are unplaced after the retry.`]
+        : [];
+      return { ok: false, errors: [...count, ...problems] };
+    }
+    prompt = retryPrompt(basePrompt, problems);
+  }
+  if (!draft) return { ok: false, errors: [`Splitting leaf "${leafTitle}" produced no usable answer.`] };
+  if (draft.omitted.length === 0) return { ok: true, groups: draft.groups, fallbackIds: [] };
+
+  const repaired = await repairOmittedItems(
+    draft,
+    memberItems,
+    client,
+    tracker,
+    renderLine,
+    estimate,
+    limits,
+    options,
+    { allowNewGroups: false },
+  );
+  if (!repaired.ok) return repaired;
+  const remaining = repaired.omitted;
+  if (remaining.length * FALLBACK_OMISSION_DIVISOR > size) {
+    return {
+      ok: false,
+      errors: [
+        `${remaining.length} of ${size} items in split "${leafTitle}" are still unplaced after a targeted repair (more than 10%): ${remaining.join(', ')}.`,
+      ],
+    };
+  }
+  return { ok: true, groups: repaired.groups, fallbackIds: remaining };
 }
 
 /**
@@ -857,10 +988,13 @@ export async function buildTree(
         }
         const expectedGroupIds = new Set(sub.map((g) => g.id));
         const byId = new Map(sub.map((g) => [g.id, g]));
-        const metaLines = sub.map((g) => `- ${g.id} ${g.title}: ${g.description}`).join('\n');
+        const metaLines = sub
+          .map((g) => `- ${g.id} ${g.title}: ${g.description} (~${leafTokensOf(g.members, itemsById, renderLine, estimate)} tokens)`)
+          .join('\n');
         const prompt = [
           `TASK: MERGE_GROUPS (round ${round}, batch ${mb + 1}/${metaBatches.length})`,
           `Merge groups that cover the same subject. Every input group ID must appear in EXACTLY ONE output group (a strict partition).`,
+          `Keep each merged group under ~${limits.leafBudget} tokens when possible; keep titles at most ${limits.maxTitleLength} characters and descriptions at most ${limits.maxDescriptionLength} characters.`,
           `Reply with JSON only: {"groups": [{"title": "...", "description": "...", "groups": ["g1", ...]}]}`,
           ``,
           metaLines,
@@ -953,48 +1087,21 @@ export async function buildTree(
         otherLeafCounts.set(m, count);
       }
 
-      const expectedIds = new Set(g.members);
-      const memberLines = g.members
+      const memberItems = g.members
         .map((id) => itemsById.get(id))
         .filter((it): it is TreeItem => Boolean(it))
-        .sort(compareTreeItems)
-        .map((it) => renderLine(it))
-        .join('\n');
+        .sort(compareTreeItems);
 
-      const prompt = [
-        `TASK: SPLIT_LEAF (${g.title})`,
-        `Split this oversized leaf (~${tokens} tokens, limit ${limits.leafBudget}) into 2 to 4 smaller leaves.`,
-        `Every listed item must appear in at least 1 child leaf, and total leaves per item across the tree must stay <= ${limits.maxMembership}.`,
-        `Keep each title at most ${limits.maxTitleLength} characters and each description at most ${limits.maxDescriptionLength} characters.`,
-        `Reply with JSON only: {"groups": [{"title": "...", "description": "...", "members": ["id1", ...]}]}`,
-        ``,
-        memberLines,
-      ].join('\n');
-
-      const res = await callWithRetry(
+      const res = await splitOversizedLeaf(
+        g.title,
+        memberItems,
+        tokens,
+        otherLeafCounts,
         client,
-        prompt,
-        (raw) => {
-          const base = validateLeafGroupsAnswer(raw, expectedIds, limits, options.checkHygiene);
-          if (!base.ok) return base;
-          const errs: string[] = [];
-          if (base.value.length < 2 || base.value.length > 4) {
-            errs.push(`Split must produce 2 to 4 leaves (got ${base.value.length}).`);
-          }
-          // Check 3-leaf cap across entire tree (CTI-098)
-          for (const m of expectedIds) {
-            const inNew = base.value.filter((ng) => ng.members.includes(m)).length;
-            const total = (otherLeafCounts.get(m) || 0) + inNew;
-            if (total > limits.maxMembership) {
-              errs.push(
-                `Item "${m}" would be in ${total} leaves after split (maximum is ${limits.maxMembership}).`,
-              );
-            }
-          }
-          return errs.length > 0 ? { ok: false, errors: errs } : base;
-        },
         tracker,
+        renderLine,
         estimate,
+        limits,
         options,
       );
       if (!res.ok) {
@@ -1007,7 +1114,12 @@ export async function buildTree(
           inputTokens: tracker.inputTokens,
         };
       }
-      for (const ng of res.value) {
+      for (const id of res.fallbackIds) {
+        if ((otherLeafCounts.get(id) || 0) === 0 && !fallbackIds.includes(id)) {
+          fallbackIds.push(id);
+        }
+      }
+      for (const ng of res.groups) {
         groupSeq++;
         afterSplit.push({
           id: `g${groupSeq}`,
@@ -1020,7 +1132,77 @@ export async function buildTree(
     }
     leafGroups = afterSplit;
 
-    // 3b: Merge undersized leaves (< leafBudget / 4) into closest sibling that won't exceed leafBudget
+    // 3b: Merge undersized leaves (< leafBudget / 4) into closest sibling that won't exceed leafBudget.
+    // When multiple undersized leaves can be merged among >= 3 leaves, do one batched partition call
+    // first so 10-20 small leaves consolidate in 1 call instead of N-1 sequential calls.
+    if (leafGroups.length >= 3) {
+      const tokenByLeaf = leafGroups.map((g) => leafTokensOf(g.members, itemsById, renderLine, estimate));
+      const mergeableSmallIds = leafGroups
+        .filter((g, i) => {
+          if (tokenByLeaf[i] >= minLeafBudget) return false;
+          return leafGroups.some((cand, ci) => {
+            if (ci === i) return false;
+            const combined = [...new Set([...cand.members, ...g.members])];
+            return leafTokensOf(combined, itemsById, renderLine, estimate) <= limits.leafBudget;
+          });
+        })
+        .map((g) => g.id);
+
+      if (mergeableSmallIds.length >= 2) {
+        const expectedGroupIds = new Set(leafGroups.map((g) => g.id));
+        const byId = new Map(leafGroups.map((g) => [g.id, g]));
+        const smallSet = new Set(mergeableSmallIds);
+        const prompt = [
+          `TASK: MERGE_SMALL_LEAVES`,
+          `Consolidate the undersized leaves (marked [small], under ${minLeafBudget} tokens) with related leaves so each resulting group stays under ${limits.leafBudget} tokens.`,
+          `Every input group ID must appear in EXACTLY ONE output group (a strict partition). Keep already well-sized groups as singletons unless they absorb a small leaf.`,
+          `Keep each title concise (at most ${limits.maxTitleLength} characters) and each description at most ${limits.maxDescriptionLength} characters.`,
+          `Reply with JSON only: {"groups": [{"title": "...", "description": "...", "groups": ["g1", ...]}]}`,
+          ``,
+          ...leafGroups.map(
+            (g, i) =>
+              `- ${g.id} ${g.title}: ${g.description} (${smallSet.has(g.id) ? 'small, ' : ''}~${tokenByLeaf[i]} tokens)`,
+          ),
+        ].join('\n');
+
+        const called = await callOnce(client, prompt, tracker, estimate, options);
+        if (called.ok) {
+          const parsed = validatePartitionAnswer(
+            called.raw,
+            expectedGroupIds,
+            'groups',
+            'groups',
+            limits,
+            options.checkHygiene,
+          );
+          if (parsed.ok && parsed.value.length < leafGroups.length) {
+            const withinBudget = parsed.value.every((merged) => {
+              if (merged.refs.length === 1) return true;
+              const combined = [...new Set(merged.refs.flatMap((gid) => byId.get(gid)?.members || []))];
+              return leafTokensOf(combined, itemsById, renderLine, estimate) <= limits.leafBudget;
+            });
+            if (withinBudget) {
+              changedInPass = true;
+              leafGroups = parsed.value.map((merged) => {
+                groupSeq++;
+                const memberSet = new Set<string>();
+                for (const gid of merged.refs) {
+                  for (const m of byId.get(gid)?.members || []) memberSet.add(m);
+                }
+                return {
+                  id: `g${groupSeq}`,
+                  slug: merged.slug,
+                  title: merged.title,
+                  description: merged.description,
+                  members: [...memberSet].sort(),
+                };
+              });
+            }
+          }
+        }
+      }
+    }
+
     if (leafGroups.length > 1) {
       let idx = 0;
       while (idx < leafGroups.length) {

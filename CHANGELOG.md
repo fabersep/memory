@@ -2,6 +2,13 @@
 
 All notable changes to `@fabersep/memory`. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.10.1](https://github.com/fabersep/memory/compare/v0.10.0...v0.10.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* repair SPLIT_LEAF misses and batch small-leaf merges in tree build ([#61](https://github.com/fabersep/memory/issues/61)) ([59e9bd7](https://github.com/fabersep/memory/commit/59e9bd7522e9967f61a096ceabdbecea727fbbb8))
+
 ## [0.10.0](https://github.com/fabersep/memory/compare/v0.9.1...v0.10.0) (2026-12-07)
 
 

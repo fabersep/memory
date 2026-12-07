@@ -16,6 +16,7 @@ import {
   createBareRemoteWithMain,
   git,
   makeTempDir,
+  disableL0Expand,
   runCli,
 } from './helpers.js';
 
@@ -318,6 +319,7 @@ test('AC-05a (updated by 11 FR-10 / SPC-124): Duplicate entry ID across spaces c
   const teamDir = path.join(tmp, 'team');
   runCli(['setup', personalDir], { homeDir });
   runCli(['setup', '--team', bareDir, '--path', teamDir], { homeDir });
+  disableL0Expand(homeDir);
   assert.equal(runCli(['compile'], { homeDir }).status, 0);
 
   // Introduce shared ID across team and personal spaces

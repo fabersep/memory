@@ -19,7 +19,7 @@ import {
   TOOL_GUIDANCE_LINE,
 } from '../src/index.js';
 import { startWebServer } from '../src/web.js';
-import { commitMarkdownFile, createBareRemoteWithMain, git, makeTempDir, runCli } from './helpers.js';
+import { commitMarkdownFile, createBareRemoteWithMain, disableL0Expand, git, makeTempDir, runCli } from './helpers.js';
 
 // Feature 06: user-dictated memory (UDM-01..UDM-24).
 
@@ -30,6 +30,7 @@ function setup(): { tmp: string; homeDir: string; personal: string } {
   const homeDir = path.join(tmp, 'home');
   const personal = path.join(tmp, 'personal');
   assert.equal(runCli(['setup', personal], { homeDir }).status, 0);
+  disableL0Expand(homeDir);
   git(['-C', personal, 'config', 'user.name', 'Test User']);
   git(['-C', personal, 'config', 'user.email', 'test@example.com']);
   return { tmp, homeDir, personal };

@@ -12,7 +12,7 @@ import {
   PROJECT_INDEX_LINE,
   serializeEntryMarkdown,
 } from '../src/index.js';
-import { createBareRemoteWithMain, git, makeTempDir, runCli } from './helpers.js';
+import { createBareRemoteWithMain, disableL0Expand, git, makeTempDir, runCli } from './helpers.js';
 
 // Feature 09: search and lookup efficiency (SLE-01..SLE-43).
 
@@ -63,6 +63,7 @@ function setup(entries: EntrySpec[] = []): { tmp: string; homeDir: string; perso
   const userHome = path.join(tmp, 'user');
   fs.mkdirSync(userHome, { recursive: true });
   assert.equal(runCli(['setup', personal], { homeDir, userHome }).status, 0);
+  disableL0Expand(homeDir);
   git(['-C', personal, 'config', 'user.name', 'Test User']);
   git(['-C', personal, 'config', 'user.email', 'test@example.com']);
   if (entries.length > 0) writeEntries(personal, entries);

@@ -58,7 +58,7 @@ last_updated: 2026-12-07
 - **THEN:** every entry appears with its heading and body, and no entry appears as a summary line
 
 #### Scenario PLE-03: The project index expands against its own budget
-- **GIVEN:** expansion on and a project with a few project-scope entries that fit whole
+- **GIVEN:** expansion on and a project with a space enabled in it whose few entries fit whole
 - **WHEN:** the project index is compiled
 - **THEN:** those entries appear whole in the project index
 
@@ -88,7 +88,7 @@ last_updated: 2026-12-07
 - **THEN:** its summary says 19 entries were shown whole in the global index
 
 #### Scenario PLE-18: Compile reports the whole-entry count for the project index
-- **GIVEN:** expansion on and a project with 3 project-scope entries that fit whole
+- **GIVEN:** expansion on and a project with a space enabled in it whose 3 entries fit whole
 - **WHEN:** the user runs `faber-memory compile` in that project
 - **THEN:** its summary says 3 entries were shown whole in the project index
 

@@ -75,6 +75,13 @@ export interface CompileResult {
   hasClosingLine?: boolean;
   /** 10 FR-09: entry IDs printed directly in the compiled index, per space. */
   shownEntryIdsBySpace?: Map<string, Set<string>>;
+  /** 13 FR-04: entries shown whole in place of their summary line. */
+  expandedCount?: number;
+}
+
+/** 13 FR-04: expansion is on unless the configuration turns it off (OQ-01). */
+export function isL0ExpandEnabled(config: UserConfig): boolean {
+  return config.l0Expand !== false;
 }
 
 export function renderEntryFullBody(entry: MemoryEntry): string {
@@ -165,6 +172,46 @@ export interface RenderedIndex {
   hasClosingLine: boolean;
   /** Feature 10: per-space rendered entry IDs (pinned + shown flat/unplaced) for direct-save check. */
   shownEntryIdsBySpace: Map<string, Set<string>>;
+  /** 13 FR-04: entries shown whole in place of their summary line (flat path only). */
+  expandedCount: number;
+}
+
+interface IndexItem {
+  entry: MemoryEntry;
+  text: string;
+  tokens: number;
+}
+
+/**
+ * 13 FR-01/FR-02: on the flat path, replaces summary lines (`line` and `always` entries) with the
+ * entry's whole text while the entry texts stay within the budget. Walks sections in order and
+ * entries by identifier; an entry that does not fit stays one line and the walk goes on.
+ * Returns the number of expanded entries and the tokens they added.
+ */
+function expandWithinBudget(
+  sections: { pinnedItems: IndexItem[]; listedItems: IndexItem[] }[],
+  room: number,
+): { count: number; addedTokens: number } {
+  let left = room;
+  let count = 0;
+  let addedTokens = 0;
+  for (const sec of sections) {
+    const eligible = [...sec.pinnedItems, ...sec.listedItems]
+      .filter((x) => x.entry.l0 !== 'body')
+      .sort((a, b) => (a.entry.id < b.entry.id ? -1 : a.entry.id > b.entry.id ? 1 : 0));
+    for (const item of eligible) {
+      const whole = renderEntryFullBody(item.entry);
+      const wholeTokens = estimateTokens(whole);
+      const extra = wholeTokens - item.tokens;
+      if (extra > left) continue;
+      item.text = whole;
+      item.tokens = wholeTokens;
+      left -= extra;
+      addedTokens += extra;
+      count++;
+    }
+  }
+  return { count, addedTokens };
 }
 
 export function renderSpacesIndex(
@@ -174,6 +221,8 @@ export function renderSpacesIndex(
     treeBudget?: number;
     title?: string;
     emptyText?: string;
+    /** 13 FR-04: fill the unused flat budget with whole entries (callers pass the config value). */
+    expand?: boolean;
   } = {},
 ): RenderedIndex {
   const budget = options.budget ?? DEFAULT_TOKEN_BUDGET;
@@ -187,11 +236,11 @@ export function renderSpacesIndex(
       .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     const pinned = active.filter(isPinned);
     const listed = active.filter((e) => !isPinned(e));
-    const pinnedItems = pinned.map((e) => {
+    const pinnedItems: IndexItem[] = pinned.map((e) => {
       const text = renderEntryL0(e);
       return { entry: e, text, tokens: estimateTokens(text) };
     });
-    const listedItems = listed.map((e) => {
+    const listedItems: IndexItem[] = listed.map((e) => {
       const text = renderEntryL0(e);
       return { entry: e, text, tokens: estimateTokens(text) };
     });
@@ -234,6 +283,7 @@ export function renderSpacesIndex(
       treeWarnings: [],
       hasClosingLine: false,
       shownEntryIdsBySpace: new Map(),
+      expandedCount: 0,
     };
   }
 
@@ -255,7 +305,11 @@ export function renderSpacesIndex(
   let anyTreeDropped = false;
 
   if (fitsFlat) {
-    // FR-02 / CTI-010: byte-identical flat output when everything fits
+    // FR-02 / CTI-010: byte-identical flat output when everything fits (amended by 13 FR-05:
+    // whole entries fill the unused budget when expansion is on).
+    const expansion = options.expand
+      ? expandWithinBudget(prepared, budget - pinnedTokens - totalListedNeed)
+      : { count: 0, addedTokens: 0 };
     for (const sec of prepared) {
       const keptAll = [...sec.pinnedItems, ...sec.listedItems].sort((a, b) =>
         a.entry.id < b.entry.id ? -1 : a.entry.id > b.entry.id ? 1 : 0,
@@ -281,7 +335,7 @@ export function renderSpacesIndex(
     }
     return {
       output: blocks.join('\n\n') + '\n',
-      entryTokens: pinnedTokens + totalListedTokens,
+      entryTokens: pinnedTokens + totalListedTokens + expansion.addedTokens,
       pinnedTokens,
       pinnedOverflow: false,
       overflowSpaces: [],
@@ -292,6 +346,7 @@ export function renderSpacesIndex(
       treeWarnings,
       hasClosingLine: false,
       shownEntryIdsBySpace,
+      expandedCount: expansion.count,
     };
   }
 
@@ -442,6 +497,7 @@ export function renderSpacesIndex(
     treeWarnings,
     hasClosingLine,
     shownEntryIdsBySpace,
+    expandedCount: 0,
   };
 }
 
@@ -593,6 +649,7 @@ export function compileProjectIndex(
     treeBudget: limits.treeBudget,
     title: '# Project Spaces (L0)',
     emptyText: '_No active entries in enabled spaces._',
+    expand: isL0ExpandEnabled(config),
   });
 
   if (rendered.pinnedOverflow) {
@@ -638,6 +695,7 @@ export function compileProjectIndex(
     budget,
     errors: [],
     warnings,
+    expandedCount: rendered.expandedCount,
   };
 }
 
@@ -743,6 +801,7 @@ export function compileGlobalL0(
   const rendered = renderSpacesIndex(sections, {
     budget: config.tokenBudget,
     treeBudget: limits.treeBudget,
+    expand: isL0ExpandEnabled(config),
   });
   if (rendered.pinnedOverflow) {
     const list = rendered.pinnedContributors
@@ -881,6 +940,7 @@ export function compileGlobalL0(
     treeSpaces: rendered.treeSpaces,
     hasClosingLine: rendered.hasClosingLine,
     shownEntryIdsBySpace: rendered.shownEntryIdsBySpace,
+    expandedCount: rendered.expandedCount,
     ...(migrationNote ? { migrationNote } : {}),
   };
 }

@@ -112,6 +112,8 @@ export interface UserConfig {
   similarityThreshold: number;
   /** 06 FR-05: save user-dictated personal memories directly (default true). */
   directUserSave?: boolean;
+  /** 13 FR-04: fill the unused flat L0 budget with whole entries (default true). */
+  l0Expand?: boolean;
   /** Lower bound for the related-entry notice on a staged create (01 FR-04 amendment). */
   similarityHintFloor?: number;
   roots: {

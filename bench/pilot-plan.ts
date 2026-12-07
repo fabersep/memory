@@ -71,6 +71,41 @@ export const fullRemaining: Cell[][] = [
   scaleBlock(1000, true),   // 1,000-rule supplementary scale comparison (flat + tree; B2 unavailable if over doc cap)
 ];
 
+export function matchesCellSelector(candidate: Cell, selector: string): boolean {
+  return selector === candidate.id
+    || selector === `${candidate.scenario}-${candidate.size}`
+    || selector === candidate.scenario
+    || selector === String(candidate.size)
+    || (selector === 'tree' && candidate.mode === 'tree');
+}
+
+export function filterPlan(
+  coreBlock: readonly Cell[],
+  laterBlocks: readonly (readonly Cell[])[],
+  selectors: readonly string[],
+  allPlanCells?: readonly Cell[],
+): { core: Cell[]; remaining: Cell[][] } {
+  if (selectors.length === 0) {
+    return { core: [...coreBlock], remaining: laterBlocks.map((block) => [...block]) };
+  }
+  const activeCells = [...coreBlock, ...laterBlocks.flat()];
+  for (const selector of selectors) {
+    if (!activeCells.some((candidate) => matchesCellSelector(candidate, selector))) {
+      const needsFull = allPlanCells?.some((candidate) => matchesCellSelector(candidate, selector)) ?? false;
+      throw new Error(
+        needsFull
+          ? `Unknown --only selector "${selector}" in pilot mode (pass --full to include 100/1000-rule cells)`
+          : `Unknown --only selector "${selector}"`,
+      );
+    }
+  }
+  const selected = (candidate: Cell) => selectors.some((selector) => matchesCellSelector(candidate, selector));
+  return {
+    core: coreBlock.filter(selected),
+    remaining: laterBlocks.map((block) => block.filter(selected)).filter((block) => block.length > 0),
+  };
+}
+
 export function createLedger(directory: string, limit = SESSION_LIMIT) {
   fs.mkdirSync(directory, { mode: 0o700, recursive: true });
   const used = () => fs.readdirSync(directory).filter((name) => /^\d+\.json$/.test(name)).length;

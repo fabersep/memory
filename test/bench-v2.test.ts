@@ -4,12 +4,13 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
+import { corpus, parseCliArgs } from '../bench/codex-pilot.js';
 import { assertProfile, profile, verifyOfflineRequest } from '../bench/codex-session.js';
 import { HomeGuard, snapshotHome } from '../bench/guard.js';
-import { cell, compareFlatAndTreeTargets, core, coreStops, createLedger, createRunDirectory, executePlan, FULL_SESSION_LIMIT, fullRemaining, scoreNewChat, scoreNoise, scoreSpaces, summarizeScaleStrata, treeBuildSessionBudget } from '../bench/pilot-plan.js';
+import { cell, compareFlatAndTreeTargets, core, coreStops, createLedger, createRunDirectory, executePlan, filterPlan, FULL_SESSION_LIMIT, fullRemaining, remaining, scoreNewChat, scoreNoise, scoreSpaces, summarizeScaleStrata, treeBuildSessionBudget } from '../bench/pilot-plan.js';
 import { hasLine, noiseRule, scalePrompt, scoreArtifact, spaceRules } from '../bench/pilot-scenarios.js';
-import { loadPublished, resolvePublishedFile, VERSION } from '../bench/published.js';
-import { buildScaleCorpus } from '../bench/scale-fixture.js';
+import { loadPublished, resolvePublishedFile, type PublishedMemory, VERSION } from '../bench/published.js';
+import { buildScaleCorpus, queries, seedScaleStore } from '../bench/scale-fixture.js';
 import * as compiler from '../src/compiler.js';
 import * as config from '../src/config.js';
 import * as frontmatter from '../src/frontmatter.js';
@@ -356,4 +357,91 @@ test('FR-08, FR-10: fullRemaining covers 20/100/300/1000 with per-size trees ins
   assert.deepEqual(builtSizes, [300, 100, 1000]);
   assert.equal(saved.some(({ status }) => status === 'unstarted'), false);
   assert.ok(used <= FULL_SESSION_LIMIT, `Expected ${used} <= ${FULL_SESSION_LIMIT}`);
+});
+
+test('protocol v2: 20-rule corpus sets all 20 entries to l0: line while 100/300/1000 keep 5 search-only targets', () => {
+  const localMemory = { compiler, config, frontmatter } as unknown as PublishedMemory;
+  const entries20 = corpus(localMemory, 20);
+  assert.equal(entries20.length, 20);
+  assert.equal(entries20.every(({ l0 }) => l0 === 'line'), true);
+  assert.equal(entries20.find(({ id }) => id === 'billing-timeout')?.l0, 'line');
+
+  fixture((root) => {
+    const compiled = seedScaleStore(root, entries20, localMemory);
+    assert.equal(compiled.shownEntryIdsBySpace?.get('scale')?.has('accounts-timeout'), true);
+    assert.equal(compiled.shownEntryIdsBySpace?.get('scale')?.has('billing-timeout'), true);
+    assert.match(compiled.output, /orbit-23-2/);
+    assert.match(compiled.output, /orbit-28-7/);
+  });
+
+  const reservedIds = new Set(queries.map(({ direct }) => direct.replace(' ', '-')));
+  for (const size of [100, 300, 1000]) {
+    const entries = corpus(localMemory, size);
+    assert.equal(entries.length, size);
+    const noneIds = entries.filter(({ l0 }) => l0 === 'none').map(({ id }) => id);
+    assert.equal(noneIds.length, reservedIds.size, `Expected ${reservedIds.size} l0: none entries at size ${size}`);
+    assert.deepEqual(new Set(noneIds), reservedIds);
+    assert.equal(entries.filter(({ l0 }) => l0 === 'line').length, size - reservedIds.size);
+  }
+});
+
+test('protocol v2: --only parses selectors and filters to targeted rerun blocks without 300-rule flat cells', () => {
+  const parsed = parseCliArgs([
+    '--package-prefix', '/tmp/prefix',
+    '--full',
+    '--only', 'S-scale-20,S-scale-100-C-tree',
+    '--only', 'S-scale-300-C-tree,S-scale-1000,S-scale-20',
+  ]);
+  assert.deepEqual(parsed.only, ['S-scale-20', 'S-scale-100-C-tree', 'S-scale-300-C-tree', 'S-scale-1000']);
+  assert.throws(() => parseCliArgs(['--package-prefix', '/tmp/prefix', '--only']), /Usage:/);
+  assert.throws(() => parseCliArgs(['--package-prefix', '/tmp/prefix', '--only', 'S-scale-20,']), /Usage:/);
+
+  const allFullCells = [...core, ...fullRemaining.flat()];
+  const targeted = filterPlan(core, fullRemaining, parsed.only, allFullCells);
+  assert.deepEqual(targeted.core, []);
+  assert.deepEqual(
+    targeted.remaining.map((block) => block.map(({ id }) => id)),
+    [
+      ['S-scale-300-C-tree'],
+      ['S-scale-100-C-tree'],
+      ['S-scale-20-C', 'S-scale-20-B2', 'S-scale-20-A'],
+      ['S-scale-1000-C', 'S-scale-1000-B2', 'S-scale-1000-A', 'S-scale-1000-C-tree'],
+    ],
+  );
+
+  const viaTreeKeyword = filterPlan(core, fullRemaining, ['S-scale-20', 'tree', 'S-scale-1000'], allFullCells);
+  assert.deepEqual(viaTreeKeyword, targeted);
+
+  const builtSizes: number[] = [];
+  const ranIds: string[] = [];
+  let used = 0;
+  const stopped = executePlan(
+    (candidate) => {
+      used += candidate.sessions;
+      ranIds.push(candidate.id);
+      return { status: 'passed' };
+    },
+    () => 30 - used,
+    () => {},
+    (size) => {
+      used += treeBuildSessionBudget(size);
+      builtSizes.push(size);
+      return { status: 'passed' };
+    },
+    targeted.core,
+    targeted.remaining,
+  );
+  assert.equal(stopped, undefined);
+  assert.deepEqual(builtSizes, [300, 100, 1000]);
+  assert.equal(ranIds.some((id) => id.includes('-300-') && !id.endsWith('-tree')), false);
+  assert.equal(ranIds.length, 9);
+
+  assert.throws(
+    () => filterPlan(core, remaining, ['S-scale-1000'], allFullCells),
+    /pass --full/,
+  );
+  assert.throws(
+    () => filterPlan(core, fullRemaining, ['S-scale-500'], allFullCells),
+    /Unknown --only selector "S-scale-500"/,
+  );
 });

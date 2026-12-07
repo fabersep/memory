@@ -2,6 +2,19 @@
 
 All notable changes to `@fabersep/memory`. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.10.0](https://github.com/fabersep/memory/compare/v0.9.1...v0.10.0) (2026-12-07)
+
+
+### Features
+
+* fill the unused flat L0 budget with whole entries (feature 13) ([#58](https://github.com/fabersep/memory/issues/58)) ([0a4dc7a](https://github.com/fabersep/memory/commit/0a4dc7aab270a0898b77d14e9556871b856d9c35))
+
+
+### Bug Fixes
+
+* guide memory_search scope and hint when project scope finds nothing ([#57](https://github.com/fabersep/memory/issues/57)) ([3859d67](https://github.com/fabersep/memory/commit/3859d67f93e9095d791c53c1a02d68d9e7d3772e))
+* state length limits in small-leaf merge and split tree prompts ([#55](https://github.com/fabersep/memory/issues/55)) ([3f0fc9f](https://github.com/fabersep/memory/commit/3f0fc9fcdc4ed1f3a225d63df38d87e06de31765))
+
 ## [0.9.1](https://github.com/fabersep/memory/compare/v0.9.0...v0.9.1) (2026-12-06)
 
 

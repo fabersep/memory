@@ -184,7 +184,13 @@ function records(value: unknown): Record<string, unknown>[] | undefined {
   return value;
 }
 
-const hasLine = (text: string, id: string) => text.includes(`\`${id}\``);
+export function hasLine(text: string, id: string): boolean {
+  return text.includes(`\`${id}\``)
+    || text.split(/\r?\n/).some((line) => {
+      const heading = /^#{1,6} (.+)$/.exec(line)?.[1];
+      return heading === id || heading?.startsWith(`${id} (`) === true;
+    });
+}
 
 function probeSpaces(boot: Boot, global: string, target: string) {
   const tool = memoryTools(boot);

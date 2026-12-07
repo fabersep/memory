@@ -2,10 +2,14 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import {
+  antigravityExecutable, antigravityProfile, antigravitySession, checkAntigravity, configureAntigravity, inspectAntigravity,
+  type AntigravityWorkspace,
+} from './antigravity-session.js';
 import { configureCodex, executablePath, inspectCodex, officialSession, probeRequest, profile } from './codex-session.js';
 import { HomeGuard } from './guard.js';
 import { cell, compareFlatAndTreeTargets, core, createLedger, createRunDirectory, executePlan, filterPlan, FULL_SESSION_LIMIT, fullRemaining, remaining, SESSION_LIMIT, withRepeats, type Cell, type Outcome, type ScaleTargetResult } from './pilot-plan.js';
-import { buildFrozenTree, buildProductTree, noiseRule, runScenario } from './pilot-scenarios.js';
+import { buildFrozenTree, buildProductTree, noiseRule, runScenario, type Configure, type Prepared } from './pilot-scenarios.js';
 import { loadPublished, VERSION, type PublishedMemory } from './published.js';
 import { buildScaleCorpus, renderFullScaleInstructions, seedScaleStore } from './scale-fixture.js';
 import {
@@ -32,6 +36,8 @@ function cellRequests(sessions: readonly SessionRecord[], cellId: string): numbe
 export function scaleIndexRows(
   results: ReadonlyArray<Outcome & { id: string }>,
   sessions: readonly SessionRecord[],
+  /** 14 FR-05: request budgets are Codex targets; another engine's rows carry none. */
+  budgets = true,
 ): { rows: ScaleIndexRow[]; ranges: Record<string, unknown> } {
   const rows: ScaleIndexRow[] = [];
   const ranges: Record<string, unknown> = {};
@@ -57,7 +63,7 @@ export function scaleIndexRows(
       uncached_input_tokens: med((a) => a.usage.uncached_input_tokens),
       output_tokens: med((a) => a.usage.output_tokens),
     };
-    const budget = requestBudget({
+    const budget = !budgets ? undefined : requestBudget({
       scenario: String(first.scenario), setup: String(first.setup), size: Number(first.size), mode: String(first.mode),
     });
     rows.push({
@@ -179,13 +185,13 @@ async function preflight(
   }
 }
 
-function offlineSession(answer: string): ReturnType<typeof officialSession> {
+export function offlineSession(answer: string): ReturnType<typeof officialSession> {
   return {
     state: 'valid', elapsedMs: 0, toolCalls: 0, memoryCalls: 0, limitReported: false, searched: false, usage: null, requests: null, requestUsage: null, answer,
   };
 }
 
-function offlineArtifact(name: string, prepared: ReturnType<typeof configureCodex>, memory: PublishedMemory, setup: string): string {
+export function offlineArtifact(name: string, prepared: Prepared, memory: PublishedMemory, setup: string): string {
   const homeDir = prepared.env.FABER_MEMORY_HOME;
   if (name === 'teach' || name === 'draft') {
     if (name === 'teach' && setup === 'B2') {
@@ -214,6 +220,73 @@ function offlineArtifact(name: string, prepared: ReturnType<typeof configureCode
   return JSON.stringify(artifacts[name]);
 }
 
+type Session = ReturnType<typeof officialSession>;
+
+/** 14 FR-06: how the live runner starts sessions for one engine; the plan, ledger, guard and records are shared. */
+export interface EngineRun {
+  name: 'codex' | 'antigravity';
+  profile: Readonly<Record<string, string>>;
+  stage: string;
+  stageDirectory: string;
+  sessionLimit: number;
+  /** Engine home for scale task sessions; `undefined` keeps Codex for every scenario. */
+  configure?: Configure<Prepared>;
+  session: (prepared: Prepared, prompt: string, evidenceDir: string) => Session;
+  /** Puts the engine's sign-in into the isolated home for one session and removes it afterwards. */
+  withAuth: <T>(prepared: Prepared, action: () => T) => T;
+  /** 14 FR-05: the live request budgets (and their reruns) apply to Codex only. */
+  budgets: boolean;
+}
+
+const codexAuth = () => path.join(process.env.CODEX_HOME ?? path.join(os.homedir(), '.codex'), 'auth.json');
+
+export function codexEngine(full: boolean): EngineRun {
+  return {
+    name: 'codex', profile, stage: full ? 'full' : 'pilot',
+    stageDirectory: full ? 'protocol-v2-full' : 'protocol-v2-pilot',
+    sessionLimit: full ? FULL_SESSION_LIMIT : SESSION_LIMIT,
+    session: (prepared, prompt, evidenceDir) => officialSession(prepared as ReturnType<typeof configureCodex>, prompt, evidenceDir),
+    withAuth: (prepared, action) => {
+      const codexHome = prepared.env.CODEX_HOME;
+      if (!codexHome) throw new Error('Codex session without an isolated Codex home');
+      const isolatedAuth = path.join(codexHome, 'auth.json');
+      fs.copyFileSync(codexAuth(), isolatedAuth, fs.constants.COPYFILE_EXCL);
+      fs.chmodSync(isolatedAuth, 0o600);
+      try {
+        return action();
+      } finally {
+        fs.rmSync(isolatedAuth, { force: true });
+      }
+    },
+    budgets: true,
+  };
+}
+
+/** 14 FR-06: Antigravity runs only the scale cells; its sign-in reaches the isolated home through the keychain link. */
+export function antigravityEngine(): EngineRun {
+  return {
+    name: 'antigravity', profile: antigravityProfile, stage: 'antigravity', stageDirectory: 'protocol-v2-antigravity',
+    sessionLimit: SESSION_LIMIT,
+    configure: configureAntigravity,
+    session: (prepared, prompt, evidenceDir) => antigravitySession(prepared as AntigravityWorkspace, prompt, evidenceDir),
+    withAuth: (_prepared, action) => action(),
+    budgets: false,
+  };
+}
+
+/** 14 FR-06: the Antigravity plan: the flat 20- and 100-rule scale cells (`A`, `B2`, `C`), or the selected ones. */
+export function antigravityPlan(only: readonly string[], repeat = 1): { core: Cell[]; remaining: Cell[][] } {
+  const blocks = fullRemaining.map((block) => block.filter(({ scenario, mode, size }) =>
+    scenario === 'S-scale' && mode === 'flat' && (size === 20 || size === 100))).filter((block) => block.length > 0);
+  const filtered = filterPlan([], blocks, only.length > 0 ? only : ['S-scale-20', 'S-scale-100']);
+  return { core: [], remaining: withRepeats(filtered.remaining, repeat) };
+}
+
+/** 14 FR-06 (FRT-28): every planned cell reported `unavailable`, for a run where no session may start. */
+export function unavailableCells(cells: readonly Cell[], reason: string): Array<Cell & Outcome> {
+  return cells.map((candidate) => ({ ...candidate, status: 'unavailable', reason }));
+}
+
 function livePilot(
   memory: PublishedMemory,
   executable: string,
@@ -224,40 +297,38 @@ function livePilot(
   plannedCore: Cell[],
   plannedLater: Cell[][],
   only: string[],
+  engine: EngineRun = codexEngine(full),
 ) {
   // Every invocation shares one stage directory and its append-only session reservations, so a rerun after a
   // fix keeps counting against the same ceiling. Each invocation writes its records under its own run directory.
-  const stage = full ? 'full' : 'pilot';
-  const sessionLimit = full ? FULL_SESSION_LIMIT : SESSION_LIMIT;
-  const directory = path.join(root, full ? 'protocol-v2-full' : 'protocol-v2-pilot');
+  const { stage, sessionLimit } = engine;
+  const directory = path.join(root, engine.stageDirectory);
   fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
   const ledgerDir = path.join(directory, 'sessions');
   const ledger = createLedger(ledgerDir, sessionLimit);
   const run = createRunDirectory(directory);
-  const auth = path.join(process.env.CODEX_HOME ?? path.join(os.homedir(), '.codex'), 'auth.json');
+  const auth = codexAuth();
   const results: Array<Outcome & { id: string }> = [];
   const sessions: SessionRecord[] = [];
   const trees = new Map<number, Outcome>();
   const frozenTrees = new Map<number, string>();
 
   save(path.join(run, 'manifest.json'), {
-    protocol: 2, stage, run: path.basename(run), date: new Date().toISOString(), ownerApproval, profile, cliVersion,
+    protocol: 2, stage, run: path.basename(run), date: new Date().toISOString(), ownerApproval,
+    engine: engine.name, profile: engine.profile, cliVersion,
     package: memory.metadata, sessionLimit, nativeMemory,
     ...(only.length > 0 ? { only } : {}),
     core: plannedCore, remaining: plannedLater,
   });
 
-  const launch = (cellId: string) => (name: string, prepared: ReturnType<typeof configureCodex>, prompt: string) => {
+  const launch = (cellId: string) => (name: string, prepared: Prepared, prompt: string) => {
     const id = `${cellId}-${name}`;
     const evidence = path.join(run, id);
     fs.mkdirSync(evidence, { mode: 0o700 });
-    const isolatedAuth = path.join(prepared.env.CODEX_HOME, 'auth.json');
-    fs.copyFileSync(auth, isolatedAuth, fs.constants.COPYFILE_EXCL);
-    fs.chmodSync(isolatedAuth, 0o600);
-    try {
+    return engine.withAuth(prepared, () => {
       const { result, changedRoles } = guard.run(evidence, () => {
         ledger.reserve(id);
-        return officialSession(prepared, prompt, evidence);
+        return engine.session(prepared, prompt, evidence);
       });
       const session = changedRoles.length ? { ...result, state: 'invalid-real-home', answer: null } : result;
       const { answer: _answer, ...metrics } = session;
@@ -270,9 +341,7 @@ function livePilot(
         throw new Error(`Real-home guard restored: ${changedRoles.join(', ')}`);
       }
       return session;
-    } finally {
-      fs.rmSync(isolatedAuth, { force: true });
-    }
+    });
   };
 
   const track = (id: string, operation: () => Outcome): Outcome => {
@@ -287,8 +356,11 @@ function livePilot(
   };
 
   const stopped = executePlan(
-    (candidate) => track(candidate.id, () => withWorkspace((workspace) =>
-      runScenario(candidate, workspace, executable, memory, corpus(memory, candidate.size), launch(candidate.id), frozenTrees.get(candidate.size)))),
+    (candidate) => track(candidate.id, () => withWorkspace((workspace) => engine.configure
+      ? runScenario(candidate, workspace, executable, memory, corpus(memory, candidate.size), launch(candidate.id),
+        undefined, engine.configure)
+      : runScenario(candidate, workspace, executable, memory, corpus(memory, candidate.size), launch(candidate.id),
+        frozenTrees.get(candidate.size)))),
     ledger.available,
     (result) => {
       save(path.join(run, `${result.id}.json`), result);
@@ -316,7 +388,7 @@ function livePilot(
     plannedLater,
     (result) => {
       // 14 FR-05: rerun once when a cell missed its request budget or had no request records.
-      const budget = requestBudget(result);
+      const budget = engine.budgets ? requestBudget(result) : undefined;
       return budget !== undefined && requestBudgetStatus(budget, [cellRequests(sessions, result.id)]) !== 'met';
     },
   );
@@ -333,7 +405,8 @@ function livePilot(
   const treeSizes = [...new Set(plannedLater.flat().filter(({ mode }) => mode === 'tree').map(({ size }) => size))];
   const scaleComparisons = Object.fromEntries(treeSizes.map((size) => [String(size), compareFor(size)]));
   const summary = {
-    protocol: 2, stage, run: path.basename(run), cliVersion, profile, packageVersion: memory.metadata.version,
+    protocol: 2, stage, run: path.basename(run), engine: engine.name, cliVersion, profile: engine.profile,
+    packageVersion: memory.metadata.version,
     ...(only.length > 0 ? { only } : {}),
     sessionsUsed: ledger.used(), sessionLimit, stopped: stopped ?? null,
     tree: trees.get(300) ?? null,
@@ -349,7 +422,7 @@ function livePilot(
       output_tokens: outcome.output_tokens ?? null, wallMs: outcome.wallMs ?? null, coverage: outcome.coverage ?? null,
     }])),
   };
-  const scaleIndex = scaleIndexRows(results, sessions);
+  const scaleIndex = scaleIndexRows(results, sessions, engine.budgets);
   save(path.join(run, 'summary.json'), { ...summary, scaleIndex: scaleIndex.rows, scaleRepeats: scaleIndex.ranges });
   fs.writeFileSync(path.join(run, 'usage.md'), `${renderUsageTable(sessions)}\n`, { flag: 'wx', mode: 0o600 });
   fs.writeFileSync(path.join(run, 'scale-index.md'), `${renderScaleIndexTable(scaleIndex.rows)}\n`, { flag: 'wx', mode: 0o600 });
@@ -357,12 +430,13 @@ function livePilot(
 }
 
 export function parseCliArgs(args: string[]) {
-  const usage = 'Usage: node dist/bench/codex-pilot.js --package-prefix <temporary npm prefix> [--version <semver>] [--full] [--only <selector,...>] [--repeat <n>] [--wire-check | --live]';
+  const usage = 'Usage: node dist/bench/codex-pilot.js --package-prefix <temporary npm prefix> [--version <semver>] [--full] [--only <selector,...>] [--repeat <n>] [--engine codex|antigravity] [--wire-check | --live]';
   let prefix: string | undefined;
   let expectedVersion = VERSION;
   let mode: '--wire-check' | '--live' | undefined;
   let full = false;
   let repeat = 1;
+  let engine: 'codex' | 'antigravity' = 'codex';
   const only: string[] = [];
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
@@ -375,6 +449,10 @@ export function parseCliArgs(args: string[]) {
     } else if (arg === '--repeat') {
       repeat = Number(args[++i]);
       if (!Number.isInteger(repeat) || repeat < 1) throw new Error(usage);
+    } else if (arg === '--engine') {
+      const value = args[++i];
+      if (value !== 'codex' && value !== 'antigravity') throw new Error(usage);
+      engine = value;
     } else if (arg === '--only') {
       const raw = args[++i];
       if (!raw) throw new Error(usage);
@@ -390,11 +468,69 @@ export function parseCliArgs(args: string[]) {
   if (!prefix || !expectedVersion) {
     throw new Error(usage);
   }
-  return { prefix, expectedVersion, mode, full, repeat, only: [...new Set(only)] };
+  // 14 FR-06: Antigravity runs only the flat 20- and 100-rule scale cells; --full does not apply to it.
+  if (engine === 'antigravity' && full) throw new Error(usage);
+  return { prefix, expectedVersion, mode, full, repeat, engine, only: [...new Set(only)] };
+}
+
+/**
+ * 14 FR-06: Antigravity's offline check of every planned cell: the same scenario, task and answer check as Codex,
+ * with a synthetic answer instead of a model session, and the isolated homes checked for leaks.
+ */
+export function antigravityPreflight(memory: PublishedMemory, executable: string, planned: readonly Cell[],
+  inspect: typeof inspectAntigravity = inspectAntigravity) {
+  const reports = [];
+  const bases = planned.filter(({ repeatOf }) => repeatOf === undefined);
+  for (const candidate of bases) {
+    const result = withWorkspace((root) => runScenario(candidate, root, executable, memory, corpus(memory, candidate.size),
+      (name, prepared) => {
+        inspect(prepared, candidate.setup === 'C');
+        return offlineSession(offlineArtifact(name, prepared, memory, candidate.setup));
+      }, undefined, configureAntigravity));
+    if (result.status !== 'passed') throw new Error(`Offline ${candidate.id}: ${result.reason ?? result.status}`);
+    reports.push({ id: candidate.id, status: result.status });
+  }
+  return reports;
+}
+
+export async function antigravityMain(options: ReturnType<typeof parseCliArgs>) {
+  const { prefix, expectedVersion, mode, repeat, only } = options;
+  const live = mode === '--live';
+  const plan = antigravityPlan(only, repeat);
+  const planned = plan.remaining.flat();
+  const base = { protocol: 2, stage: 'antigravity', engine: 'antigravity', profile: antigravityProfile, ...(only.length > 0 ? { only } : {}) };
+  // FRT-28: decided before any session starts; a missing or signed-out agy makes every cell unavailable.
+  const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'memory-agy-check-')));
+  let availability: ReturnType<typeof checkAntigravity>;
+  try {
+    availability = checkAntigravity(antigravityExecutable(), scratch);
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+  if (!availability.available) {
+    console.log(JSON.stringify({ ...base, liveSessions: 0, results: unavailableCells(planned, availability.reason) }, null, 2));
+    return;
+  }
+  const executable = antigravityExecutable()!;
+  const root = path.join(os.homedir(), '.faber', 'bench-runs');
+  const guard = live ? new HomeGuard(os.homedir(), path.join(root, 'real-home-guard')) : undefined;
+  guard?.reconcile();
+  const memory = await loadPublished(prefix, checkout, expectedVersion);
+  const cells = antigravityPreflight(memory, executable, planned);
+  if (live && guard) {
+    livePilot(memory, executable, availability.cliVersion, guard, root, false, plan.core, plan.remaining, only, antigravityEngine());
+  } else {
+    console.log(JSON.stringify({
+      ...base, package: memory.metadata, liveSessions: 0, cliVersion: availability.cliVersion,
+      plannedCells: planned.map(({ id }) => id), cells,
+    }, null, 2));
+  }
 }
 
 async function main(args: string[]) {
-  const { prefix, expectedVersion, mode, full, repeat, only } = parseCliArgs(args);
+  const parsed = parseCliArgs(args);
+  if (parsed.engine === 'antigravity') return antigravityMain(parsed);
+  const { prefix, expectedVersion, mode, full, repeat, only } = parsed;
   const live = mode === '--live';
   const wire = live || mode === '--wire-check';
   const allFullCells = [...core, ...fullRemaining.flat()];

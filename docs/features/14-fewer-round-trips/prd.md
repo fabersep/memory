@@ -21,7 +21,7 @@ last_updated: 2026-12-07
 | **Smaller default page for multi-query search** | `v0.11` | `P0 (Must Have)` | Connected AI agent via MCP | `Implemented` |
 | **Category view that says unlisted rules need a search** | `v0.11` | `P1 (Should Have)` | Connected AI agent via MCP | `Implemented` |
 | **Benchmark reports model requests per task, repeats cells and runs the full-file baseline in the same run** | `v0.11` | `P1 (Should Have)` | Maintainer running protocol v2 benchmarks | `Implemented` |
-| **Antigravity as a second benchmark engine for the 20- and 100-rule scale cells** | `v0.11` | `P2 (Nice to Have)` | Maintainer running protocol v2 benchmarks | `Planned` |
+| **Antigravity as a second benchmark engine for the 20- and 100-rule scale cells** | `v0.11` | `P2 (Nice to Have)` | Maintainer running protocol v2 benchmarks | `Implemented` |
 
 ---
 
@@ -148,7 +148,7 @@ flowchart TD
 | **OQ-02** | Default multi-query page. **Answer:** 5 per query (FR-03). | Token cost vs recall | `Answered (owner, 2026-12-07)` |
 | **OQ-03** | Default repeats per scale cell. **Answer:** 1; the maintainer reruns a cell when a result needs confirming (FR-05). | Evidence vs quota | `Answered (owner, 2026-12-07)` |
 | **OQ-04** | Cache-read weight for the relative cost column. **Answer:** 0.1 as the main column, with a 0.2 column for comparison (FR-05). | Reporting | `Answered (owner, 2026-12-07)` |
-| **DEP-01** | Antigravity print mode reports per-session usage in its structured output; checked against the installed `agy` before the runner is built. | FR-06 feasibility | `Open` |
+| **DEP-01** | Antigravity print mode reports per-session usage in its structured output; checked against the installed `agy` before the runner is built. **Checked 2026-12-07 (Antigravity CLI 1.5.25):** `agy --print <prompt> --output-format stream-json` runs one non-interactive session and prints an `init` event (with the model), one `step_update` event per step and a final `result` (status, response, usage). Each finished `agent_response` step carries that model request's usage, and the result's usage is the sum over those steps, so the request count comes from the steps. Usage keys are `input_tokens` (input not read from the cache), `cache_read_tokens`, `output_tokens`, `thinking_tokens` and `total_tokens`. The cheapest model at its lowest effort is the model ID `gemini-4-hydrogen-low` (effort is part of the ID). Everything `agy` reads lives under `$HOME/.gemini` (`GEMINI.md`, `config/mcp_config.json`, `antigravity-cli/`); the sign-in is a token in the macOS keychain, found through `$HOME/Library/Keychains`, so a temporary home holding only a link to that folder is signed in and has no MCP servers, plugins or instruction files. `agy models` prints "Please sign in" (exit status 0) without a sign-in. Not checked without a live session: that `agy` reads a workspace `AGENTS.md` as project rules (the `B2` cells depend on it; a `B2` application miss on Antigravity points here). | FR-06 feasibility | `Resolved` |
 | **DEP-02** | Codex keeps a per-session log with per-request usage in its home folder (codex-cli 0.173.0); checked before FR-05 is built. **Checked 2026-12-07:** the log holds one `token_count` event per model request (with that request's usage) and is not written with `--ephemeral`, so the benchmark no longer passes that flag. | FR-05 feasibility | `Resolved` |
 | **DEP-03** | Features 09, 11 and 12 PRDs and acceptance criteria are updated for the amended items in the implementation pull request. | Spec consistency | `Open` |
 

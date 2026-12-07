@@ -12,7 +12,15 @@ import { TREE_CALL_ENV, TREE_CALL_LOG } from './tree-call.js';
 import { sumUsage, type Usage } from './usage.js';
 
 type Session = ReturnType<typeof officialSession>;
-type Launch = (name: string, prepared: ReturnType<typeof configureCodex>, prompt: string) => Session;
+/** What a session launcher needs from a configured engine home (Codex or, 14 FR-06, Antigravity). */
+export interface Prepared {
+  executable: string;
+  env: { FABER_MEMORY_HOME: string; HOME: string } & Record<string, string | undefined>;
+  workspace: string;
+}
+export type Launch<P extends Prepared = ReturnType<typeof configureCodex>> = (name: string, prepared: P, prompt: string) => Session;
+/** 14 FR-06: configures the engine home a scale task session runs in; Codex unless another engine is chosen. */
+export type Configure<P extends Prepared> = (options: Parameters<typeof configureCodex>[0]) => P;
 export const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 
 const taught = { label: 'pulse review', key: 'pulse', marker: 'quartz-lantern' };
@@ -93,9 +101,10 @@ function baseline(boot: Boot, entries: MemoryEntry[], setup: Cell['setup']) {
   return true;
 }
 
-function request(boot: Boot, launch: Launch, name: string, prompt: string,
-  options: { index?: string; writeInstructions?: boolean; proposals?: boolean } = {}) {
-  const result = launch(name, configureCodex({ ...boot, ...options }), prompt);
+function request<P extends Prepared>(boot: Boot, launch: Launch<P>, name: string, prompt: string,
+  options: { index?: string; writeInstructions?: boolean; proposals?: boolean } = {},
+  configure: Configure<P> = configureCodex as unknown as Configure<P>) {
+  const result = launch(name, configure({ ...boot, ...options }), prompt);
   if (result.state !== 'valid') {
     throw new SessionFailure(result.limitReported ? 'Provider usage limit' : result.state);
   }
@@ -322,7 +331,8 @@ export const scalePrompt = artifactPrompt(
   'Set the accounts timeout policy and the policy for billing requests that take too long. Use JSON keys "accounts" and "billing", with each value set to only the configuration profile ID.',
 );
 
-function scale(boot: Boot, cell: Cell, entries: MemoryEntry[], launch: Launch, frozenTree?: string): Outcome {
+function scale<P extends Prepared>(boot: Boot, cell: Cell, entries: MemoryEntry[], launch: Launch<P>, frozenTree?: string,
+  configure?: Configure<P>): Outcome {
   let index: string | undefined;
   const treatment = cell.setup === 'B2' ? 'full-file' : 'no-memory';
   const reachability: Record<string, string> = {};
@@ -362,7 +372,7 @@ function scale(boot: Boot, cell: Cell, entries: MemoryEntry[], launch: Launch, f
     componentParaphraseRank = results.findIndex(({ id }) => id === 'billing-timeout') + 1;
   }
   const prompt = scalePrompt;
-  const answer = request(boot, launch, 'scale-task', prompt, { index });
+  const answer = request(boot, launch, 'scale-task', prompt, { index }, configure);
   const application = scoreArtifact(answer, expected);
   const artifact = parseObject(answer);
   const targets = scaleTargets.map(({ key, id }) => ({
@@ -377,15 +387,23 @@ function scale(boot: Boot, cell: Cell, entries: MemoryEntry[], launch: Launch, f
 }
 
 export function runScenario(cell: Cell, root: string, executable: string, memory: PublishedMemory,
-  entries: MemoryEntry[], launch: Launch, frozenTree?: string): Outcome {
+  entries: MemoryEntry[], launch: Launch, frozenTree?: string): Outcome;
+/** 14 FR-06: another engine runs only the scale cells, with the same task, check and accounting. */
+export function runScenario<P extends Prepared>(cell: Cell, root: string, executable: string, memory: PublishedMemory,
+  entries: MemoryEntry[], launch: Launch<P>, frozenTree: string | undefined, configure: Configure<P>): Outcome;
+export function runScenario<P extends Prepared>(cell: Cell, root: string, executable: string, memory: PublishedMemory,
+  entries: MemoryEntry[], launch: Launch<P>, frozenTree?: string, configure?: Configure<P>): Outcome {
+  if (configure !== undefined && cell.scenario !== 'S-scale') {
+    return { status: 'unavailable', reason: 'This engine runs only the scale cells' };
+  }
   const boot = bootOptions(root, executable, memory);
   if (!baseline(boot, entries, cell.setup)) return { status: 'unavailable', reason: 'Codex instruction document cap' };
   try {
     switch (cell.scenario) {
-      case 'S-new-chat': return newChat(boot, cell, entries, launch);
-      case 'S-scale': return scale(boot, cell, entries, launch, frozenTree);
-      case 'S-spaces': return spaces(boot, cell, launch);
-      case 'S-noise': return noise(boot, cell, launch);
+      case 'S-new-chat': return newChat(boot, cell, entries, launch as unknown as Launch);
+      case 'S-scale': return scale(boot, cell, entries, launch, frozenTree, configure);
+      case 'S-spaces': return spaces(boot, cell, launch as unknown as Launch);
+      case 'S-noise': return noise(boot, cell, launch as unknown as Launch);
     }
   } catch (error) {
     if (error instanceof SessionFailure) return { status: 'invalid', stop: true, reason: error.message };

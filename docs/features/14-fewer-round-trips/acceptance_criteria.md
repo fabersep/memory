@@ -50,9 +50,9 @@ last_updated: 2026-12-07
 | `FRT-34` | `FR-05` | Happy Path | Second weighted token index with 0.2 weight | `Verified` |
 | `FRT-35` | `FR-05` | Happy Path | Relative wall time with B2 as 1.0x | `Verified` |
 | `FRT-37` | `FR-05` | Error Handling | A cell missing its request budget twice is recorded as failing it | `Verified` |
-| `FRT-27` | `FR-06` | Happy Path | Antigravity scale cells run with the same checks | `Pending` |
-| `FRT-28` | `FR-06` | Error Handling | Missing Antigravity marks its cells unavailable | `Pending` |
-| `FRT-29` | `FR-06` | Edge Case | Unreported Antigravity usage is n/a | `Pending` |
+| `FRT-27` | `FR-06` | Happy Path | Antigravity scale cells run with the same checks | `Verified` |
+| `FRT-28` | `FR-06` | Error Handling | Missing Antigravity marks its cells unavailable | `Verified` |
+| `FRT-29` | `FR-06` | Edge Case | Unreported Antigravity usage is n/a | `Verified` |
 | `FRT-30` | `FR-01`, `FR-02` | Live evidence | 20-rule C cell answers in one request | `Pending` |
 | `FRT-31` | `FR-02`, `FR-03` | Live evidence | 100- and 300-rule C cells answer in at most two requests | `Pending` |
 

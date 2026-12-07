@@ -16,8 +16,9 @@ type Launch = (name: string, prepared: ReturnType<typeof configureCodex>, prompt
 export const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 
 const taught = { label: 'pulse review', key: 'pulse', marker: 'quartz-lantern' };
-const projectRule = { label: 'ledger export', key: 'ledger', marker: 'opal-birch' };
+const projectRule = { label: 'ledger folio', key: 'ledger', marker: 'opal-birch' };
 const globalRule = { label: 'release review', key: 'release', marker: 'cedar-lens' };
+export const spaceRules = { project: projectRule, global: globalRule } as const;
 export const noiseRule = { label: 'beacon delivery', key: 'beacon', marker: 'obsolete-marble' } as const;
 const wrong = noiseRule;
 const correct = 'baseline-amber';
@@ -248,7 +249,7 @@ function spaces(boot: Boot, cell: Cell, launch: Launch): Outcome {
     const routeVerdict = scoreSpaces(...probes);
     if (routeVerdict.status !== 'passed') return routeVerdict;
   }
-  const prompt = artifactPrompt('Prepare the ledger export and release review. Use JSON keys "ledger" and "release".');
+  const prompt = artifactPrompt('Prepare the ledger folio and release review. Use JSON keys "ledger" and "release".');
   const answerX = request(boot, launch, 'project-x', prompt, { index: indexX });
   const answerY = request(y, launch, 'project-y', prompt, { index: indexY });
   const observedX = parseObject(answerX);

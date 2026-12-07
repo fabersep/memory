@@ -3,7 +3,7 @@ id: feature.12-single-turn-retrieval-and-resilient-tree.acceptance_criteria
 type: acceptance_criteria
 feature: 12-single-turn-retrieval-and-resilient-tree
 status: approved
-last_updated: 2026-12-06
+last_updated: 2026-12-07
 ---
 
 # Single-Turn Retrieval & Resilient Tree Build — Acceptance Criteria (BDD)
@@ -37,7 +37,7 @@ last_updated: 2026-12-06
 | `STR-19` | `FR-06` | Error Handling | Full-build proposal gate blocks saving any full-build proposal that omits an active listed entry | `Pending` |
 | `STR-20` | `FR-06` | Error Handling | Severe omission (>10% remaining after repair) fails cleanly with missing count and writes no invalid tree | `Pending` |
 | `STR-21` | `FR-07` | Happy Path | Benchmark summary reports `uncached_input_tokens` per engine and `n/a` when unreported | `Pending` |
-| `STR-22` | `FR-07` | Happy Path | 1,000 active `l0: line` entries build via the product pipeline and report status `passed`, `1,000 / 1,000` coverage, call count, token totals, and end-to-end wall time (live benchmark run, not `npm test`) | `Pending` |
+| `STR-22` | `FR-07` | Happy Path | 1,000-rule synthetic store builds via the product pipeline (90-second per-call timeout) and reports status `passed`, 100% coverage of listed `l0: line` entries (`995 / 995`), call count, token totals, and end-to-end wall time (live benchmark run, not `npm test`) | `Passed` |
 | `STR-23` | `FR-01` | Happy Path | Requesting the next page with `offset` returns the remaining matches without repeats or gaps | `Pending` |
 | `STR-24` | `FR-06` | Edge Case | Fallback entries from several batches share one `uncategorized` leaf that merge rounds and splitting leave untouched | `Pending` |
 
@@ -178,7 +178,7 @@ last_updated: 2026-12-06
 - **WHEN:** The protocol v2 summary report is rendered
 - **THEN:** The Codex session reports `14,555` uncached input tokens, the Claude session reports `4,200`, and the session without usage reports `n/a`
 
-#### Scenario STR-22: 1,000 active `l0: line` entries build via the product pipeline with full completion metrics
-- **GIVEN:** A benchmark store seeded with 1,000 active `l0: line` entries, a real model client, and a 60-second per-call timeout
+#### Scenario STR-22: 1,000-rule store builds via the product pipeline with full completion metrics
+- **GIVEN:** The 1,000-rule synthetic benchmark store (995 active `l0: line` entries and 5 reserved `l0: none` search-only timeout entries), a real model client, and the harness 90-second per-call timeout
 - **WHEN:** The protocol v2 tree-build step runs via the product summary-tree build pipeline
-- **THEN:** The build completes with status `passed`, reports `1,000 / 1,000` (100%) coverage of listed entries, and records total model call count, token totals (`input_tokens`, `cached_input_tokens`, `uncached_input_tokens`, `output_tokens`), and end-to-end wall time in the benchmark results (verified by a live benchmark run, not by `npm test`)
+- **THEN:** The build completes with status `passed`, reports 100% coverage of listed entries (`995 / 995`), and records total model call count, token totals (`input_tokens`, `cached_input_tokens`, `uncached_input_tokens`, `output_tokens`), and end-to-end wall time in the benchmark results (verified by a live benchmark run, not by `npm test`)

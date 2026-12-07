@@ -3,7 +3,7 @@ id: feature.12-single-turn-retrieval-and-resilient-tree.prd
 type: prd
 feature: 12-single-turn-retrieval-and-resilient-tree
 status: approved
-last_updated: 2026-12-06
+last_updated: 2026-12-07
 ---
 
 # Single-Turn Retrieval & Resilient Tree Build — Product Requirements Document (PRD)
@@ -112,7 +112,7 @@ Live protocol v2 benchmark runs on `@fabersep/memory@0.8.0` achieved 100% task a
   - engines whose `input_tokens` already excludes cache reads (Claude, which reports `cache_read_input_tokens` and `cache_creation_input_tokens` separately): `uncached_input_tokens = input_tokens + cache_creation_input_tokens`;
   - `n/a` when the fields an engine needs are not reported (never negative and never guessed as `0`).
 - Protocol v2 tree-build benchmarking invokes the **product summary-tree build pipeline** (exercising `FR-05` and `FR-06` with per-call timeouts) rather than a separate custom single-shot prompt, and reports total tree-build model calls, total tokens (`input_tokens`, `cached_input_tokens`, `uncached_input_tokens`, `output_tokens`), and end-to-end wall time.
-- A 1,000-entry product-path tree build (where all 1,000 entries are active `l0: line` entries) has a measurable completion criterion: it completes with status `passed`, achieves 100% coverage (`1,000 / 1,000`) without exceeding per-call timeouts, and records its total call count, token totals, and end-to-end wall time in the benchmark summary. This criterion is verified by a live benchmark run with a real model, recorded in the benchmark results, not by `npm test`; `npm test` covers the same pipeline with a deterministic fake model client.
+- A 1,000-rule product-path tree build (covering 100% of active `l0: line` entries in the 1,000-rule synthetic scale store — `995 / 995` listed entries, with the 5 reserved search-only timeout entries staying `l0: none` — under the harness per-call timeout of 90 seconds) has a measurable completion criterion: it completes with status `passed`, achieves 100% coverage of listed entries without exceeding per-call timeouts, and records its total call count, token totals, and end-to-end wall time in the benchmark summary. This criterion is verified by a live benchmark run with a real model, recorded in the benchmark results, not by `npm test`; `npm test` covers the same pipeline with a deterministic fake model client.
 
 ---
 
@@ -187,3 +187,5 @@ All design questions (`OQ-01`–`OQ-03`) are settled by the owner:
 | 2026-12-06 | discussion | whole spec | gemini-4-neon (medium) | codex / gpt-6-sol (medium) | budget | private |
 | 2026-12-06 | waiver | whole spec | claude-opus-5-5 | — | Owner waived a further discussion round: second review findings were applied and accepted, no open questions remain | private |
 | 2026-12-06 | approval | whole spec | — | — | owner | — |
+| 2026-12-07 | waiver | FR-07, STR-22 | gemini-4-neon (medium) | claude / opus | Owner approved amending FR-07/STR-22 to 100% of listed entries in the 1,000-rule store (995/995) at the harness 90-second per-call timeout | private |
+| 2026-12-07 | approval | FR-07, STR-22 | — | — | owner | — |

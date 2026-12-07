@@ -660,7 +660,9 @@ test('SPC-148, SPC-149: project-scope zero results hint at active spaces; scope 
     srv.handleToolCall('memory_search', { queries: ['zebra', 'nothing-here-xyz'], scope: 'project' }).content[0].text,
   );
   assert.equal(multi.entries.length, 0);
-  assert.ok(multi.metadata.warnings.some((w: string) => w.startsWith('scope "project" found no matches')));
+  const multiHint = multi.metadata.warnings.find((w: string) => w.startsWith('scope "project" found no matches'));
+  assert.ok(multiHint);
+  assert.match(multiHint, /for "zebra", "nothing-here-xyz"/);
 
   // No hint when nothing matches anywhere, or when scope is left out
   const none = JSON.parse(srv.handleToolCall('memory_search', { query: 'nothing-here-xyz', scope: 'project' }).content[0].text);

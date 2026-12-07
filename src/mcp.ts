@@ -503,7 +503,7 @@ export class FaberMemoryMcpServer {
     if (matches === 0) return undefined;
     const where = spaces.size > 0 ? ` (${[...spaces].sort().join(', ')})` : '';
     return (
-      `scope "project" found no matches, but ${matches} ${matches === 1 ? 'entry matches' : 'entries match'} ` +
+      `scope "project" found no matches for ${zeroQueries.map((q) => JSON.stringify(q)).join(', ')}, but ${matches} ${matches === 1 ? 'entry matches' : 'entries match'} ` +
       `in the active spaces${where}. Search again without scope to include them; scope "project" excludes every space.`
     );
   }

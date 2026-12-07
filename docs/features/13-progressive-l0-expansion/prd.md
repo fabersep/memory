@@ -2,13 +2,13 @@
 id: feature.progressive-l0-expansion.prd
 type: prd
 feature: progressive-l0-expansion
-status: draft
+status: approved
 last_updated: 2026-12-07
 ---
 
 # FaberSEP Memory: Progressive Full-Body L0 Expansion — Product Requirements Document (PRD)
 
-> **Purpose:** Lets a small store put whole entries, not only their one-line summaries, into the startup index (L0) while the index stays within its token budget, so an agent can apply the rules with no tool calls, and while the store stays on the flat path the number of whole entries falls off gradually as it grows, with no cliff (**WHAT** and **WHY**). Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md) (`PLE-` prefix).
+> **Approved 2026-12-07** (owner accepted the recommended answers to OQ-01..OQ-04). **Purpose:** Lets a small store put whole entries, not only their one-line summaries, into the startup index (L0) while the index stays within its token budget, so an agent can apply the rules with no tool calls, and while the store stays on the flat path, adding an entry takes away room for whole entries only up to that entry's own size, and how many whole entries that turns back into lines is bounded as FR-02 states (**WHAT** and **WHY**). Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md) (`PLE-` prefix).
 
 ---
 
@@ -29,7 +29,7 @@ The protocol v2 benchmark on 0.9.1 showed that at 20 rules a plain Markdown file
 
 ### 2.2 Expected Outcome
 - A store whose whole entries fit in the budget shows every entry whole in the index; the agent applies them with zero tool calls, like plain Markdown.
-- A slightly larger store shows as many whole entries as fit and one-line summaries for the rest; while the store stays on the flat path, growth by one entry turns at most a few entries back into one line, never all of them at once (the step to the overflow path is outside this promise, OQ-04).
+- A slightly larger store shows as many whole entries as fit and one-line summaries for the rest; while the store stays on the flat path, adding one entry takes away room for whole entries only up to that entry's own whole size; how many entries this turns back into one line depends on the ratio of a summary line to the extra cost of showing an entry whole (FR-02). Many very short entries kept whole by a small leftover room can turn back together; the step to the overflow path is outside this promise (OQ-04).
 - Stores whose one-line summaries already overflow the budget (tree mode) are unchanged.
 
 ---
@@ -57,7 +57,7 @@ The protocol v2 benchmark on 0.9.1 showed that at 20 rules a plain Markdown file
 - Eligible entries are considered in the order the index already uses: spaces in section order, entries by identifier within a space.
 - An entry is expanded when its whole text, in place of its summary line, still fits in what is left of the budget; when it does not fit, it stays one line and the compiler moves on to the next entry.
 - The same store content and the same budget always produce byte-identical output (prefix cache).
-- The no-cliff promise holds while the store stays on the flat path: every entry added costs at least its summary line, so the room left for whole entries shrinks step by step and the number of whole entries falls gradually; for entries of equal size, adding one entry turns at most ceil(line size / (whole size - line size)) + 1 whole entries back into lines.
+- While the store stays on the flat path, adding one entry reduces the room left for whole entries by at most that entry's whole size (its summary line, plus the extra for showing it whole if it is chosen). How many whole entries this turns back into lines depends on their sizes: for entries of equal size it is at most ceil(line size / (whole size - line size)) + 1; when the whole entries are each smaller than the new entry, more of them can turn back at once. This bound, not a fixed count, is the no-cliff promise.
 - The promise does not cover the step from the flat path to the overflow path: there the overflow path applies unchanged (NG-01), so any entries still whole at that point turn back into lines at once (OQ-04).
 
 ### FR-03: Whole entries look like pinned whole entries
@@ -66,7 +66,7 @@ The protocol v2 benchmark on 0.9.1 showed that at 20 rules a plain Markdown file
 
 ### FR-04: Turn expansion off
 - A setting in the machine configuration turns expansion on or off. With it off, the index is byte-identical to the output before this feature.
-- The default is set by OQ-01.
+- Expansion is on by default (OQ-01).
 - `faber-memory compile` reports how many entries were shown whole in the global index and, when run inside a project, in that project's index. Other project indexes it refreshes are not reported. Outside a project only the global count is reported.
 
 ### FR-05: Existing guarantees stay
@@ -115,10 +115,10 @@ flowchart TD
 
 | ID | Question / Dependency | Impact | Status |
 | :--- | :--- | :--- | :--- |
-| **OQ-01** | Default of the expansion setting. Recommended: **on**, since the benefit comes only when it is on; existing tests that assert flat output set it off. Alternative: off by default, on by choice. | Compatibility, cost | `Open` |
-| **OQ-02** | Whether `l0: always` entries (user-dictated, pinned as one line) are eligible. Recommended: **yes**, they are already always shown and whole text adds the body. | Scope | `Open` |
-| **OQ-03** | Expansion makes small-store indexes larger (up to the budget) on every session start. Recommended: accept, since the index is prefix-cached and the benchmark measures total tokens including tool-call turns. | Cost | `Open` |
-| **OQ-04** | Whether the no-cliff promise must also hold where the store leaves the flat path. With very short entries, several can still be whole just before that step and all turn back into lines at once. Recommended: **no** for the first version, keep the overflow path unchanged (NG-01); a later feature can expand within tree mode if the benchmark shows a need. | Scope | `Open` |
+| **OQ-01** | Default of the expansion setting. **Answer:** on by default; existing tests that assert flat output set it off. | Compatibility, cost | `Answered (owner, 2026-12-07)` |
+| **OQ-02** | Whether `l0: always` entries are eligible. **Answer:** yes (FR-01). | Scope | `Answered (owner, 2026-12-07)` |
+| **OQ-03** | Expansion makes small-store indexes larger (up to the budget) on every session start. **Answer:** accepted; the index is prefix-cached and the benchmark measures total tokens including tool-call turns. | Cost | `Answered (owner, 2026-12-07)` |
+| **OQ-04** | Whether the no-cliff promise must also hold where the store leaves the flat path. **Answer:** no for the first version; the overflow path stays unchanged (NG-01), and a later feature can expand within tree mode if the benchmark shows a need. | Scope | `Answered (owner, 2026-12-07)` |
 | **DEP-01** | A protocol v2 rerun (cards for the post-0.9.2 benchmark) measures the 20-rule and 21-rule cells after implementation. | Evidence | `Open` |
 
 ---
@@ -130,3 +130,5 @@ flowchart TD
 | Date | Kind | Scope | Author model | Reviewer model | Outcome | Ledger |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | 2026-12-07 | discussion | whole spec except the Purpose line and §2.2 second bullet (reworded after the final round, F-12) | claude-opus-5-5 (medium) | codex / gpt-6-sol (medium) | cap | private |
+| 2026-12-07 | discussion | Purpose line, §2.2 second bullet, FR-02 first bullet, FR-04 default, OQ-01..OQ-04 answers (F-12..F-14) | claude-opus-5-5 (medium) | codex / gpt-6-sol (medium) | done | private |
+| 2026-12-07 | approval | whole spec | claude-opus-5-5 (medium) | — | owner | private |

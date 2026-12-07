@@ -2,7 +2,7 @@
 id: feature.progressive-l0-expansion.acceptance_criteria
 type: acceptance_criteria
 feature: progressive-l0-expansion
-status: draft
+status: approved
 last_updated: 2026-12-07
 ---
 

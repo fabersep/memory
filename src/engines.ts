@@ -21,7 +21,8 @@ export function renderProjectIndexLine(projectFolders: readonly string[]): strin
   if (projectFolders.length > MAX_LISTED_PROJECT_FOLDERS) return PROJECT_INDEX_LINE;
   return (
     'When this session\'s working folder is one of these folders or inside one of them, call memory_get with id "index:project" once at the start to load the project index; elsewhere skip it: ' +
-    projectFolders.join(', ')
+    // JSON-quoted, so a folder name with a line break or quotes stays one data value.
+    projectFolders.map((folder) => JSON.stringify(folder)).join(', ')
   );
 }
 

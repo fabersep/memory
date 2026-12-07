@@ -277,9 +277,14 @@ export function officialSession(prepared: CodexWorkspace, prompt: string, eviden
 export function readCodexRequestRecords(codexHome: string): RequestRecords | null {
   const sessions = path.join(codexHome, 'sessions');
   if (!fs.existsSync(sessions)) return null;
-  const logs = (fs.readdirSync(sessions, { recursive: true, encoding: 'utf8' }) as string[])
-    .filter((name) => path.basename(name).startsWith('rollout-') && name.endsWith('.jsonl'))
-    .sort();
-  if (logs.length === 0) return null;
-  return parseCodexRequestRecords(logs.map((name) => fs.readFileSync(path.join(sessions, name), 'utf8')).join('\n'));
+  try {
+    const logs = (fs.readdirSync(sessions, { recursive: true, encoding: 'utf8' }) as string[])
+      .filter((name) => path.basename(name).startsWith('rollout-') && name.endsWith('.jsonl'))
+      .sort();
+    if (logs.length === 0) return null;
+    return parseCodexRequestRecords(logs.map((name) => fs.readFileSync(path.join(sessions, name), 'utf8')).join('\n'));
+  } catch {
+    // FR-05 / FRT-23: an unreadable log leaves the request count n/a; the session itself stays valid.
+    return null;
+  }
 }

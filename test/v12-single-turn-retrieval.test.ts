@@ -584,3 +584,73 @@ test('STR-21: uncached input tokens follow each engine and show n/a when unrepor
   assert.ok(table.includes('| claude-session | 1,200 | 40,000 | 4,200 | 50 |'));
   assert.ok(table.includes('| no-usage | n/a | n/a | n/a | n/a |'));
 });
+
+test('MERGE_SMALL_LEAF prompt states character limits, reports exact overflow on retry, and falls back with a warning on failure', async () => {
+  const all = items(10, 2, 'Short standard rule.');
+  const calls: string[] = [];
+  let mergeAttempt = 0;
+  const retryClient = {
+    name: 'fake',
+    model: 'fake',
+    call: async (prompt: string) => {
+      calls.push(prompt);
+      if (prompt.startsWith('TASK: GROUP_BATCH')) {
+        return JSON.stringify({
+          groups: [
+            { title: 'Group A', description: 'First small group.', members: all.slice(0, 5).map((i) => i.id) },
+            { title: 'Group B', description: 'Second small group.', members: all.slice(5).map((i) => i.id) },
+          ],
+        });
+      }
+      if (prompt.startsWith('TASK: MERGE_SMALL_LEAF')) {
+        mergeAttempt += 1;
+        if (mergeAttempt === 1) {
+          return JSON.stringify({
+            target: 'g2',
+            title: 'A'.repeat(75),
+            description: 'Merged description.',
+          });
+        }
+        return JSON.stringify({
+          target: 'g2',
+          title: 'Combined group',
+          description: 'Merged description.',
+        });
+      }
+      throw new Error(`Unexpected prompt: ${prompt.slice(0, 40)}`);
+    },
+  };
+  const retried = await buildTree(all, retryClient);
+  assert.equal(retried.ok, true, retried.errors.join('; '));
+  const mergePrompts = calls.filter((p) => p.startsWith('TASK: MERGE_SMALL_LEAF'));
+  assert.equal(mergePrompts.length, 2);
+  assert.ok(mergePrompts[0].includes('at most 60 characters'));
+  assert.ok(mergePrompts[0].includes('at most 300 characters'));
+  assert.ok(mergePrompts[1].includes('Title exceeds 60 characters (75).'));
+  assert.equal(placedIds(retried.tree!).size, 10);
+
+  // If MERGE_SMALL_LEAF still fails after retry, keep the leaf unmerged with a warning instead of aborting.
+  const failingClient = {
+    name: 'fake',
+    model: 'fake',
+    call: async (prompt: string) => {
+      if (prompt.startsWith('TASK: GROUP_BATCH')) {
+        return JSON.stringify({
+          groups: [
+            { title: 'Group A', description: 'First small group.', members: all.slice(0, 5).map((i) => i.id) },
+            { title: 'Group B', description: 'Second small group.', members: all.slice(5).map((i) => i.id) },
+          ],
+        });
+      }
+      return JSON.stringify({
+        target: 'g2',
+        title: 'B'.repeat(80),
+        description: 'Still too long.',
+      });
+    },
+  };
+  const fallback = await buildTree(all, failingClient);
+  assert.equal(fallback.ok, true, fallback.errors.join('; '));
+  assert.equal(placedIds(fallback.tree!).size, 10);
+  assert.ok(fallback.warnings.some((w) => w.includes('Could not merge small leaf') && w.includes('keeping leaf unmerged')));
+});

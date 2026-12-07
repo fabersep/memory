@@ -72,3 +72,109 @@ export function renderUsageTable(sessions: Array<{ id: string; usage: Usage }>):
     ...rows,
   ].join('\n');
 }
+
+/** 14 FR-05: one model request's usage as Codex logs it in its session file. */
+export interface RequestRecords {
+  requests: number;
+  usage: Usage[];
+}
+
+/**
+ * 14 FR-05: reads the per-request usage Codex writes to its session log (`token_count` events,
+ * `last_token_usage`). Returns `null` when no log or no request record exists, so the request count is
+ * reported as `n/a` and never inferred from tool calls. Repeated events with unchanged totals are one request.
+ */
+export function parseCodexRequestRecords(logText: string): RequestRecords | null {
+  const usage: Usage[] = [];
+  let lastTotal = '';
+  for (const line of logText.split('\n')) {
+    let event: unknown;
+    try {
+      event = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    const payload = (event as { payload?: { type?: unknown; info?: unknown } } | null)?.payload;
+    if (payload?.type !== 'token_count') continue;
+    const info = payload.info as { total_token_usage?: unknown; last_token_usage?: unknown } | null | undefined;
+    if (!info || typeof info.last_token_usage !== 'object' || info.last_token_usage === null) continue;
+    const total = JSON.stringify(info.total_token_usage ?? null);
+    if (total === lastTotal) continue;
+    lastTotal = total;
+    usage.push(info.last_token_usage as Record<string, unknown>);
+  }
+  return usage.length > 0 ? { requests: usage.length, usage } : null;
+}
+
+/** 14 FR-05: the live request budget of a scale cell, or `undefined` when the cell has none. */
+export function requestBudget(cell: { scenario: string; setup: string; size: number; mode: string }): number | undefined {
+  if (cell.scenario !== 'S-scale' || cell.setup !== 'C' || cell.mode !== 'flat') return undefined;
+  if (cell.size === 20) return 1;
+  if (cell.size === 100 || cell.size === 300) return 2;
+  return undefined;
+}
+
+export type BudgetStatus = 'met' | 'failed' | 'unverified';
+
+/**
+ * 14 FR-05: budget outcome over a cell's attempts (the first run and at most one rerun). Met when an attempt
+ * stayed within the budget; failed when an attempt exceeded it and none met it; unverified when no attempt had
+ * request records. An unverified budget is never reported as met.
+ */
+export function requestBudgetStatus(budget: number, attempts: readonly (number | null)[]): BudgetStatus {
+  if (attempts.some((requests) => requests !== null && requests <= budget)) return 'met';
+  if (attempts.some((requests) => requests !== null)) return 'failed';
+  return 'unverified';
+}
+
+/** Median and range of a list; `null` entries (unreported values) make the result `null`. */
+export function medianRange(values: readonly (number | null)[]): { median: number; min: number; max: number } | null {
+  if (values.length === 0 || values.some((v) => v === null)) return null;
+  const sorted = [...(values as number[])].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  const median = sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  return { median, min: sorted[0], max: sorted[sorted.length - 1] };
+}
+
+/** 14 FR-05: cache-read weights of the weighted token index (main and comparison column). */
+export const INDEX_WEIGHTS = [0.1, 0.2] as const;
+
+/** Uncached input plus `weight` times cache-read input, or `null` when either is unreported. */
+export function weightedTokens(usage: UsageTotals, weight: number): number | null {
+  if (usage.uncached_input_tokens === null || usage.cached_input_tokens === null) return null;
+  return usage.uncached_input_tokens + weight * usage.cached_input_tokens;
+}
+
+export interface ScaleIndexRow {
+  cell: string;
+  size: number;
+  setup: string;
+  usage: UsageTotals;
+  wallMs: number | null;
+  requests: number | null;
+  toolCalls: number | null;
+  budget?: BudgetStatus;
+}
+
+/**
+ * 14 FR-05: weighted token index and relative wall time per scale cell, with `B2` of the same size as 1.0x.
+ * The index is a token measure, not a billed cost (feature 08 FR-05).
+ */
+export function renderScaleIndexTable(rows: readonly ScaleIndexRow[]): string {
+  const ratio = (value: number | null, base: number | null) =>
+    value === null || base === null || base === 0 ? 'n/a' : `${(value / base).toFixed(2)}x`;
+  const lines = rows.map((row) => {
+    const b2 = rows.find((r) => r.size === row.size && r.setup === 'B2');
+    const indexes = INDEX_WEIGHTS.map((w) =>
+      ratio(weightedTokens(row.usage, w), b2 ? weightedTokens(b2.usage, w) : null));
+    return `| ${row.cell} | ${show(row.requests)} | ${show(row.toolCalls)} | ${row.wallMs === null ? 'n/a' : (row.wallMs / 1000).toFixed(1)} | `
+      + `${indexes.join(' | ')} | ${ratio(row.wallMs, b2?.wallMs ?? null)} | ${row.budget ?? '—'} |`;
+  });
+  return [
+    `| Cell | Model requests | Tool calls | Wall s | Weighted token index (cache read × ${INDEX_WEIGHTS[0]}) | Weighted token index (cache read × ${INDEX_WEIGHTS[1]}) | Wall time vs B2 | Request budget |`,
+    '| :--- | ---: | ---: | ---: | ---: | ---: | ---: | :--- |',
+    ...lines,
+    '',
+    'Weighted token index: uncached input plus the weight times cache-read input, divided by the same value for `B2` of the same size (`B2` = 1.00x). It is a token measure, not a billed cost.',
+  ].join('\n');
+}

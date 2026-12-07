@@ -6,7 +6,7 @@ import { getCompiledL0Path, getConfigPath, getHomeDir, loadConfig } from './conf
 import { getDefaultBranch, getHeadSha, getUncommittedFiles, gitSync, hasRemote, isGitRepo, readHeadFile } from './git.js';
 import { scanHygiene } from './hygiene.js';
 import { BLOCK_END, BLOCK_START, getEngineSpecs, getUserHome, hasCodexTomlEntry, instructionSizeWarning, missingCodexApprovals } from './init.js';
-import { extractManagedBlockText, inlineIndexEngines } from './engine-blocks.js';
+import { engineBlockContext, extractManagedBlockText, inlineIndexEngines } from './engine-blocks.js';
 import { CompileMetricEvent, readMetrics } from './metrics.js';
 import { getAheadInfo, getUnpushedReminder, readPersonalRemoteState } from './personal-remote.js';
 import { listAllProposals } from './proposals.js';
@@ -516,7 +516,7 @@ export function runDoctor(options: {
       if (block === null) continue;
       const bytes = Buffer.byteLength(block, 'utf8');
       details.push(`${spec.label} block: ${bytes} bytes (~${estimateTokens(block)} estimated tokens) in ${file}.`);
-      if (compiledText !== null && block !== spec.renderBlock!(l0Path, compiledText)) {
+      if (compiledText !== null && block !== spec.renderBlock!(l0Path, compiledText, engineBlockContext(config))) {
         status = 'WARN';
         details.push(`${spec.label}: the memory block in ${file} is stale (it differs from the current compiled index).`);
         if (!hints.includes('Run "faber-memory compile" to rewrite the stale block.')) {

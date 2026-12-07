@@ -9,6 +9,28 @@ export const PROJECT_HINT_LINE = 'Project memory: run npx @fabersep/memory init'
 /** 09 FR-06 / 11 FR-08: Codex has no additive project file, so its global block asks for the project index. */
 export const PROJECT_INDEX_LINE =
   'When this session is inside a Git repository, call memory_get with id "index:project" once at the start to load the project index; outside a Git repository skip it.';
+/** 14 FR-01: above this many folders the Codex block keeps the general project-index line. */
+export const MAX_LISTED_PROJECT_FOLDERS = 20;
+
+/**
+ * 14 FR-01: the Codex project-index line. No line when no remembered folder has enabled
+ * spaces; a list of those folders up to the cap; the general line above it.
+ */
+export function renderProjectIndexLine(projectFolders: readonly string[]): string | undefined {
+  if (projectFolders.length === 0) return undefined;
+  if (projectFolders.length > MAX_LISTED_PROJECT_FOLDERS) return PROJECT_INDEX_LINE;
+  return (
+    'When this session\'s working folder is one of these folders or inside one of them, call memory_get with id "index:project" once at the start to load the project index; elsewhere skip it: ' +
+    // JSON-quoted, so a folder name with a line break or quotes stays one data value.
+    projectFolders.map((folder) => JSON.stringify(folder)).join(', ')
+  );
+}
+
+/** Context an engine block may depend on besides the compiled index. */
+export interface EngineBlockContext {
+  /** 14 FR-01: remembered project folders that have at least one enabled space. */
+  projectFolders: readonly string[];
+}
 
 export type EngineName = 'claude-code' | 'claude-desktop' | 'antigravity' | 'cursor' | 'codex';
 
@@ -29,13 +51,13 @@ export interface EngineSpec {
   instructionSizeLimit?: number;
   /** 09 FR-07: the MCP configuration supports per-tool approval. */
   perToolApproval?: boolean;
-  renderBlock?: (compiledL0Path: string, compiledL0Text: string) => string;
+  renderBlock?: (compiledL0Path: string, compiledL0Text: string, context?: EngineBlockContext) => string;
 }
 
 /** 09 FR-06: the managed block of an engine without file import. */
-export function renderInlineIndexBlock(compiledL0Text: string, projectIndexLine = false): string {
+export function renderInlineIndexBlock(compiledL0Text: string, projectIndexLine?: string): string {
   const lines = [BLOCK_START, compiledL0Text.trimEnd(), TOOL_GUIDANCE_LINE];
-  if (projectIndexLine) lines.push(PROJECT_INDEX_LINE);
+  if (projectIndexLine) lines.push(projectIndexLine);
   lines.push(BLOCK_END);
   return lines.join('\n');
 }
@@ -95,7 +117,8 @@ export function getEngineSpecs(): Record<EngineName, EngineSpec> {
       mcpFormat: 'toml',
       inlineIndex: true,
       perToolApproval: true,
-      renderBlock: (_l0Path, l0Text) => renderInlineIndexBlock(l0Text, true),
+      renderBlock: (_l0Path, l0Text, context) =>
+        renderInlineIndexBlock(l0Text, renderProjectIndexLine(context?.projectFolders ?? [])),
     },
   };
 }

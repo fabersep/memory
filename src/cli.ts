@@ -66,6 +66,7 @@ import {
   removeAllRememberedProjectFiles,
   syncProjectIndexFilesForFolder,
 } from './project-index.js';
+import { refreshInlineIndexBlocksForProjects } from './engine-blocks.js';
 import { cancelMove, startMove } from './move.js';
 import {
   applyImportSettings,
@@ -544,6 +545,9 @@ async function main(): Promise<number> {
           if (en.ok && en.project) {
             const synced = syncProjectIndexFilesForFolder(config, en.project.id, gitRoot, { homeDir });
             for (const w of synced.warnings) console.warn(c.yellow(`Warning: ${w}`));
+            // 14 FR-01: the Codex block lists the folders that have enabled spaces.
+            const codexBlock = refreshInlineIndexBlocksForProjects(config, { homeDir });
+            for (const w of codexBlock.warnings) console.warn(c.yellow(`Warning: ${w}`));
           }
         }
       } else if (res.space && !res.space.everywhere) {
@@ -641,6 +645,9 @@ async function main(): Promise<number> {
       if (res.project) {
         const synced = syncProjectIndexFilesForFolder(config, res.project.id, gitRoot, { homeDir });
         for (const w of synced.warnings) console.warn(c.yellow(`Warning: ${w}`));
+        // 14 FR-01: the Codex block lists the folders that have enabled spaces.
+        const codexBlock = refreshInlineIndexBlocksForProjects(config, { homeDir });
+        for (const w of codexBlock.warnings) console.warn(c.yellow(`Warning: ${w}`));
       }
       return 0;
     }
@@ -693,6 +700,9 @@ async function main(): Promise<number> {
           }
           const synced = syncProjectIndexFilesForFolder(config, identity.id, gitRoot, { homeDir });
           for (const w of synced.warnings) console.warn(c.yellow(`Warning: ${w}`));
+          // 14 FR-01: the Codex block lists the folders that have enabled spaces.
+          const codexBlock = refreshInlineIndexBlocksForProjects(config, { homeDir });
+          for (const w of codexBlock.warnings) console.warn(c.yellow(`Warning: ${w}`));
         }
       }
       return 0;

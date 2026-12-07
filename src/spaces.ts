@@ -145,6 +145,23 @@ export function getProjectEnabledSpacesInSectionOrder(
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
+/**
+ * 14 FR-01: remembered project folders that still exist, still belong to the same project
+ * (their Git identity did not change) and whose project has at least one enabled space,
+ * sorted and without duplicates.
+ */
+export function projectFoldersWithEnabledSpaces(config: UserConfig): string[] {
+  const folders = new Set<string>();
+  for (const [projectId, proj] of Object.entries(config.projects ?? {})) {
+    if (getProjectEnabledSpacesInSectionOrder(config, projectId).length === 0) continue;
+    for (const folder of proj.lastFolders) {
+      if (!fs.existsSync(folder) || !isGitRepo(folder)) continue;
+      if (detectProjectIdentity(folder).id === projectId) folders.add(folder);
+    }
+  }
+  return [...folders].sort();
+}
+
 /** All spaces active in a given project: default + everywhere + project-enabled. */
 export function getActiveSpacesForProject(
   config: UserConfig,

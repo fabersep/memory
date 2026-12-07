@@ -3,6 +3,7 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as http from 'node:http';
 import * as path from 'node:path';
+import { refreshInlineIndexBlocksForProjects } from './engine-blocks.js';
 import { BM25Index } from './bm25.js';
 import { compileGlobalL0, estimateTokens } from './compiler.js';
 import { getCompiledL0Path, getHomeDir, loadConfig } from './config.js';
@@ -915,6 +916,8 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           const synced = syncProjectIndexFilesForFolder(config, projectId, folder, { homeDir });
           warnings.push(...synced.warnings);
         }
+        // 14 FR-01: the Codex block lists the folders that have enabled spaces.
+        warnings.push(...refreshInlineIndexBlocksForProjects(config, { homeDir }).warnings);
         sendJson(res, 200, { ok: true, project: proj, warnings });
         return;
       }

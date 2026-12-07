@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import { createServer } from 'node:http';
 import * as path from 'node:path';
 import { type PublishedMemory } from './published.js';
+import { parseCodexRequestRecords, type RequestRecords } from './usage.js';
 
 export const profile = { engine: 'codex', model: 'gpt-6-luna', speed: 'standard', effort: 'low' } as const;
 export const docLimitBytes = 128 * 1024;
@@ -221,7 +222,8 @@ function parseRecord(line: string): Record<string, unknown> | undefined {
 export function officialSession(prepared: CodexWorkspace, prompt: string, evidenceDir: string) {
   const artifact = path.join(evidenceDir, 'result.json');
   const started = Date.now();
-  const run = spawnSync(prepared.executable, ['exec', '--strict-config', '--ephemeral', '--skip-git-repo-check', '--json',
+  // 14 FR-05: no --ephemeral, so Codex writes its session log (per-request usage) into the isolated CODEX_HOME.
+  const run = spawnSync(prepared.executable, ['exec', '--strict-config', '--skip-git-repo-check', '--json',
     '--output-last-message', artifact, '-'], {
     env: prepared.env,
     cwd: prepared.workspace,
@@ -253,6 +255,8 @@ export function officialSession(prepared: CodexWorkspace, prompt: string, eviden
   const limitReported = /usage limit|rate limit|insufficient credits|out of credits/i.test(stderr)
     || events.some(({ type, message }) => type === 'error' && typeof message === 'string'
       && /usage limit|rate limit|insufficient credits|out of credits/i.test(message));
+  const requestRecords = readCodexRequestRecords(prepared.env.CODEX_HOME);
+  fs.writeFileSync(path.join(evidenceDir, 'requests.json'), JSON.stringify(requestRecords, null, 2), { mode: 0o600 });
   const observedAnswer = fs.existsSync(artifact) ? fs.readFileSync(artifact, 'utf8') : undefined;
   const reportedProfileMismatch = /(?:^|\n)model:\s*(?!gpt-6-luna(?:\s|$))\S+/i.test(stderr)
     || /(?:^|\n)service tier:\s*(?:fast|priority)\b/i.test(stderr);
@@ -264,5 +268,23 @@ export function officialSession(prepared: CodexWorkspace, prompt: string, eviden
     searched: memoryCalls.some(({ tool }) => tool === 'memory_search'),
     answer: state === 'valid' ? observedAnswer ?? null : null,
     usage: usage ?? null,
+    requests: requestRecords?.requests ?? null,
+    requestUsage: requestRecords?.usage ?? null,
   };
+}
+
+/** 14 FR-05: per-request usage from the session logs under an isolated CODEX_HOME, or `null` when absent. */
+export function readCodexRequestRecords(codexHome: string): RequestRecords | null {
+  const sessions = path.join(codexHome, 'sessions');
+  if (!fs.existsSync(sessions)) return null;
+  try {
+    const logs = (fs.readdirSync(sessions, { recursive: true, encoding: 'utf8' }) as string[])
+      .filter((name) => path.basename(name).startsWith('rollout-') && name.endsWith('.jsonl'))
+      .sort();
+    if (logs.length === 0) return null;
+    return parseCodexRequestRecords(logs.map((name) => fs.readFileSync(path.join(sessions, name), 'utf8')).join('\n'));
+  } catch {
+    // FR-05 / FRT-23: an unreadable log leaves the request count n/a; the session itself stays valid.
+    return null;
+  }
 }

@@ -471,6 +471,7 @@ last_updated: 2026-12-07
 - **GIVEN:** Codex initialised
 - **WHEN:** the global index is compiled
 - **THEN:** the Codex global block tells the agent to call memory_get with `index:project` at the start of a session in a project
+- *Amended by [feature 14](../14-fewer-round-trips/prd.md) (`FRT-01`–`FRT-05`, `FRT-36`): only for remembered project folders that have enabled spaces, which the block names.*
 
 #### Scenario SPC-40: The project index can be fetched
 - **GIVEN:** acme enabled in the current project

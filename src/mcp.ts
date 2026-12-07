@@ -39,6 +39,7 @@ import {
   MAX_USER_QUOTE_CHARS,
 } from './direct-save.js';
 import { getActiveSpacesForProject, getDefaultSpace, isDefaultSpace } from './spaces.js';
+import { refreshInlineIndexBlocksForProjects } from './engine-blocks.js';
 import { syncProjectOnMcpStart } from './project-index.js';
 import { loadAllScopes, LoadedAllScopes, resolveProjectRoot } from './store.js';
 import {
@@ -75,6 +76,9 @@ import {
 
 /** 09 FR-06: identifier the Codex block asks for once per session inside a Git repository. */
 export const PROJECT_INDEX_ID = 'index:project';
+/** 14 FR-04: unlisted (search-only) rules belong to no category, so a missing rule needs a search. */
+export const CATEGORY_SEARCH_NOTE =
+  'Rules not listed in the startup index are in no category. If the rule you need is not in these lists, run memory_search with its exact system and operation.';
 
 type ToolResponse = { content: { type: 'text'; text: string }[]; isError?: boolean };
 
@@ -184,7 +188,7 @@ export const MCP_TOOLS = [
     name: 'memory_search',
     description:
       'Search or list memory entries across active spaces and the current project by keywords. Returns up to 8 matches (total_matches says how many matched); the best match carries its body when it is short, otherwise fetch it with memory_get. Matching categories (up to 3) appear separately and open via memory_get using their cat: identifier. Empty query lists active entries. ' +
-      'For several topics at once, pass up to 20 short queries in "queries": you get each matching entry once (id and summary, no body) in "entries", and one group per query listing its matches by "ref" in rank order (up to 20 per query by default). When a group says has_more, more matches exist: call again with queries: [that query] and offset: next_offset. Fetch the bodies you need with one memory_get call. ' +
+      `For several topics at once, pass up to 20 short queries in "queries", one per rule you need: you get each matching entry once in "entries", and one group per query listing its matches by "ref" in rank order (up to ${DEFAULT_MULTI_QUERY_LIMIT} per query by default). The top matches of each query already carry their body when it is short; fetch with memory_get only the bodies that are missing. When a group says has_more, more matches exist: call again with queries: [that query] and offset: next_offset. ` +
       'If the top results do not fit, search again in other words: the system or area name plus a likely rule word.',
     inputSchema: {
       type: 'object',
@@ -195,7 +199,7 @@ export const MCP_TOOLS = [
           items: { type: 'string' },
           minItems: 1,
           // 12 FR-01: no maxItems; the cap counts unique queries, which only the server can check.
-          description: `Several keyword queries (1-${MAX_SEARCH_QUERIES} unique, each at most ${MAX_QUERY_LENGTH} characters) answered in one call with summaries only.`,
+          description: `Several keyword queries (1-${MAX_SEARCH_QUERIES} unique, each at most ${MAX_QUERY_LENGTH} characters) answered in one call; the top matches carry short bodies.`,
         },
         space: { type: 'string', description: 'Limit results to one active space by name (e.g. "personal", "acme").' },
         scope: {
@@ -360,6 +364,9 @@ export class FaberMemoryMcpServer {
     if (projSync.warnings.length > 0) {
       this.startupWarnings.push(...projSync.warnings);
     }
+    // 14 FR-01: a fresh clone with enabled spaces is listed in the Codex block from the next session on.
+    const codexBlock = refreshInlineIndexBlocksForProjects(config, { homeDir: this.homeDir });
+    this.startupWarnings.push(...codexBlock.warnings);
   }
 
   /** 11 FR-05 (DEP-05): ask the client for its workspace roots. */
@@ -525,9 +532,10 @@ export class FaberMemoryMcpServer {
   }
 
   /**
-   * 12 FR-01 / FR-02: answer several queries in one call. Each entry appears once in `entries`
-   * (summary only, no body); each group lists one page of its matches by `ref` in rank order and
-   * says through `has_more` / `next_offset` when more matches exist.
+   * 12 FR-01 / FR-02, 14 FR-02: answer several queries in one call. Each entry appears once in
+   * `entries`; the top matches of each query carry their short body (09 FR-05 rule), at most once
+   * per response. Each group lists one page of its matches by `ref` in rank order and says through
+   * `has_more` / `next_offset` when more matches exist.
    */
   private multiQuerySearch(
     loaded: LoadedAllScopes,
@@ -538,22 +546,22 @@ export class FaberMemoryMcpServer {
   ): { content: { type: 'text'; text: string }[] } {
     const t0 = performance.now();
     const entries: (SearchResultItem & { ref: string })[] = [];
-    const seen = new Set<string>();
+    const byRef = new Map<string, SearchResultItem & { ref: string }>();
     const groups = queries.map((q) => {
-      const { results, totalMatches } = this.index.searchWithTotal(q, {
-        ...filters,
-        limit,
-        offset,
-        inlineBodies: false,
-      });
+      const { results, totalMatches } = this.index.searchWithTotal(q, { ...filters, limit, offset });
       this.attachLeafPaths(results);
       const refs: string[] = [];
       for (const r of results) {
         const ref = searchResultRef(r);
         refs.push(ref);
-        if (!seen.has(ref)) {
-          seen.add(ref);
-          entries.push({ ref, ...r });
+        const existing = byRef.get(ref);
+        if (!existing) {
+          const entry = { ref, ...r };
+          byRef.set(ref, entry);
+          entries.push(entry);
+        } else if (r.body !== undefined && existing.body === undefined) {
+          // 14 FR-02: a later query's top match brings the body; it still appears once.
+          existing.body = r.body;
         }
       }
       const categories = searchCategories(q, this.lastSpaceTrees, {
@@ -846,6 +854,7 @@ export class FaberMemoryMcpServer {
                 ...(categoriesFound.length > 0 ? { categories: categoriesFound } : {}),
                 not_found: notFound,
                 warnings,
+                ...(categoriesFound.length > 0 ? { category_note: CATEGORY_SEARCH_NOTE } : {}),
               },
               null,
               2,

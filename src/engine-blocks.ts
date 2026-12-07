@@ -2,15 +2,18 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { getCompiledL0Path } from './config.js';
 import {
   BLOCK_END,
   BLOCK_START,
+  EngineBlockContext,
   EngineName,
   EngineSpec,
   getEngineSpecs,
   instructionSizeWarning,
 } from './engines.js';
 import { engines as historyEngines, historyKeep, InstructionHistory, withHistoryLock } from './instruction-history.js';
+import { projectFoldersWithEnabledSpaces } from './spaces.js';
 import { UserConfig } from './types.js';
 
 /**
@@ -29,6 +32,11 @@ export function resolveEngineUserHome(homeDir: string, explicit?: string): strin
 /** Engines whose managed block holds the compiled startup index (09 FR-06). */
 export function inlineIndexEngines(): EngineSpec[] {
   return Object.values(getEngineSpecs()).filter((s) => s.inlineIndex && s.instructionFile && s.renderBlock);
+}
+
+/** 14 FR-01: what an engine block depends on besides the compiled index. */
+export function engineBlockContext(config?: UserConfig | null): EngineBlockContext {
+  return { projectFolders: config ? projectFoldersWithEnabledSpaces(config) : [] };
 }
 
 /** Replaces the first managed block, leaving every other byte as it is; null when there is no block. */
@@ -91,7 +99,7 @@ export function refreshInlineIndexBlocks(
       results.push({ engine: spec.name, filePath, state: 'no-file' });
       continue;
     }
-    const block = spec.renderBlock!(compiledL0Path, compiledL0Text);
+    const block = spec.renderBlock!(compiledL0Path, compiledL0Text, engineBlockContext(options.config));
     const after = replaceManagedBlockExact(before, block);
     if (after === null) {
       results.push({ engine: spec.name, filePath, state: 'no-block' });
@@ -115,6 +123,22 @@ export function refreshInlineIndexBlocks(
     }
   }
   return { results, warnings };
+}
+
+/**
+ * 14 FR-01: rewrites the inlined blocks from the current compiled index after the set of
+ * project folders with enabled spaces changed (space enable/disable, MCP server start).
+ * No compiled index yet: nothing to rewrite.
+ */
+export function refreshInlineIndexBlocksForProjects(
+  config: UserConfig,
+  options: { homeDir: string; userHome?: string },
+): { results: InlineBlockRefresh[]; warnings: string[] } {
+  const userHome = resolveEngineUserHome(options.homeDir, options.userHome);
+  const l0Path = getCompiledL0Path(options.homeDir);
+  if (!userHome || !fs.existsSync(l0Path)) return { results: [], warnings: [] };
+  const l0Text = fs.readFileSync(l0Path, 'utf8');
+  return refreshInlineIndexBlocks(l0Path, l0Text, { homeDir: options.homeDir, userHome, config });
 }
 
 function writeWithHistory(

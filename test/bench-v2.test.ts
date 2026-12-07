@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { assertProfile, profile, verifyOfflineRequest } from '../bench/codex-session.js';
 import { HomeGuard, snapshotHome } from '../bench/guard.js';
 import { cell, compareFlatAndTreeTargets, core, coreStops, createLedger, createRunDirectory, executePlan, FULL_SESSION_LIMIT, fullRemaining, scoreNewChat, scoreNoise, scoreSpaces, summarizeScaleStrata, treeBuildSessionBudget } from '../bench/pilot-plan.js';
-import { noiseRule, scalePrompt, scoreArtifact } from '../bench/pilot-scenarios.js';
+import { noiseRule, scalePrompt, scoreArtifact, spaceRules } from '../bench/pilot-scenarios.js';
 import { loadPublished, resolvePublishedFile, VERSION } from '../bench/published.js';
 import { buildScaleCorpus } from '../bench/scale-fixture.js';
 import * as compiler from '../src/compiler.js';
@@ -309,13 +309,21 @@ test('wire-check: empty Markdown does not false-match layout A or C, and B2 requ
   assert.throws(() => verifyOfflineRequest(JSON.stringify(b2Payload), 'A', rules), /layout mismatch for A/);
 });
 
-test('S-noise system key is disjoint from the 300-rule scale corpus and S-scale requests bare profile IDs', () => {
+test('S-noise and S-spaces rule keywords are disjoint from the 300-rule scale corpus and S-scale requests bare profile IDs', () => {
   const entries = buildScaleCorpus(300, config.defaultConfig().tokenBudget, { compiler, config, frontmatter }, true);
   assert.equal(entries.length, 300);
   assert.equal(
     entries.some((entry) => entry.id.startsWith(`${noiseRule.key}-`) || entry.tags.includes(noiseRule.key)),
     false,
   );
+  const spaceWords = [...spaceRules.project.label.split(' '), ...spaceRules.global.label.split(' ')];
+  for (const word of spaceWords) {
+    assert.equal(
+      entries.some((entry) => entry.id.split('-').includes(word) || entry.tags.some((t) => t === word || t.startsWith(word) || word.startsWith(t))),
+      false,
+      `Expected S-spaces word "${word}" to be disjoint from scale corpus`,
+    );
+  }
   assert.match(scalePrompt, /only the configuration profile ID/i);
 });
 

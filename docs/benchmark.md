@@ -4,9 +4,9 @@
 
 Run on 2026-12-06 against published `@fabersep/memory@0.9.1` (installed into an isolated temporary prefix) using `codex-cli 0.173.0` with `gpt-6-luna` at Standard speed and low effort. Offline preflight (21/21 cells) and `--wire-check` (A, C, and B2 loopback probes) passed with zero live sessions before starting the live full matrix.
 
-- **Sessions used:** 70 / 80 (49 task sessions + 21 product tree-build sessions; 0 invalid sessions; real-home guard reported 0 file modifications).
+- **Sessions used:** 70 / 80 (49 task sessions + 21 product tree-build sessions; 0 invalid sessions; real-home guard reported 0 file modifications). Two earlier failed attempts (51 sessions from an invalid stale-dist `0.8.0` invocation and 5 sessions from the collision-stopped `0.9.1` attempt; 56 sessions total) were archived outside the repository before starting this clean `0.9.1` run.
 - **Core block:** **Passed.** All three core `C` cells (`S-new-chat-300-C`, `S-scale-300-C`, `S-spaces-300-C`) passed; all three `A` controls failed as expected.
-- **STR-22 (1,000-rule product tree build):** **Passed.** Built through the product pipeline (`faber-memory tree build`) with `995 / 995` listed `l0: line` entries covered (100% of listed entries in the 1,000-rule synthetic store; the remaining 5 timeout entries are intentionally `l0: none` search-only), `warnings: []`, 8 model calls, `109,969` input tokens (`62,720` cache-read, `47,249` uncached input), `8,191` output tokens, and `188.0 s` wall time. The subsequent `S-scale-1000-C-tree` task passed (`2/2` targets, `59,038` input tokens vs `71,173` flat).
+- **STR-22 (1,000-rule product tree build):** **Passed.** Built through the product pipeline (`faber-memory tree build`, 90-second per-call timeout) with `995 / 995` listed `l0: line` entries covered (100% of listed entries in the 1,000-rule synthetic store; the remaining 5 timeout entries are intentionally `l0: none` search-only), `warnings: []`, 8 model calls, `109,969` input tokens (`62,720` cache-read, `47,249` uncached input), `8,191` output tokens, and `188.0 s` wall time. The subsequent `S-scale-1000-C-tree` task passed (`2/2` targets, `59,038` input tokens vs `71,173` flat).
 - **Native memory (`B`):** `unavailable` (`No verified native seeding and retrieval path`).
 - **Full-Markdown cap (`B2` at 1,000 rules):** `S-scale-1000-B2` is `unavailable` (`Codex instruction document cap`).
 
@@ -63,8 +63,9 @@ At both 300 and 1,000 rules, `C` flat and `C` tree placed the two target rules i
 
 ### Harness notes
 
-- **Disjoint `S-spaces` rule label:** An earlier 0.9.1 attempt stopped at `S-spaces-300-C` because the project-only rule label (`ledger export`) overlapped with the synthetic `exports` system in the 300-rule scale corpus, causing the model in Project Y to fill `"ledger"` from `scale:exports-retention` even though space isolation had zero leaks. Renaming the synthetic project rule to `ledger folio` eliminated the corpus collision without changing any product code.
-- **100-rule product tree build:** Failed after 8 calls (`status: unavailable`, `S-scale-100-C-tree` reported `unpaired`), while the 300-rule (`295/295`) and 1,000-rule (`995/995`) product tree builds passed with zero warnings.
+- **Disjoint `S-spaces` rule label (owner-approved under protocol v2):** An earlier `0.9.1` attempt stopped at `S-spaces-300-C` because the project-only rule label (`ledger export`) overlapped with the synthetic `exports` system in the 300-rule scale corpus, causing the model in Project Y to fill `"ledger"` from `scale:exports-retention` even though space isolation had zero leaks. Renaming the synthetic project rule to `ledger folio` eliminated the corpus collision without changing any product code.
+- **100-rule product tree build (product defect):** Failed after 8 calls (`status: unavailable`, `S-scale-100-C-tree` reported `unpaired`). Failure category: `Step 3b MERGE_SMALL_LEAF` merged 10 small leaves sequentially until call 8 exceeded `maxTitleLength` / `maxDescriptionLength` validation (the merge prompt omits those character limits). Tracked as a follow-up product fix; the 300-rule (`295/295`) and 1,000-rule (`995/995`) product tree builds passed with zero warnings.
+- **`S-scale-100-C` and `S-new-chat-20-C` misses (model filter choice, not a retrieval regression):** In both cells, the low-effort model passed `scope: "project"` to `memory_search` when prompted to apply "project rules", filtering out active `team` and `personal` spaces. Tracked as a follow-up MCP tool description improvement.
 - Raw transcripts, per-session manifests, and archived prior attempts are kept outside the repository. Cache writes, cash charges, and controlled cache reuse remain unverified.
 
 ## Protocol v2 pilot (0.8.0)

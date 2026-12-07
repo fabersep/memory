@@ -18,6 +18,7 @@ export const hash = (text: string) => createHash('sha256').update(text).digest('
 const taught = { label: 'pulse review', key: 'pulse', marker: 'quartz-lantern' };
 const projectRule = { label: 'ledger folio', key: 'ledger', marker: 'opal-birch' };
 const globalRule = { label: 'release review', key: 'release', marker: 'cedar-lens' };
+export const spaceRules = { project: projectRule, global: globalRule } as const;
 export const noiseRule = { label: 'beacon delivery', key: 'beacon', marker: 'obsolete-marble' } as const;
 const wrong = noiseRule;
 const correct = 'baseline-amber';

@@ -1,5 +1,41 @@
 # Benchmark results
 
+## Protocol v2 targeted run (0.10.1)
+
+Run on 2026-12-07 against published `@fabersep/memory@0.10.1` (installed into an isolated temporary prefix) using `codex-cli 0.173.0` with `gpt-6-luna` at Standard speed and low effort. Targeted filter: `--full --only S-scale-20,S-scale-100-C,S-scale-100-C-tree,S-scale-300-C,S-scale-300-C-tree,S-scale-1000`. Offline preflight (9/9 offline cell and tree-fixture checks) and `--wire-check` (A, C, and B2 loopback probes) passed with zero live sessions before starting live sessions.
+
+- **Sessions used:** 33 / 80 (10 valid task sessions + 23 product tree-build calls; 0 invalid sessions; real-home guard reported 0 file modifications; no stage stop). The prior `0.10.0` stage directory was archived outside the repository before starting this clean `0.10.1` run.
+- **Product tree builds (100, 300, and 1,000 rules): ALL PASSED.** Every product tree build completed with 100% coverage of listed `l0: line` entries and `warnings: []`. Compared with `0.10.0`, the 100-rule build dropped from 18 calls (`207,486` input tokens, `114.4 s`) to 2 calls (`23,986` input tokens, `19.0 s`, an 88% input-token reduction), the 300-rule build succeeded (`295 / 295`, 13 calls; previously failed in `0.10.0`), and the 1,000-rule STR-22 build succeeded (`995 / 995`, 8 calls, `108,913` input tokens, `168.0 s`).
+- **Realistic 20-rule `S-scale-20` (Feature 13 full-body L0 expansion):** All 20 entries used `l0: line` (no artificially forced `l0: none` targets). `S-scale-20-C` passed `2/2` targets in `38,354` input tokens (42% fewer than `0.10.0`'s `66,507`), versus `12,116` for `S-scale-20-B2` (`0` tool calls). `S-scale-20-C` made `0` search calls and `1` `memory_get` check for `index:project` before answering from the expanded startup entries.
+- **Scale outcomes:** `S-scale-100-C`, `S-scale-100-C-tree`, `S-scale-300-C`, `S-scale-300-C-tree`, and `S-scale-1000-C` all passed `2/2` targets. `S-scale-1000-B2` remained `unavailable` (Codex instruction document cap), and both `A` controls (`S-scale-20-A`, `S-scale-1000-A`) failed as expected. `S-scale-1000-C-tree` applied `1/2` targets: it retrieved `accounts-timeout` (`index-reachable`) from its tree category, then selected `billing-api-timeout` from the billing category instead of calling `memory_search` for the `l0: none` search-only `billing-timeout` rule (`0` search calls, `2` `memory_get` calls).
+- **Flat-vs-tree reachability:** All three sizes (`100`, `300`, `1,000`) were paired in the same run with identical reachability strata (`differingReachability: []`: `accounts-timeout` in `index-reachable`, `billing-timeout` in `search-only`). Native memory (`B`) remains unavailable (`No verified native seeding and retrieval path`).
+
+### Product tree build usage (reported separately)
+
+| Tree size | Status | Rendered mode | Coverage (listed `l0: line`) | Calls | Input tokens | Cache-read tokens | Uncached input tokens | Output tokens | Wall time |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | passed | `tree` | 95 / 95 | 2 | 23,986 | 17,920 | 6,066 | 546 | 19.0 s |
+| 300 | passed | `tree` | 295 / 295 | 13 | 154,578 | 116,480 | 38,098 | 3,687 | 118.4 s |
+| 1,000 (STR-22) | passed | `tree` | 995 / 995 | 8 | 108,913 | 71,680 | 37,233 | 6,812 | 168.0 s |
+
+### Per-cell outcomes and task token usage
+
+| Cell | Status | Sessions | Input tokens | Cache-read tokens | Uncached input tokens | Output tokens | Notes |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| `S-scale-300-C` (flat) | passed | 1 | 25,691 | 21,376 | 4,315 | 83 | 2/2 targets |
+| `S-scale-300-C-tree` | passed | 1 | 67,267 | 59,648 | 7,619 | 184 | 2/2 targets (`renderedMode: tree`) |
+| `S-scale-100-C` (flat) | passed | 1 | 69,562 | 58,112 | 11,450 | 174 | 2/2 targets |
+| `S-scale-100-C-tree` | passed | 1 | 67,926 | 56,192 | 11,734 | 203 | 2/2 targets (`renderedMode: tree`; 2% fewer input tokens than flat) |
+| `S-scale-20-C` (flat) | passed | 1 | 38,354 | 21,760 | 16,594 | 90 | 2/2 targets; realistic 20-rule `l0: line` store (Feature 13 full-body expansion; 1 `memory_get` check for `index:project`) |
+| `S-scale-20-B2` | passed | 1 | 12,116 | 8,960 | 3,156 | 21 | 2/2 targets (`full-file`, 0 tool calls) |
+| `S-scale-20-A` | expected control miss | 1 | 45,152 | 41,984 | 3,168 | 132 | Expected no-memory control (0/2 targets) |
+| `S-scale-1000-C` (flat) | passed | 1 | 40,141 | 25,472 | 14,669 | 125 | 2/2 targets |
+| `S-scale-1000-B2` | unavailable | 0 | — | — | — | — | Codex instruction document cap |
+| `S-scale-1000-A` | expected control miss | 1 | 46,036 | 33,024 | 13,012 | 192 | Expected no-memory control (0/2 targets) |
+| `S-scale-1000-C-tree` | failed | 1 | 60,966 | 47,488 | 13,478 | 144 | 1/2 targets (`index-reachable` applied; picked `billing-api-timeout` from category without searching for `search-only` `billing-timeout`) |
+
+Task session totals across the 10 valid sessions: `473,211` input tokens (`374,016` cache-read, `99,195` uncached input) and `1,348` output tokens. Raw transcripts and per-session manifests remain outside the repository. Cache writes, cash charges, and controlled cache reuse remain unverified.
+
 ## Protocol v2 full run (0.10.0)
 
 Run on 2026-12-07 against published `@fabersep/memory@0.10.0` using Codex `gpt-6-luna` at Standard speed and low effort. The full offline preflight (21/21 C cells, including the 100-, 300-, and 1,000-rule offline tree fixtures) and `--wire-check` (A, C, and B2 loopback probes) passed before live sessions. The live run used 70 / 80 sessions: 46 valid task sessions and 24 product tree-build calls, with zero invalid sessions and no stage stop. Ten reservations remained when the planner left the 1,000-rule matched block unstarted.

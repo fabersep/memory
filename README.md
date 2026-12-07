@@ -102,11 +102,11 @@ A server only reads; you approve on your main machine. To move your list of spac
 
 ## What the benchmarks show
 
-In the 0.9.1 run, a full Markdown rules file at 1,000 rules hit Codex's instruction document cap. FaberSEP Memory built a tree covering all 995 entries listed for indexing (the other five are search-only), and the tree answered both test questions. It used 59,038 input tokens for those questions, 17% fewer than flat FaberSEP Memory (71,173 tokens).
+At 1,000 rules, a full Markdown rules file hits Codex's instruction document cap. In the 0.10.1 targeted run, flat FaberSEP Memory answered both test questions in 40,141 input tokens, and the product tree builder covered all 995 listed entries (the other five are search-only) with zero warnings in 8 calls. Across 100, 300, and 1,000 rules in 0.10.1, all three product tree builds passed with 100% listed-entry coverage and zero warnings (the 100-rule build took 2 calls and 23,986 input tokens, down 88% from 0.10.0), and both the 100-rule tree (67,926 vs 69,562 flat) and 300-rule tree (67,267) answered both test questions.
 
-At 300 rules, the 0.10.0 run's flat FaberSEP Memory setup passed the scale test and used 25,671 input tokens, 51% fewer than full Markdown (52,403). In the 0.9.1 run, space rules had zero leaks across the index, search, fetch and global views, and a staged rule stayed pending without becoming active, compiled or applied.
+At 300 rules, flat FaberSEP Memory answered both test questions in 25,691 input tokens in 0.10.1 (matching 0.10.0's 25,671 — 51% fewer than 0.10.0's full Markdown setup at 52,403). In the 0.10.0 and 0.9.1 full runs, space rules had zero leaks across the index, search, fetch and global views, and a staged rule stayed pending without becoming active, compiled or applied.
 
-There are limits. In the 0.10.0 run's 20-rule scale test, plain Markdown used 24,321 input tokens versus 66,507 for flat FaberSEP Memory, about 2.7 times as many. The 1,000-rule result and successful 300-rule tree are from 0.9.1; the 0.10.0 run's 300-rule tree did not produce an approved tree, and its 1,000-rule test was not run. Each result is from one full run per version, using Codex gpt-6-luna at low effort; these were not repeated (N=1 per version). [Method and full results](docs/benchmark.md)
+There are limits. At 20 rules, plain Markdown is still cheaper: in the 0.10.1 realistic 20-rule test (where full-body index expansion brought FaberSEP Memory down 42% from 66,507 in 0.10.0 to 38,354 input tokens), plain Markdown used 12,116 input tokens. At 1,000 rules, the tree setup answered both questions in 0.9.1 (59,038 input tokens, 17% fewer than 0.9.1 flat's 71,173), while in 0.10.1 it missed the search-only billing rule (1/2) after picking a similarly named billing rule from its category without running a search. Each result is from one run per version (N=1) using Codex gpt-6-luna at low effort. [Method and full results](docs/benchmark.md)
 
 ---
 

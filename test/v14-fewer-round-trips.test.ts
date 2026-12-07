@@ -22,15 +22,30 @@ import {
   TREE_FILENAME,
   UserConfig,
 } from '../src/index.js';
-import { parseCliArgs, scaleIndexRows } from '../bench/codex-pilot.js';
+import { fileURLToPath } from 'node:url';
+import * as compiler from '../src/compiler.js';
+import * as configModule from '../src/config.js';
+import * as engines from '../src/engines.js';
+import * as frontmatter from '../src/frontmatter.js';
+import * as mcp from '../src/mcp.js';
+import {
+  antigravityProfile, antigravitySession, antigravityUsage, checkAntigravity, configureAntigravity, parseAntigravityEvents,
+  type AntigravityWorkspace,
+} from '../bench/antigravity-session.js';
+import {
+  antigravityMain, antigravityPlan, corpus, offlineArtifact, offlineSession, parseCliArgs, scaleIndexRows, unavailableCells,
+} from '../bench/codex-pilot.js';
+import { hash, runScenario, scalePrompt } from '../bench/pilot-scenarios.js';
+import { type PublishedMemory } from '../bench/published.js';
 import { readCodexRequestRecords } from '../bench/codex-session.js';
 import { cell, core, executePlan, filterPlan, fullRemaining, withRepeats } from '../bench/pilot-plan.js';
 import {
-  medianRange, parseCodexRequestRecords, renderScaleIndexTable, requestBudget, requestBudgetStatus, type ScaleIndexRow,
+  cachedInputTokens, medianRange, parseCodexRequestRecords, renderScaleIndexTable, renderUsageTable, requestBudget,
+  requestBudgetStatus, uncachedInputTokens, type ScaleIndexRow,
 } from '../bench/usage.js';
 import { commitMarkdownFile, git, makeTempDir, runCli } from './helpers.js';
 
-// Feature 14: fewer round-trips per task (FRT-01..FRT-39 except the live FRT-30/FRT-31 and the Antigravity FRT-27..FRT-29).
+// Feature 14: fewer round-trips per task (FRT-01..FRT-39 except the live FRT-30/FRT-31).
 
 // ---------------------------------------------------------------------------------------------
 // Group A: Codex project-index instruction (FR-01)
@@ -547,4 +562,160 @@ test('FRT-23b: an unreadable Codex log gives n/a request records instead of an e
   fs.rmSync(log);
   fs.mkdirSync(log); // a directory where the log file should be: reading it fails
   assert.equal(readCodexRequestRecords(home), null);
+});
+
+// ---------------------------------------------------------------------------------------------
+// Group F: Antigravity engine (FR-06). Offline: a fake launcher and fake agy output, no model session.
+
+const localMemory = {
+  compiler, config: configModule, engines, frontmatter, mcp,
+  metadata: { files: { cli: fileURLToPath(new URL('../src/cli.js', import.meta.url)) } },
+} as unknown as PublishedMemory;
+
+function agyStream(answer: string, options: { model?: string; cacheRead?: boolean } = {}): string {
+  const usage = (input: number, cache: number, output: number) => ({
+    input_tokens: input, output_tokens: output, thinking_tokens: 3, total_tokens: input + output,
+    ...(options.cacheRead === false ? {} : { cache_read_tokens: cache }),
+  });
+  return [
+    { event: 'init', conversation_id: 'c1', init: { model: options.model ?? antigravityProfile.model, tools: [] } },
+    { event: 'step_update', step_update: { step_index: 0, state: 'DONE', step_type: 'user_input' } },
+    { event: 'step_update', step_update: { step_index: 1, state: 'DONE', step_type: 'agent_response', usage: usage(1400, 0, 40) } },
+    { event: 'step_update', step_update: { step_index: 2, state: 'ACTIVE', step_type: 'tool', tool_name: 'mcp_faber-memory_memory_search' } },
+    { event: 'step_update', step_update: { step_index: 2, state: 'DONE', step_type: 'tool', tool_name: 'mcp_faber-memory_memory_search' } },
+    { event: 'step_update', step_update: { step_index: 3, state: 'ACTIVE', step_type: 'agent_response', text_delta: '{' } },
+    { event: 'step_update', step_update: { step_index: 3, state: 'DONE', step_type: 'agent_response', usage: usage(300, 1400, 20) } },
+    { event: 'result', result: { status: 'SUCCESS', response: answer, num_turns: 1, usage: usage(1700, 1400, 60) } },
+  ].map((event) => JSON.stringify(event)).join('\n') + '\n';
+}
+
+test('FRT-27: Antigravity scale cells run in an isolated home with the same task, check and accounting', () => {
+  const plan = antigravityPlan([]);
+  assert.deepEqual(plan.core, []);
+  assert.deepEqual(plan.remaining.flat().map(({ id }) => id).sort(), [
+    'S-scale-100-A', 'S-scale-100-B2', 'S-scale-100-C', 'S-scale-20-A', 'S-scale-20-B2', 'S-scale-20-C',
+  ]);
+  assert.deepEqual(antigravityPlan(['S-scale-20-C']).remaining.flat().map(({ id }) => id).sort(), ['S-scale-20-B2', 'S-scale-20-C']);
+  assert.throws(() => antigravityPlan(['S-scale-300']), /Unknown --only selector/);
+  assert.equal(parseCliArgs(['--package-prefix', '/tmp/p', '--engine', 'antigravity']).engine, 'antigravity');
+  assert.equal(parseCliArgs(['--package-prefix', '/tmp/p']).engine, 'codex');
+  assert.throws(() => parseCliArgs(['--package-prefix', '/tmp/p', '--engine', 'gemini']), /Usage:/);
+
+  const tmp = makeTempDir('faber-frt-agy-');
+  const realHome = path.join(tmp, 'real-home');
+  fs.mkdirSync(path.join(realHome, 'Library', 'Keychains'), { recursive: true });
+  const configure = (options: Parameters<typeof configureAntigravity>[0]) => configureAntigravity({ ...options, realHome });
+  const entries = corpus(localMemory, 20);
+  for (const setup of ['C', 'B2', 'A'] as const) {
+    const candidate = cell('S-scale', setup, 20);
+    const seen: Array<{ name: string; prompt: string; home: string; session: ReturnType<typeof antigravitySession> }> = [];
+    const root = fs.mkdtempSync(path.join(tmp, `${setup}-`));
+    const outcome = runScenario(candidate, root, '/usr/bin/false', localMemory, entries, (name, prepared, prompt) => {
+      const home = prepared.env.HOME;
+      assert.equal(home, root, 'HOME is the temporary root, never the real home');
+      assert.equal(fs.readlinkSync(path.join(home, 'Library', 'Keychains')), path.join(realHome, 'Library', 'Keychains'));
+      const gemini = path.join(home, '.gemini', 'GEMINI.md');
+      const mcpConfig = path.join(home, '.gemini', 'config', 'mcp_config.json');
+      if (setup === 'C') {
+        assert.match(fs.readFileSync(gemini, 'utf8'), new RegExp(BLOCK_START));
+        const servers = JSON.parse(fs.readFileSync(mcpConfig, 'utf8')).mcpServers;
+        assert.deepEqual(Object.keys(servers), ['faber-memory']);
+        assert.equal(servers['faber-memory'].env.FABER_MEMORY_HOME, prepared.env.FABER_MEMORY_HOME);
+      } else {
+        assert.equal(fs.existsSync(gemini), false);
+        assert.equal(fs.existsSync(mcpConfig), false);
+      }
+      assert.equal(fs.existsSync(path.join(prepared.workspace, 'AGENTS.md')), setup === 'B2');
+      const evidence = fs.mkdtempSync(path.join(tmp, 'evidence-'));
+      const answer = offlineArtifact(name, prepared, localMemory, setup);
+      const session = antigravitySession(prepared as AntigravityWorkspace, prompt, evidence, (executable, args, options) => {
+        assert.equal(executable, '/usr/bin/false');
+        assert.equal(args[args.indexOf('--model') + 1], antigravityProfile.model);
+        assert.equal(args[args.indexOf('--output-format') + 1], 'stream-json');
+        assert.equal(options.env.HOME, root);
+        return { status: 0, stdout: agyStream(answer), stderr: '' };
+      });
+      seen.push({ name, prompt, home, session });
+      return session;
+    }, undefined, configure);
+    assert.equal(outcome.status, 'passed', `${candidate.id}: ${outcome.reason}`);
+    assert.deepEqual(seen.map(({ name }) => name), ['scale-task']);
+    assert.equal(seen[0].prompt, scalePrompt, 'the same task as the Codex cells');
+    assert.equal(outcome.taskHash, hash(scalePrompt));
+    const { session } = seen[0];
+    assert.equal(session.state, 'valid');
+    assert.equal(session.requests, 2, 'two finished model steps');
+    assert.equal(session.toolCalls, 1);
+    assert.equal(session.memoryCalls, 1);
+    assert.equal(session.searched, true);
+    assert.deepEqual(session.usage, { input_tokens: 3100, cached_input_tokens: 1400, output_tokens: 60, reasoning_output_tokens: 3 });
+    assert.equal(uncachedInputTokens(session.usage), 1700);
+  }
+  // A wrong answer fails the same check as on Codex.
+  const failed = runScenario(cell('S-scale', 'A', 20), fs.mkdtempSync(path.join(tmp, 'miss-')), '/usr/bin/false', localMemory, entries,
+    () => ({ ...offlineSession('{"accounts":"x","billing":"y"}') }), undefined, configure);
+  assert.equal(failed.status, 'failed');
+  // Other scenarios are not run on Antigravity.
+  assert.equal(runScenario(cell('S-new-chat', 'C', 20), tmp, '/usr/bin/false', localMemory, entries,
+    () => assert.fail('no session'), undefined, configure).status, 'unavailable');
+  // The scale index carries no Codex request budget for Antigravity rows.
+  const results = [{ ...cell('S-scale', 'C', 20), status: 'passed' as const }];
+  const sessions = [{ cell: 'S-scale-20-C', id: 'S-scale-20-C-scale-task', usage: null, state: 'valid', elapsedMs: 1, requests: 3, toolCalls: 2 }];
+  assert.equal(scaleIndexRows(results, sessions, false).rows[0].budget, undefined);
+  assert.equal(scaleIndexRows(results, sessions).rows[0].budget, 'failed');
+  // A session on another model is not valid.
+  const evidence = fs.mkdtempSync(path.join(tmp, 'profile-'));
+  const prepared = configureAntigravity({ executable: '/usr/bin/false', root: fs.mkdtempSync(path.join(tmp, 'p-')), workspace: tmp,
+    memoryHome: tmp, memory: localMemory, realHome });
+  assert.equal(antigravitySession(prepared, 'x', evidence,
+    () => ({ status: 0, stdout: agyStream('{}', { model: 'gemini-4-neon-high' }), stderr: '' })).state, 'invalid-profile');
+});
+
+test('FRT-28: missing or signed-out Antigravity marks every cell unavailable before any session', async () => {
+  const tmp = makeTempDir('faber-frt-agy-');
+  assert.deepEqual(checkAntigravity(null, tmp), { available: false, reason: 'Antigravity (agy) is not installed' });
+  const signedOut = checkAntigravity('/usr/bin/false', tmp, (args) => args[0] === '--version'
+    ? { status: 0, stdout: '1.5.25\n', stderr: '' }
+    : { status: 0, stdout: 'Fetching available models...\nError: Please sign in to view available models.\n', stderr: '' }, tmp);
+  assert.deepEqual(signedOut, { available: false, reason: 'Antigravity (agy) is not signed in' });
+  const signedIn = checkAntigravity('/usr/bin/false', tmp, (args) => args[0] === '--version'
+    ? { status: 0, stdout: '1.5.25\n', stderr: '' }
+    : { status: 0, stdout: `Fetching available models...\n${antigravityProfile.model}\tGemini 4 Hydrogen (Low)\n`, stderr: '' }, tmp);
+  assert.deepEqual(signedIn, { available: true, cliVersion: 'agy 1.5.25' });
+
+  // With agy missing from PATH, the run reports every planned cell unavailable and starts no session.
+  const printed: string[] = [];
+  const log = console.log;
+  const pathBefore = process.env.PATH;
+  process.env.PATH = fs.mkdtempSync(path.join(tmp, 'empty-path-'));
+  console.log = (text: string) => printed.push(text);
+  try {
+    await antigravityMain(parseCliArgs(['--package-prefix', '/nonexistent', '--engine', 'antigravity', '--live']));
+  } finally {
+    console.log = log;
+    process.env.PATH = pathBefore;
+  }
+  const report = JSON.parse(printed.join('\n'));
+  assert.equal(report.liveSessions, 0);
+  assert.equal(report.results.length, 6);
+  assert.ok(report.results.every((r: { status: string; reason: string }) =>
+    r.status === 'unavailable' && r.reason === 'Antigravity (agy) is not installed'));
+  assert.equal(unavailableCells([cell('S-scale', 'C', 20)], 'x')[0].status, 'unavailable');
+});
+
+test('FRT-29: unreported Antigravity cache-read input is n/a, never 0', () => {
+  const usage = antigravityUsage({ input_tokens: 1200, output_tokens: 40 });
+  assert.equal(cachedInputTokens(usage), null);
+  assert.equal(uncachedInputTokens(usage), null);
+  assert.equal(usage?.input_tokens, null);
+  assert.equal(usage?.output_tokens, 40);
+  const row = renderUsageTable([{ id: 'S-scale-20-C-scale-task', usage }]).split('\n')[2];
+  assert.equal(row, '| S-scale-20-C-scale-task | n/a | n/a | n/a | 40 |');
+  const parsed = parseAntigravityEvents(agyStream('{}', { cacheRead: false }));
+  assert.equal(parsed.requestRecords?.requests, 2);
+  assert.ok(parsed.requestRecords?.usage.every((u) => cachedInputTokens(u) === null && uncachedInputTokens(u) === null));
+  // Without per-request records the request count is n/a, not an estimate.
+  const bare = parseAntigravityEvents(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: '{}' } }));
+  assert.equal(bare.requestRecords, null);
+  assert.equal(antigravityUsage(undefined), null);
 });

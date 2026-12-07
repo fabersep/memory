@@ -105,3 +105,14 @@ exit 0
 
   return { bareDir, seedDir };
 }
+
+/**
+ * 13 FR-05: tests that assert the one-line flat output turn full-body expansion off in
+ * config.json (written by `setup`), since expansion is on by default.
+ */
+export function disableL0Expand(homeDir: string): void {
+  const cfgPath = path.join(homeDir, 'config.json');
+  const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as Record<string, unknown>;
+  cfg.l0Expand = false;
+  fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2) + '\n');
+}

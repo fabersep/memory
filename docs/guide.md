@@ -396,7 +396,11 @@ This repository follows the [FaberSEP Spec](https://github.com/fabersep/spec) st
 
 ## Category tree index
 
-When a store's listed entries fit the flat budget (`tokenBudget`, default 1,500 estimated tokens), the startup index stays in **flat mode** with one line per listed entry. When listed entries exceed the flat budget:
+When a store's listed entries fit the flat budget (`tokenBudget`, default 1,500 estimated tokens), the startup index stays in **flat mode** with one line per listed entry. 
+
+**Whole entries in a small store.** In flat mode, the budget the lines leave unused is filled with whole entries: walking spaces in section order and entries by identifier, each `line` or `always` entry whose whole text still fits is shown in full (heading, type and body, like an `l0: body` entry), and an entry that does not fit stays one line. A store of about 20 short rules then needs no tool calls at all; as it grows, entries turn back into lines step by step. `compile` prints how many entries were shown whole in the global index and in the current project's index. To keep one line per entry, set `"l0Expand": false` in `config.json`; any other non-boolean value is ignored (with a `doctor` warning). Stores past the flat budget are not affected.
+
+When listed entries exceed the flat budget:
 
 - **Without a tree:** `compile` still succeeds, prints pinned entries plus as many listed lines as fit in identifier order, writes the closing line (`Some entries are not listed here; use memory_search for anything not covered above.`), and warns with the omitted count. At 80% of the flat budget with no tree, `compile`, `doctor`, and `approve` warn and suggest `faber-memory tree build`.
 - **With a committed `memory-tree.json`:** the space switches to **tree mode**. Pinned entries (`always` and `body`) stay in the flat budget; categories, always-open blocks, unplaced entries, and the guidance line use the separate tree slice (`treeBudget`, default 1,500, allowed 500–4,000). Agents open categories with `memory_get` using `cat:<space>:<slug>` identifiers, and `memory_search` also searches category titles and descriptions.

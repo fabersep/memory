@@ -9,7 +9,7 @@ import { createProposal, listAllProposals } from '../src/proposals.js';
 import { startWebServer } from '../src/web.js';
 import { getWebClientJs } from '../src/web-assets.js';
 import * as vm from 'node:vm';
-import { CLI_BIN, commitMarkdownFile, createBareRemoteWithMain, git, makeTempDir, runCli } from './helpers.js';
+import { CLI_BIN, commitMarkdownFile, createBareRemoteWithMain, disableL0Expand, git, makeTempDir, runCli } from './helpers.js';
 
 function rawHttpRequest(options: {
   port: number;
@@ -66,6 +66,7 @@ function setupPersonalEnv(): { tmp: string; homeDir: string; personalDir: string
   const personalDir = path.join(tmp, 'personal');
   const res = runCli(['setup', personalDir], { homeDir });
   assert.equal(res.status, 0, res.stderr);
+  disableL0Expand(homeDir);
   return { tmp, homeDir, personalDir };
 }
 

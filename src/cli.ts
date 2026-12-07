@@ -4,7 +4,7 @@ import { withHistoryLock } from './instruction-history.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as readline from 'node:readline';
-import { compileGlobalL0 } from './compiler.js';
+import { compileGlobalL0, compileProjectIndex } from './compiler.js';
 import {
   generateUuid,
   getCompiledL0Path,
@@ -81,6 +81,7 @@ import {
   findSpaceByName,
   formatSpaceList,
   getDefaultSpace,
+  getProjectEnabledSpacesInSectionOrder,
   getSpaceDisplayName,
   getSpaces,
   isDefaultSpace,
@@ -962,20 +963,29 @@ async function main(): Promise<number> {
       for (const e of res.errors) printErrorWithHelp(e);
       return 1;
     }
+    const whole = formatWholeCount(res.expandedCount ?? 0);
     if (checkOnly) {
       console.log(
         c.green(
-          `OK: compile --check passed (${res.estimatedTokens}/${res.budget} estimated tokens).`,
+          `OK: compile --check passed (${res.estimatedTokens}/${res.budget} estimated tokens; ${whole} in the global index).`,
         ),
       );
     } else {
       console.log(
         c.green(
-          `Compiled L0 to ${res.outputPath} (${res.estimatedTokens}/${res.budget} estimated tokens).`,
+          `Compiled L0 to ${res.outputPath} (${res.estimatedTokens}/${res.budget} estimated tokens; ${whole} in the global index).`,
         ),
       );
       if (res.migrationNote) {
         console.log(c.cyan(res.migrationNote));
+      }
+    }
+    // 13 FR-04: the current project's index, when there is one; other refreshed projects are not reported.
+    const projRes = resolveProjectRoot(undefined, process.cwd());
+    if (projRes.projectId && getProjectEnabledSpacesInSectionOrder(config, projRes.projectId).length > 0) {
+      const proj = compileProjectIndex(config, projRes.projectId);
+      if (proj.ok) {
+        console.log(c.green(`Project index: ${formatWholeCount(proj.expandedCount ?? 0)}.`));
       }
     }
     return 0;
@@ -1948,3 +1958,8 @@ main()
     printErrorWithHelp(err instanceof Error ? err.message : String(err));
     process.exit(1);
   });
+
+/** 13 FR-04: "19 entries shown whole" for the compile summary. */
+function formatWholeCount(count: number): string {
+  return `${count} entr${count === 1 ? 'y' : 'ies'} shown whole`;
+}

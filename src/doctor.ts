@@ -1,7 +1,7 @@
 import { engines, InstructionHistory } from './instruction-history.js';
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
-import { estimateTokens, renderSpacesIndex } from './compiler.js';
+import { estimateTokens, isL0ExpandEnabled, renderSpacesIndex } from './compiler.js';
 import { getCompiledL0Path, getConfigPath, getHomeDir, loadConfig } from './config.js';
 import { getDefaultBranch, getHeadSha, getUncommittedFiles, gitSync, hasRemote, isGitRepo, readHeadFile } from './git.js';
 import { scanHygiene } from './hygiene.js';
@@ -209,6 +209,18 @@ export function runDoctor(options: {
     }
   }
 
+  // 13 FR-04 / PLE-14: a non-boolean l0Expand is ignored by compile (default on); say so here.
+  if (config) {
+    const rawExpand = readRawConfigField(cfgPath, 'l0Expand');
+    if (rawExpand !== undefined && typeof rawExpand !== 'boolean') {
+      if (configStatus !== 'FAIL') configStatus = 'WARN';
+      configDetails.push(
+        `Setting l0Expand is ${JSON.stringify(rawExpand)}, not true or false; compile uses the default (true).`,
+      );
+      if (!configHint) configHint = 'Set "l0Expand" in config.json to true or false, or remove it.';
+    }
+  }
+
   checks.push({
     id: 'config-and-roots',
     name: 'Config & Git roots',
@@ -254,7 +266,7 @@ export function runDoctor(options: {
         label: getSpaceDisplayName(space),
         entries: loaded.entries,
       })),
-      { budget: config.tokenBudget },
+      { budget: config.tokenBudget, expand: isL0ExpandEnabled(config) },
     );
 
     if (rendered.pinnedOverflow) {
@@ -914,4 +926,17 @@ export function formatDoctorReport(report: DoctorReport): string {
     `Summary: ${c.green(`${passCount} PASS`)} | ${c.yellow(`${warnCount} WARN`)} | ${c.red(`${failCount} FAIL`)}${report.strict ? ' (strict mode)' : ''}`,
   );
   return lines.join('\n');
+}
+
+/** Reads one top-level field of config.json as written, before loadConfig drops invalid values. */
+function readRawConfigField(cfgPath: string, field: string): unknown {
+  try {
+    const raw: unknown = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      return (raw as Record<string, unknown>)[field];
+    }
+  } catch {
+    // Unreadable or invalid JSON is already reported by the config check above.
+  }
+  return undefined;
 }

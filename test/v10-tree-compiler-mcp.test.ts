@@ -18,7 +18,8 @@ import {
   TREE_GUIDANCE_LINE,
   UserConfig,
 } from '../src/index.js';
-import { commitMarkdownFile, makeTempDir, runCli } from './helpers.js';
+import { commitMarkdownFile, makeTempDir, runCli,
+} from './helpers.js';
 
 function setupSpace(
   tmp: string,
@@ -172,7 +173,7 @@ test('CTI-010..CTI-021, CTI-192, CTI-204, CTI-205: flat mode overflow, fair spli
   }
 
   // CTI-011..CTI-016, CTI-192: three overflowing flat spaces share flat budget, closing line once, hidden count in warnings only
-  const cfg = makeConfig(homeDir, [personal, alpha, beta], { tokenBudget: 200 });
+  const cfg = makeConfig(homeDir, [personal, alpha, beta], { tokenBudget: 200, l0Expand: false });
   const comp = compileGlobalL0(cfg, { homeDir });
   assert.equal(comp.ok, true);
   assert.ok(comp.output!.trimEnd().endsWith(CLOSING_LINE));
@@ -220,10 +221,10 @@ test('CTI-010..CTI-021, CTI-192, CTI-204, CTI-205: flat mode overflow, fair spli
     writeEntry(p2.path, `e-${i}`, `Entry ${i} with enough words to use around twenty tokens each.`);
   }
   // Check exact token usage to set budget so usage is ~85%
-  const probeCfg = makeConfig(home2, [p2], { tokenBudget: 1500 });
+  const probeCfg = makeConfig(home2, [p2], { tokenBudget: 1500, l0Expand: false });
   const probe = compileGlobalL0(probeCfg, { homeDir: home2 });
   const tightBudget = Math.floor(probe.estimatedTokens / 0.85);
-  const warnCfg = makeConfig(home2, [p2], { tokenBudget: tightBudget });
+  const warnCfg = makeConfig(home2, [p2], { tokenBudget: tightBudget, l0Expand: false });
   const warnComp = compileGlobalL0(warnCfg, { homeDir: home2 });
   assert.ok(warnComp.warnings.some((w) => w.includes('faber-memory tree build')));
 

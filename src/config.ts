@@ -102,6 +102,7 @@ export function loadConfig(homeDir = getHomeDir()): UserConfig {
         : DEFAULT_SIMILARITY_THRESHOLD,
     ...(typeof raw.similarityHintFloor === 'number' ? { similarityHintFloor: raw.similarityHintFloor } : {}),
     ...(typeof raw.directUserSave === 'boolean' ? { directUserSave: raw.directUserSave } : {}),
+    ...(typeof raw.l0Expand === 'boolean' ? { l0Expand: raw.l0Expand } : {}),
     ...(raw.history !== undefined ? { history: raw.history } : {}),
     roots: raw.roots || {},
     ...(Array.isArray(raw.spaces) ? { spaces: raw.spaces } : {}),

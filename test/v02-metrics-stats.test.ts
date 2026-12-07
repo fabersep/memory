@@ -12,7 +12,7 @@ import {
 import { FaberMemoryMcpServer } from '../src/mcp.js';
 import { MCP_TOOLS } from '../src/mcp.js';
 import { estimateTokens } from '../src/compiler.js';
-import { commitMarkdownFile, git, makeTempDir, runCli } from './helpers.js';
+import { commitMarkdownFile, disableL0Expand, git, makeTempDir, runCli } from './helpers.js';
 
 function setupPersonalRoot(baseDir: string, homeDir: string, userHome: string): string {
   const personalDir = path.join(baseDir, 'personal-mem');
@@ -251,6 +251,7 @@ test('02/AC-06: faber-memory stats reports cwd-independent team+personal corpus 
   const homeDir = path.join(tmp, 'home');
   const userHome = path.join(tmp, 'user');
   const personalDir = setupPersonalRoot(tmp, homeDir, userHome);
+  disableL0Expand(homeDir);
 
   const longBody = 'Detailed engineering guidance for production reliability. '.repeat(80);
   commitMarkdownFile(

@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { getCompiledL0Path, getHomeDir } from './config.js';
 import { compileGlobalL0 } from './compiler.js';
+import { engineBlockContext } from './engine-blocks.js';
 import { c, hr, shouldUseColor } from './ui.js';
 import { UserConfig } from './types.js';
 
@@ -290,7 +291,7 @@ export function planOrApplyInit(
         ? before !== null
           ? removeManagedBlock(before)
           : ''
-        : upsertManagedBlock(before || '', spec.renderBlock(compiledL0Path, compiledL0Text));
+        : upsertManagedBlock(before || '', spec.renderBlock(compiledL0Path, compiledL0Text, engineBlockContext(config)));
       if (!options.undo) {
         const sizeWarning = instructionSizeWarning(spec, filePath, after);
         if (sizeWarning) warnings.push(sizeWarning);

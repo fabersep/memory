@@ -148,7 +148,8 @@ test('STR-03: too many, blank or overlong queries are refused without partial re
 
 test('STR-04, STR-23: a group pages its matches and says when more exist; the next page has no repeats', () => {
   const { mcp } = storeWith(Array.from({ length: 25 }, (_, i) => [`orbit-${String(i + 1).padStart(2, '0')}`, `Orbit rule ${i + 1}`]));
-  const first = multi(mcp, { queries: ['orbit', 'absentword'] });
+  // 14 FR-03 changed the default page to 5; an explicit limit of 20 keeps this paging check.
+  const first = multi(mcp, { queries: ['orbit', 'absentword'], limit: 20 });
   const g = first.groups[0];
   assert.equal(g.refs.length, 20);
   assert.equal(g.total_matches, 25);
@@ -158,7 +159,7 @@ test('STR-04, STR-23: a group pages its matches and says when more exist; the ne
   assert.equal(empty.has_more, false);
   assert.equal('next_offset' in empty, false);
 
-  const second = multi(mcp, { queries: ['orbit'], offset: 20 });
+  const second = multi(mcp, { queries: ['orbit'], offset: 20, limit: 20 });
   const g2 = second.groups[0];
   assert.equal(g2.refs.length, 5);
   assert.equal(g2.total_matches, 25);
@@ -167,7 +168,8 @@ test('STR-04, STR-23: a group pages its matches and says when more exist; the ne
   assert.equal(new Set([...g.refs, ...g2.refs]).size, 25);
 });
 
-test('STR-05: multi-query answers list each entry once, with summary and no body', () => {
+// 14 FR-02 (FRT-08, FRT-11) amends STR-05: top matches now carry their short body, still once per entry.
+test('STR-05: multi-query answers list each entry once, with its summary', () => {
   const { mcp } = storeWith([
     ['alpha-only', 'Alpha deploy rule', { body: 'short' }],
     ['alpha-beta', 'Alpha and beta rule', { body: 'short' }],
@@ -178,10 +180,7 @@ test('STR-05: multi-query answers list each entry once, with summary and no body
   const refs = answer.entries.map((e) => e.ref);
   assert.equal(new Set(refs).size, refs.length);
   assert.deepEqual([...refs].sort(), ['personal:alpha-beta', 'personal:alpha-only', 'personal:beta-only', 'personal:gamma-only']);
-  for (const e of answer.entries) {
-    assert.ok(e.summary);
-    assert.equal('body' in e, false);
-  }
+  for (const e of answer.entries) assert.ok(e.summary);
   assert.ok(answer.groups[0].refs.includes('personal:alpha-beta'));
   assert.ok(answer.groups[1].refs.includes('personal:alpha-beta'));
   for (const g of answer.groups) for (const ref of g.refs) assert.ok(refs.includes(ref));

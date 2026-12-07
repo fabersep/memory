@@ -894,16 +894,17 @@ export function compileGlobalL0(
     );
 
     if (options.refreshEngineBlocks !== false) {
+      // 14 FR-01: prune deleted or reassigned folders first, so the Codex block lists only live ones.
+      const projRefreshed = refreshAllRememberedProjectIndexes(config, {
+        homeDir,
+        userHome: options.userHome,
+      });
       const userHome = resolveEngineUserHome(homeDir, options.userHome);
       if (userHome) {
         const refreshed = refreshInlineIndexBlocks(outputPath, output, { homeDir, userHome, config });
         engineWarnings = refreshed.warnings;
         warnings.push(...refreshed.warnings);
       }
-      const projRefreshed = refreshAllRememberedProjectIndexes(config, {
-        homeDir,
-        userHome: options.userHome,
-      });
       warnings.push(...projRefreshed.warnings);
     }
 

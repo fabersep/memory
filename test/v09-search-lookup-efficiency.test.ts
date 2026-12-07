@@ -386,14 +386,15 @@ function initCodex(f: { homeDir: string; userHome: string }, engines = 'codex'):
 }
 const listed: EntrySpec = { id: 'always-test', summary: 'Run tests before a merge', type: 'rule', l0: 'line' };
 
-test('SLE-22 + SLE-43: init writes the compiled index into the Codex block, with the project-index line', () => {
+// 14 FR-01 (FRT-01) amends SLE-43: without folders that have enabled spaces the Codex block has no project-index line.
+test('SLE-22 + SLE-43: init writes the compiled index into the Codex block, without a project-index line when no folder has enabled spaces', () => {
   const f = setup([listed]);
   initCodex(f);
   const block = blockOf(codexFile(f.userHome));
   assert.ok(block.includes(compiled(f.homeDir)));
   assert.ok(block.includes('`always-test`'));
   assert.ok(!block.includes('At session start, read'));
-  assert.ok(block.includes(PROJECT_INDEX_LINE));
+  assert.ok(!block.includes('index:project'));
   assert.ok(PROJECT_INDEX_LINE.includes('index:project'));
 });
 

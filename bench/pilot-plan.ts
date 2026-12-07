@@ -10,6 +10,8 @@ export interface Cell {
   size: number;
   mode: 'flat' | 'tree';
   sessions: number;
+  /** 14 FR-05: set on a repeat or budget rerun; names the cell it repeats. */
+  repeatOf?: string;
 }
 export interface Outcome {
   status: 'passed' | 'failed' | 'invalid' | 'unavailable' | 'unstarted';
@@ -99,11 +101,27 @@ export function filterPlan(
       );
     }
   }
-  const selected = (candidate: Cell) => selectors.some((selector) => matchesCellSelector(candidate, selector));
+  const picked = (candidate: Cell) => selectors.some((selector) => matchesCellSelector(candidate, selector));
+  // 14 FR-05: a selected scale C cell brings its same-size B2 baseline into the run.
+  const pairedB2 = (candidate: Cell) => candidate.scenario === 'S-scale' && candidate.setup === 'B2'
+    && activeCells.some((other) => other.scenario === 'S-scale' && other.setup === 'C' && other.size === candidate.size && picked(other));
+  const selected = (candidate: Cell) => picked(candidate) || pairedB2(candidate);
   return {
     core: coreBlock.filter(selected),
     remaining: laterBlocks.map((block) => block.filter(selected)).filter((block) => block.length > 0),
   };
+}
+
+/**
+ * 14 FR-05: runs every scale cell `repeats` times (default once). Each extra run is its own cell with a
+ * `-r<k>` suffix and `repeatOf` naming the original, placed right after it in the same block.
+ */
+export function withRepeats(blocks: readonly (readonly Cell[])[], repeats: number): Cell[][] {
+  if (!Number.isInteger(repeats) || repeats < 1) throw new Error('--repeat must be a whole number of at least 1');
+  return blocks.map((block) => block.flatMap((candidate) => candidate.scenario !== 'S-scale' ? [candidate]
+    : [candidate, ...Array.from({ length: repeats - 1 }, (_, i) => ({
+      ...candidate, id: `${candidate.id}-r${i + 2}`, repeatOf: candidate.id,
+    }))]));
 }
 
 export function createLedger(directory: string, limit = SESSION_LIMIT) {
@@ -154,8 +172,19 @@ export function executePlan(
   prepareTree: (size: number) => Outcome,
   coreBlock = core,
   laterBlocks = remaining,
+  /** 14 FR-05: true when a finished cell missed (or could not verify) its request budget. */
+  needsBudgetRerun: (result: Cell & Outcome) => boolean = () => false,
 ) {
   let stopped: string | undefined;
+  /** 14 FR-05: one rerun of a cell that missed its request budget, when a slot is left. */
+  const rerunForBudget = (candidate: Cell, result: Cell & Outcome) => {
+    if (result.stop || candidate.repeatOf !== undefined || !needsBudgetRerun(result)) return;
+    if (available() < candidate.sessions) return;
+    const rerun: Cell = { ...candidate, id: `${candidate.id}-rerun`, repeatOf: candidate.id };
+    const again = execute(rerun);
+    save({ ...rerun, ...again });
+    if (again.stop) stopped = again.reason ?? 'Stage stopped';
+  };
   const execute = (candidate: Cell) => {
     try {
       return run(candidate);
@@ -177,6 +206,8 @@ export function executePlan(
     save({ ...candidate, ...result });
     if (coreStops(candidate, result)) {
       stopped = `Core block stopped at ${candidate.id}: ${result.reason ?? result.status}`;
+    } else {
+      rerunForBudget(candidate, { ...candidate, ...result });
     }
   }
 
@@ -206,6 +237,7 @@ export function executePlan(
         : execute(candidate);
       save({ ...candidate, ...result });
       if (result.stop) stopped = result.reason ?? 'Stage stopped';
+      else rerunForBudget(candidate, { ...candidate, ...result });
     }
   }
   return stopped;

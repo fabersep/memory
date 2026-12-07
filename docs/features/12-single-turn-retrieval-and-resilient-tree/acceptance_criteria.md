@@ -20,7 +20,7 @@ last_updated: 2026-12-07
 | `STR-02` | `FR-01` | Edge Case | Combining `query` and `queries` deduplicates overlapping strings case-insensitively | `Pending` |
 | `STR-03` | `FR-01` | Error Handling | Oversized (>20 unique queries), blank, or >200-char query (including merged singular `query`) returns a clear validation error | `Pending` |
 | `STR-04` | `FR-01` | Edge Case | A query with more matches than the page size reports exact `total_matches`, `has_more`, and `next_offset` | `Pending` |
-| `STR-05` | `FR-02` | Happy Path | Multi-query `memory_search` returns `id` and `summary` only, each entry listed once, with zero inline bodies | `Pending` |
+| `STR-05` | `FR-02` | Happy Path | Multi-query `memory_search` returns `id` and `summary` only, each entry listed once, with zero inline bodies (amended by feature 14 `FRT-08`–`FRT-11`: top matches carry short bodies) | `Pending` |
 | `STR-06` | `FR-02` | Edge Case | Empty-query `memory_search` listing includes zero inline bodies | `Pending` |
 | `STR-07` | `FR-02` | Compatibility | Single-query `memory_search` keeps Feature 09's response shape; only `FR-04` changes its ranking | `Pending` |
 | `STR-08` | `FR-03` | Happy Path | `memory_get` accepts a singular `id` string for entries, project index, and categories, and its schema no longer requires `ids` | `Pending` |

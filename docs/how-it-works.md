@@ -80,7 +80,7 @@ A space that is enabled only in some projects must not appear in the global inde
 
 - **Claude Code:** a marked block in `<project>/CLAUDE.local.md`.
 - **Antigravity:** `<project>/.agents/rules/faber-memory-spaces.md`, loaded as an always-on rule.
-- **Codex and other tools:** the global block tells the agent to call `memory_get` with `index:project` once at the start of a session inside a Git repository.
+- **Codex and other tools:** the global block names the project folders that have enabled spaces and tells the agent to call `memory_get` with `index:project` once at the start of a session in one of them. With no such folder the block has no such instruction, so other sessions spend no extra call.
 
 The files are listed in the repository's `.git/info/exclude`, so `git status` stays clean, and a file you track in Git is never overwritten. A project is identified by its Git remote (HTTPS and SSH clones of the same repository count as one project), or by its folder when it has no remote. In a fresh clone the MCP server writes the files on its first start.
 

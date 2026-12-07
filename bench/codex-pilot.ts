@@ -4,11 +4,78 @@ import * as path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { configureCodex, executablePath, inspectCodex, officialSession, probeRequest, profile } from './codex-session.js';
 import { HomeGuard } from './guard.js';
-import { cell, compareFlatAndTreeTargets, core, createLedger, createRunDirectory, executePlan, filterPlan, FULL_SESSION_LIMIT, fullRemaining, remaining, SESSION_LIMIT, type Cell, type Outcome, type ScaleTargetResult } from './pilot-plan.js';
+import { cell, compareFlatAndTreeTargets, core, createLedger, createRunDirectory, executePlan, filterPlan, FULL_SESSION_LIMIT, fullRemaining, remaining, SESSION_LIMIT, withRepeats, type Cell, type Outcome, type ScaleTargetResult } from './pilot-plan.js';
 import { buildFrozenTree, buildProductTree, noiseRule, runScenario } from './pilot-scenarios.js';
 import { loadPublished, VERSION, type PublishedMemory } from './published.js';
 import { buildScaleCorpus, renderFullScaleInstructions, seedScaleStore } from './scale-fixture.js';
-import { renderUsageTable, sumUsage, uncachedInputTokens } from './usage.js';
+import {
+  medianRange, renderScaleIndexTable, renderUsageTable, requestBudget, requestBudgetStatus, sumUsage, uncachedInputTokens,
+  type ScaleIndexRow, type UsageTotals,
+} from './usage.js';
+
+type SessionRecord = {
+  cell: string; id: string; usage: Record<string, unknown> | null; state: string;
+  elapsedMs: number; requests: number | null; toolCalls: number;
+};
+
+/** 14 FR-05: a cell's model requests over its sessions; `null` when any session lacks request records. */
+function cellRequests(sessions: readonly SessionRecord[], cellId: string): number | null {
+  const own = sessions.filter(({ cell: id }) => id === cellId);
+  if (own.length === 0 || own.some(({ requests }) => requests === null)) return null;
+  return own.reduce((sum, { requests }) => sum + (requests ?? 0), 0);
+}
+
+/**
+ * 14 FR-05: one index row per scale cell (repeats and budget reruns folded into their original cell).
+ * With several attempts each figure is the median over attempts; the summary keeps the ranges.
+ */
+export function scaleIndexRows(
+  results: ReadonlyArray<Outcome & { id: string }>,
+  sessions: readonly SessionRecord[],
+): { rows: ScaleIndexRow[]; ranges: Record<string, unknown> } {
+  const rows: ScaleIndexRow[] = [];
+  const ranges: Record<string, unknown> = {};
+  const scale = results.filter((r) => r.scenario === 'S-scale' && sessions.some(({ cell: id }) => id === r.id));
+  const bases = [...new Set(scale.map((r) => (typeof r.repeatOf === 'string' ? r.repeatOf : r.id)))];
+  for (const base of bases) {
+    const attempts = scale.filter((r) => r.id === base || r.repeatOf === base);
+    const first = attempts[0];
+    const perAttempt = attempts.map((r) => {
+      const own = sessions.filter(({ cell: id }) => id === r.id);
+      return {
+        usage: sumUsage(own.map(({ usage }) => usage)),
+        wallMs: own.reduce((sum, { elapsedMs }) => sum + elapsedMs, 0),
+        requests: cellRequests(sessions, r.id),
+        toolCalls: own.reduce((sum, { toolCalls }) => sum + toolCalls, 0),
+      };
+    });
+    const med = (pick: (a: (typeof perAttempt)[number]) => number | null) => medianRange(perAttempt.map(pick))?.median ?? null;
+    const usage: UsageTotals = {
+      calls: perAttempt[0].usage.calls,
+      input_tokens: med((a) => a.usage.input_tokens),
+      cached_input_tokens: med((a) => a.usage.cached_input_tokens),
+      uncached_input_tokens: med((a) => a.usage.uncached_input_tokens),
+      output_tokens: med((a) => a.usage.output_tokens),
+    };
+    const budget = requestBudget({
+      scenario: String(first.scenario), setup: String(first.setup), size: Number(first.size), mode: String(first.mode),
+    });
+    rows.push({
+      cell: base, size: Number(first.size), setup: String(first.setup), usage,
+      wallMs: med((a) => a.wallMs), requests: med((a) => a.requests), toolCalls: med((a) => a.toolCalls),
+      ...(budget !== undefined ? { budget: requestBudgetStatus(budget, perAttempt.map((a) => a.requests)) } : {}),
+    });
+    if (attempts.length > 1) {
+      ranges[base] = {
+        attempts: attempts.map(({ id }) => id),
+        input_tokens: medianRange(perAttempt.map((a) => a.usage.input_tokens)),
+        requests: medianRange(perAttempt.map((a) => a.requests)),
+        wallMs: medianRange(perAttempt.map((a) => a.wallMs)),
+      };
+    }
+  }
+  return { rows, ranges };
+}
 
 const checkout = fileURLToPath(new URL('../../', import.meta.url));
 const ownerApproval = { protocol: 'Benchmark Evidence Protocol v2', date: '2026-12-05' };
@@ -114,7 +181,7 @@ async function preflight(
 
 function offlineSession(answer: string): ReturnType<typeof officialSession> {
   return {
-    state: 'valid', elapsedMs: 0, toolCalls: 0, memoryCalls: 0, limitReported: false, searched: false, usage: null, answer,
+    state: 'valid', elapsedMs: 0, toolCalls: 0, memoryCalls: 0, limitReported: false, searched: false, usage: null, requests: null, requestUsage: null, answer,
   };
 }
 
@@ -169,7 +236,7 @@ function livePilot(
   const run = createRunDirectory(directory);
   const auth = path.join(process.env.CODEX_HOME ?? path.join(os.homedir(), '.codex'), 'auth.json');
   const results: Array<Outcome & { id: string }> = [];
-  const sessions: Array<{ cell: string; id: string; usage: Record<string, unknown> | null; state: string }> = [];
+  const sessions: SessionRecord[] = [];
   const trees = new Map<number, Outcome>();
   const frozenTrees = new Map<number, string>();
 
@@ -195,7 +262,10 @@ function livePilot(
       const session = changedRoles.length ? { ...result, state: 'invalid-real-home', answer: null } : result;
       const { answer: _answer, ...metrics } = session;
       save(path.join(evidence, 'session.json'), { ...metrics, changedRoles });
-      sessions.push({ cell: cellId, id, usage: metrics.usage, state: metrics.state });
+      sessions.push({
+        cell: cellId, id, usage: metrics.usage, state: metrics.state,
+        elapsedMs: metrics.elapsedMs, requests: metrics.requests, toolCalls: metrics.toolCalls,
+      });
       if (changedRoles.length > 0) {
         throw new Error(`Real-home guard restored: ${changedRoles.join(', ')}`);
       }
@@ -244,6 +314,11 @@ function livePilot(
     },
     plannedCore,
     plannedLater,
+    (result) => {
+      // 14 FR-05: rerun once when a cell missed its request budget or had no request records.
+      const budget = requestBudget(result);
+      return budget !== undefined && requestBudgetStatus(budget, [cellRequests(sessions, result.id)]) !== 'met';
+    },
   );
   const compareFor = (size: number) => {
     const flat = results.find(({ id }) => id === `S-scale-${size}-C`);
@@ -274,17 +349,20 @@ function livePilot(
       output_tokens: outcome.output_tokens ?? null, wallMs: outcome.wallMs ?? null, coverage: outcome.coverage ?? null,
     }])),
   };
-  save(path.join(run, 'summary.json'), summary);
+  const scaleIndex = scaleIndexRows(results, sessions);
+  save(path.join(run, 'summary.json'), { ...summary, scaleIndex: scaleIndex.rows, scaleRepeats: scaleIndex.ranges });
   fs.writeFileSync(path.join(run, 'usage.md'), `${renderUsageTable(sessions)}\n`, { flag: 'wx', mode: 0o600 });
+  fs.writeFileSync(path.join(run, 'scale-index.md'), `${renderScaleIndexTable(scaleIndex.rows)}\n`, { flag: 'wx', mode: 0o600 });
   if (stopped !== undefined) process.exitCode = 1;
 }
 
 export function parseCliArgs(args: string[]) {
-  const usage = 'Usage: node dist/bench/codex-pilot.js --package-prefix <temporary npm prefix> [--version <semver>] [--full] [--only <selector,...>] [--wire-check | --live]';
+  const usage = 'Usage: node dist/bench/codex-pilot.js --package-prefix <temporary npm prefix> [--version <semver>] [--full] [--only <selector,...>] [--repeat <n>] [--wire-check | --live]';
   let prefix: string | undefined;
   let expectedVersion = VERSION;
   let mode: '--wire-check' | '--live' | undefined;
   let full = false;
+  let repeat = 1;
   const only: string[] = [];
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
@@ -294,6 +372,9 @@ export function parseCliArgs(args: string[]) {
       expectedVersion = args[++i] ?? '';
     } else if (arg === '--full') {
       full = true;
+    } else if (arg === '--repeat') {
+      repeat = Number(args[++i]);
+      if (!Number.isInteger(repeat) || repeat < 1) throw new Error(usage);
     } else if (arg === '--only') {
       const raw = args[++i];
       if (!raw) throw new Error(usage);
@@ -309,20 +390,18 @@ export function parseCliArgs(args: string[]) {
   if (!prefix || !expectedVersion) {
     throw new Error(usage);
   }
-  return { prefix, expectedVersion, mode, full, only: [...new Set(only)] };
+  return { prefix, expectedVersion, mode, full, repeat, only: [...new Set(only)] };
 }
 
 async function main(args: string[]) {
-  const { prefix, expectedVersion, mode, full, only } = parseCliArgs(args);
+  const { prefix, expectedVersion, mode, full, repeat, only } = parseCliArgs(args);
   const live = mode === '--live';
   const wire = live || mode === '--wire-check';
   const allFullCells = [...core, ...fullRemaining.flat()];
-  const { core: plannedCore, remaining: plannedLater } = filterPlan(
-    core,
-    full ? fullRemaining : remaining,
-    only,
-    allFullCells,
-  );
+  const filtered = filterPlan(core, full ? fullRemaining : remaining, only, allFullCells);
+  // 14 FR-05: one session per scale cell unless --repeat asks for more.
+  const plannedCore = withRepeats([filtered.core], repeat)[0];
+  const plannedLater = withRepeats(filtered.remaining, repeat);
   const root = path.join(os.homedir(), '.faber', 'bench-runs');
   const guard = wire ? new HomeGuard(os.homedir(), path.join(root, 'real-home-guard')) : undefined;
   guard?.reconcile();

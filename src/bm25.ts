@@ -80,7 +80,8 @@ export const MAX_SEARCH_LIMIT = 50;
 /** 12 FR-01: multi-query bounds and per-query page size. */
 export const MAX_SEARCH_QUERIES = 20;
 export const MAX_QUERY_LENGTH = 200;
-export const DEFAULT_MULTI_QUERY_LIMIT = 20;
+/** 14 FR-03: default page per query in multi-query mode. */
+export const DEFAULT_MULTI_QUERY_LIMIT = 5;
 /** 09 FR-05: inline a body up to this many estimated tokens; a second result within this share of the top score. */
 export const INLINE_BODY_MAX_TOKENS = 250;
 export const INLINE_SECOND_RATIO = 0.9;

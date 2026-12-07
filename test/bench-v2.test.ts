@@ -385,7 +385,8 @@ test('protocol v2: 20-rule corpus sets all 20 entries to l0: line while 100/300/
   }
 });
 
-test('protocol v2: --only parses selectors and filters to targeted rerun blocks without 300-rule flat cells', () => {
+// 14 FR-05 (FRT-25): a selected scale C cell, flat or tree, brings its same-size B2 baseline into the run.
+test('protocol v2: --only parses selectors and filters to targeted rerun blocks without 300-rule flat C or A cells', () => {
   const parsed = parseCliArgs([
     '--package-prefix', '/tmp/prefix',
     '--full',
@@ -402,8 +403,8 @@ test('protocol v2: --only parses selectors and filters to targeted rerun blocks 
   assert.deepEqual(
     targeted.remaining.map((block) => block.map(({ id }) => id)),
     [
-      ['S-scale-300-C-tree'],
-      ['S-scale-100-C-tree'],
+      ['S-scale-300-B2', 'S-scale-300-C-tree'],
+      ['S-scale-100-B2', 'S-scale-100-C-tree'],
       ['S-scale-20-C', 'S-scale-20-B2', 'S-scale-20-A'],
       ['S-scale-1000-C', 'S-scale-1000-B2', 'S-scale-1000-A', 'S-scale-1000-C-tree'],
     ],
@@ -433,8 +434,8 @@ test('protocol v2: --only parses selectors and filters to targeted rerun blocks 
   );
   assert.equal(stopped, undefined);
   assert.deepEqual(builtSizes, [300, 100, 1000]);
-  assert.equal(ranIds.some((id) => id.includes('-300-') && !id.endsWith('-tree')), false);
-  assert.equal(ranIds.length, 9);
+  assert.equal(ranIds.some((id) => id.includes('-300-') && !id.endsWith('-tree') && !id.endsWith('-B2')), false);
+  assert.equal(ranIds.length, 11);
 
   assert.throws(
     () => filterPlan(core, remaining, ['S-scale-1000'], allFullCells),

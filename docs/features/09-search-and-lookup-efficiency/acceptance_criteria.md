@@ -365,6 +365,7 @@ Unless a scenario names an engine, it holds for every engine without file import
 - **GIVEN:** Codex initialised
 - **WHEN:** the user runs `faber-memory compile`
 - **THEN:** the Codex block holds the compiled index and the instruction to fetch `index:project` once inside a Git repository
+- *Amended by [feature 14](../14-fewer-round-trips/prd.md) (`FRT-01`, `FRT-02`): the instruction appears only when remembered project folders have enabled spaces.*
 
 ### Group F: Read-tool pre-approval (FR-07)
 

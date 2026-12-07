@@ -965,6 +965,7 @@ export async function buildTree(
         `TASK: SPLIT_LEAF (${g.title})`,
         `Split this oversized leaf (~${tokens} tokens, limit ${limits.leafBudget}) into 2 to 4 smaller leaves.`,
         `Every listed item must appear in at least 1 child leaf, and total leaves per item across the tree must stay <= ${limits.maxMembership}.`,
+        `Keep each title at most ${limits.maxTitleLength} characters and each description at most ${limits.maxDescriptionLength} characters.`,
         `Reply with JSON only: {"groups": [{"title": "...", "description": "...", "members": ["id1", ...]}]}`,
         ``,
         memberLines,
@@ -1041,11 +1042,11 @@ export async function buildTree(
           idx++;
           continue;
         }
-        changedInPass = true;
         const eligibleIds = new Set(eligible.map((e) => e.cand.id));
         const prompt = [
           `TASK: MERGE_SMALL_LEAF (${g.title})`,
           `Choose the closest sibling to absorb small leaf "${g.title}" (${g.description}), and write the updated title and description.`,
+          `Keep the title concise (at most ${limits.maxTitleLength} characters; summarize the combined theme instead of listing every topic) and the description at most ${limits.maxDescriptionLength} characters.`,
           `Reply with JSON only: {"target": "<sibling-id>", "title": "...", "description": "..."}`,
           ``,
           `Siblings:`,
@@ -1064,9 +1065,13 @@ export async function buildTree(
                 typeof obj.description === 'string' ? obj.description.replace(/\s+/g, ' ').trim() : '';
               const errs: string[] = [];
               if (!eligibleIds.has(target)) errs.push(`Unknown or ineligible target sibling "${target}".`);
-              if (!title || title.length > limits.maxTitleLength) errs.push('Invalid title.');
-              if (!description || description.length > limits.maxDescriptionLength) {
-                errs.push('Invalid description.');
+              if (!title) errs.push('Title is required.');
+              else if (title.length > limits.maxTitleLength) {
+                errs.push(`Title exceeds ${limits.maxTitleLength} characters (${title.length}).`);
+              }
+              if (!description) errs.push('Description is required.');
+              else if (description.length > limits.maxDescriptionLength) {
+                errs.push(`Description exceeds ${limits.maxDescriptionLength} characters (${description.length}).`);
               }
               errs.push(...checkTextHygiene(`${title}\n${description}`, 'merged-leaf', options.checkHygiene));
               return errs.length > 0
@@ -1090,6 +1095,7 @@ export async function buildTree(
             inputTokens: tracker.inputTokens,
           };
         }
+        changedInPass = true;
         const targetEntry = eligible.find((e) => e.cand.id === res.value.target)!;
         targetEntry.cand.title = res.value.title;
         targetEntry.cand.description = res.value.description;

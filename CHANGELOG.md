@@ -2,6 +2,13 @@
 
 All notable changes to `@fabersep/memory`. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.11.0](https://github.com/fabersep/memory/compare/v0.10.1...v0.11.0) (2026-12-07)
+
+
+### Features
+
+* fewer model round-trips per task (feature 14) ([#65](https://github.com/fabersep/memory/issues/65)) ([7cdd8ef](https://github.com/fabersep/memory/commit/7cdd8ef947545954feb6f248407293200aab25b3))
+
 ## [0.10.1](https://github.com/fabersep/memory/compare/v0.10.0...v0.10.1) (2026-12-07)
 
 

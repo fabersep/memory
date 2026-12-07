@@ -3,7 +3,7 @@ id: feature.spaces.acceptance_criteria
 type: acceptance_criteria
 feature: spaces
 status: approved
-last_updated: 2026-12-06
+last_updated: 2026-12-07
 ---
 
 # FaberSEP Memory: Spaces — Acceptance Criteria (BDD)
@@ -100,6 +100,8 @@ last_updated: 2026-12-06
 | `SPC-56` | `FR-11` | Happy Path | Search results name their space | `Pending` |
 | `SPC-57` | `FR-11` | Happy Path | The space filter limits results | `Pending` |
 | `SPC-58` | `FR-11` | Edge Case | A bare identifier in two spaces returns both | `Pending` |
+| `SPC-148` | `FR-11` | Edge Case | A project-scope search with no matches hints at the spaces | `Pending` |
+| `SPC-149` | `FR-11` | Happy Path | The scope description says to leave it out | `Pending` |
 | `SPC-59` | `FR-12` | Happy Path | Review groups proposals by space | `Pending` |
 | `SPC-60` | `FR-12` | Happy Path | A pr space approves through a pull request | `Pending` |
 | `SPC-61` | `FR-12` | Error Handling | A read-only space refuses approval | `Pending` |
@@ -635,6 +637,16 @@ last_updated: 2026-12-06
 - **GIVEN:** the same identifier in two active spaces
 - **WHEN:** the agent calls memory_get with the bare identifier
 - **THEN:** both entries are returned, each labelled with its space
+
+#### Scenario SPC-148: A project-scope search with no matches hints at the spaces
+- **GIVEN:** an entry in the default space and none in the project that match a query
+- **WHEN:** the agent searches for it with scope project
+- **THEN:** no results are returned, and a warning names the default space and says to search again without scope; with no match in any active space there is no such warning
+
+#### Scenario SPC-149: The scope description says to leave it out
+- **GIVEN:** the MCP tool list
+- **WHEN:** the agent reads memory_search's scope field
+- **THEN:** it says to leave scope out to cover the project and every active space, and that project excludes all spaces
 
 
 ### FR-12

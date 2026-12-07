@@ -630,3 +630,44 @@ test('SPC-62, SPC-63, SPC-110, SPC-86, SPC-88: sync all spaces, push skips pr/ro
   assert.equal(stats.status, 0);
   assert.match(stats.stdout, /Lookups by space:.*auto-sp=1/);
 });
+
+test('SPC-148, SPC-149: project-scope zero results hint at active spaces; scope description says to leave it out', () => {
+  const tmp = makeTempDir();
+  const { homeDir, personalDir } = initDefaultSpace(tmp);
+  commitMarkdownFile(personalDir, 'zebra-rule.md', `---\nsummary: Zebra crossing rule\ntype: rule\n---\n\nZebra body.\n`);
+  const projDir = path.join(tmp, 'proj');
+  gitInitSoloRepo(projDir);
+  fs.mkdirSync(path.join(projDir, '.faber', 'memory'), { recursive: true });
+  const srv = new FaberMemoryMcpServer({ homeDir, cwd: projDir });
+
+  // SPC-149
+  const tool = srv.listTools().find((t) => t.name === 'memory_search')!;
+  const scopeDesc = (tool.inputSchema.properties as Record<string, { description?: string }>).scope.description!;
+  assert.match(scopeDesc, /leave this out/i);
+  assert.match(scopeDesc, /every active space/);
+  assert.match(scopeDesc, /exclude all spaces/);
+
+  // SPC-148: single query
+  const scoped = JSON.parse(srv.handleToolCall('memory_search', { query: 'zebra', scope: 'project' }).content[0].text);
+  assert.equal(scoped.results.length, 0);
+  const hint = scoped.metadata.warnings.find((w: string) => w.startsWith('scope "project" found no matches'));
+  assert.ok(hint, JSON.stringify(scoped.metadata.warnings));
+  assert.match(hint, /\(personal\)/);
+  assert.match(hint, /without scope/);
+
+  // SPC-148: multi-query mode
+  const multi = JSON.parse(
+    srv.handleToolCall('memory_search', { queries: ['zebra', 'nothing-here-xyz'], scope: 'project' }).content[0].text,
+  );
+  assert.equal(multi.entries.length, 0);
+  const multiHint = multi.metadata.warnings.find((w: string) => w.startsWith('scope "project" found no matches'));
+  assert.ok(multiHint);
+  assert.match(multiHint, /for "zebra", "nothing-here-xyz"/);
+
+  // No hint when nothing matches anywhere, or when scope is left out
+  const none = JSON.parse(srv.handleToolCall('memory_search', { query: 'nothing-here-xyz', scope: 'project' }).content[0].text);
+  assert.ok(!none.metadata.warnings.some((w: string) => w.startsWith('scope "project"')));
+  const unscoped = JSON.parse(srv.handleToolCall('memory_search', { query: 'zebra' }).content[0].text);
+  assert.equal(unscoped.results.length, 1);
+  assert.ok(!unscoped.metadata.warnings.some((w: string) => w.startsWith('scope "project"')));
+});

@@ -3,7 +3,7 @@ id: feature.spaces.prd
 type: prd
 feature: spaces
 status: approved
-last_updated: 2026-12-06
+last_updated: 2026-12-07
 ---
 
 # FaberSEP Memory: Spaces — Product Requirements Document (PRD)
@@ -153,6 +153,7 @@ Placement was checked with the engines' current versions on 2026-12-04 (DEP-01).
 ### FR-11: Search and fetch
 - `memory_search` and `memory_get` cover the project scope and the spaces active in the current project (default, everywhere, enabled). Entries of other spaces are not returned.
 - A `space` filter on `memory_search` limits results to one active space; the `scope` filter keeps only `project` (FR-09).
+- The tool description tells the agent to leave `scope` out to search the project and every active space, and to pass `project` only to exclude all spaces. When `scope: "project"` finds nothing but the same query matches entries of active spaces, the results stay empty and `metadata.warnings` carries a hint naming those spaces and saying to search again without `scope` (amended 2026-12-07, owner-requested after the 0.9.1 benchmark, discussion waived).
 - Each result names its space.
 - `memory_get` accepts `<space>:<id>`; a bare identifier held by several active spaces returns each, labelled.
 

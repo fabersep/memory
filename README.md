@@ -32,7 +32,15 @@ FaberSEP Memory gives all of them **one** memory. A rule approved once reaches e
 | **Context loading** | Depends on the agent and its memory layout | A short index at the start of each chat; details only when needed |
 | **Recover an overwritten instruction file** | Depends on the tool | Restore a saved local version with one command |
 
-If you use one tool on one machine and are happy with its memory, you don't need this.
+If you use one tool on one machine, keep a small memory and are happy with it, you don't need this.
+
+## What it costs, measured
+
+<p align="center">
+  <img src="docs/assets/benchmark-summary.svg" alt="Same right answer, different cost, with 300 rules in memory: one big rules file costs 3.7 times as much as FaberSEP Memory and no longer fits at 1,000 rules; the agent's own memory (Claude Code) costs 1.4 times as much; FaberSEP Memory stays about the same from 100 to 1,000 rules. Without memory, the agent answers wrong at every size." width="820">
+</p>
+
+With a small memory (around 20 rules) all of them cost about the same, so a plain file is fine there. [How we measured, and every number](docs/benchmark.md)
 
 ## Get started
 
@@ -98,15 +106,7 @@ A server only reads; you approve on your main machine. To move your list of spac
 ## Also included
 
 - **Your instruction files are backed up.** If an agent overwrites or empties `~/.claude/CLAUDE.md` or `~/.gemini/GEMINI.md`, FaberSEP Memory keeps the earlier versions on your machine, tells you at the next session, and `faber-memory restore claude-code` brings the file back. [Recover global instruction files](docs/guide.md#recover-global-instruction-files)
-- **It scales with you.** A short index helps an agent find the right rules as your memory grows. The benchmark results below show where that helps, and where a plain file is still cheaper.
-
-## What the benchmarks show
-
-At 100, 300 and 1,000 rules, the 0.12.0 run's flat and tree FaberSEP Memory setups answered both test questions with matching reachability. The 1,000-rule product tree covered all 995 listed entries in 8 calls and 110,113 input tokens, with zero warnings; both flat and tree tasks passed 2/2 targets. The tree task used 103,607 input tokens, while the flat task used 25,620. At 100 and 300 rules, both product trees also had full listed-entry coverage and zero warnings.
-
-At 300 rules, flat FaberSEP Memory passed both questions in 25,664 input tokens and 2 requests. Tree mode also passed both, using 49,839 task input tokens after its separate product-tree build. At 20 rules, C passed both questions in 12,289 input tokens with 1 request, meeting its 1-request budget.
-
-This settles the earlier 0.10.1 result where the 1,000-rule tree task applied 1/2 targets: the 0.12.0 tree task applied both targets, though it used more input tokens than the flat task. At 20 rules, B2 used 12,142 input tokens, slightly below FaberSEP Memory's 12,289. Separate 0.10.0 and 0.9.1 full runs also recorded zero space-rule leaks across index, search, fetch and global views. Results use Codex gpt-6-luna at low effort. [Method and full results](docs/benchmark.md)
+- **It scales with you.** A short index helps an agent find the right rules as your memory grows, so the cost of a task stays about the same from 100 to 1,000 rules ([benchmarks](docs/benchmark.md)).
 
 ---
 

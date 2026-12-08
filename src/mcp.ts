@@ -187,7 +187,7 @@ export const MCP_TOOLS = [
   {
     name: 'memory_search',
     description:
-      'Search or list memory entries across active spaces and the current project by keywords. Returns up to 8 matches (total_matches says how many matched); the best match carries its body when it is short, otherwise fetch it with memory_get. Matching categories (up to 3) appear separately and open via memory_get using their cat: identifier. Empty query lists active entries. ' +
+      'Search or list memory entries across active spaces and the current project by keywords. Use concise system and concept keywords (for example "billing timeout") rather than long sentences. Returns up to 8 matches (total_matches says how many matched); the best match carries its body when it is short, otherwise fetch it with memory_get. Matching categories (up to 3) appear separately; open a category with memory_get using its cat: identifier only when the returned entries do not already answer your question. Empty query lists active entries. ' +
       `For several topics at once, pass up to 20 short queries in "queries", one per rule you need: you get each matching entry once in "entries", and one group per query listing its matches by "ref" in rank order (up to ${DEFAULT_MULTI_QUERY_LIMIT} per query by default). The top matches of each query already carry their body when it is short; fetch with memory_get only the bodies that are missing. When a group says has_more, more matches exist: call again with queries: [that query] and offset: next_offset. ` +
       'If the top results do not fit, search again in other words: the system or area name plus a likely rule word.',
     inputSchema: {
@@ -202,11 +202,11 @@ export const MCP_TOOLS = [
           description: `Several keyword queries (1-${MAX_SEARCH_QUERIES} unique, each at most ${MAX_QUERY_LENGTH} characters) answered in one call; the top matches carry short bodies.`,
         },
         space: { type: 'string', description: 'Limit results to one active space by name (e.g. "personal", "acme").' },
-        scope: {
-          type: 'string',
-          enum: ['project'],
+        project_only: {
+          type: 'boolean',
+          default: false,
           description:
-            'Usually leave this out: without it the search covers the project and every active space (personal and the enabled ones), which is what "apply the project rules" needs. Pass "project" only to exclude all spaces and keep project-scope entries; to limit results to one space, use "space".',
+            'Leave false (default) to search the project and every active space (personal and enabled spaces). Set true only to exclude all spaces and return project-local .faber/memory entries alone.',
         },
         type: { type: 'string', enum: ['rule', 'decision', 'lesson', 'preference', 'reference'] },
         include_pending: { type: 'boolean', default: false },
@@ -486,13 +486,14 @@ export class FaberMemoryMcpServer {
   }
 
   /**
-   * 11 FR-11 (SPC-148, SPC-149): when scope "project" found nothing for some queries but the same
-   * queries match entries of the active spaces, a warning tells the agent to search again without
-   * scope. The results themselves are unchanged (SPC-50/SPC-51 behavior stays as it was).
+   * 11 FR-11 (SPC-148) / 15 FR-01 (RSG-03, RSG-04, RSG-06): when project-only filtering found
+   * nothing for some queries but the same queries match entries of the active spaces, a warning
+   * tells the agent to search again without that filter. The results themselves stay empty.
    */
   private projectScopeHint(
     zeroQueries: string[],
     filters: { scope?: Scope; space?: string; type?: EntryType; includePending: boolean },
+    viaLegacyScope: boolean,
   ): string | undefined {
     if (filters.scope !== 'project' || zeroQueries.length === 0) return undefined;
     const spaces = new Set<string>();
@@ -509,9 +510,11 @@ export class FaberMemoryMcpServer {
     }
     if (matches === 0) return undefined;
     const where = spaces.size > 0 ? ` (${[...spaces].sort().join(', ')})` : '';
+    const filterLabel = viaLegacyScope ? 'scope "project"' : 'project_only: true';
+    const retryHint = viaLegacyScope ? 'without scope' : 'without project_only';
     return (
-      `scope "project" found no matches for ${zeroQueries.map((q) => JSON.stringify(q)).join(', ')}, but ${matches} ${matches === 1 ? 'entry matches' : 'entries match'} ` +
-      `in the active spaces${where}. Search again without scope to include them; scope "project" excludes every space.`
+      `${filterLabel} found no matches for ${zeroQueries.map((q) => JSON.stringify(q)).join(', ')}, but ${matches} ${matches === 1 ? 'entry matches' : 'entries match'} ` +
+      `in the active spaces${where}. Search again ${retryHint} to include them; ${filterLabel} excludes every space.`
     );
   }
 
@@ -543,6 +546,7 @@ export class FaberMemoryMcpServer {
     filters: { scope?: Scope; space?: string; type?: EntryType; includePending: boolean },
     limit: number,
     offset: number,
+    viaLegacyScope: boolean,
   ): { content: { type: 'text'; text: string }[] } {
     const t0 = performance.now();
     const entries: (SearchResultItem & { ref: string })[] = [];
@@ -598,6 +602,7 @@ export class FaberMemoryMcpServer {
     const hint = this.projectScopeHint(
       groups.filter((g) => g.total_matches === 0).map((g) => g.query),
       filters,
+      viaLegacyScope,
     );
     if (hint) warnings.push(hint);
     const payload = {
@@ -619,13 +624,17 @@ export class FaberMemoryMcpServer {
     if (name === 'memory_search') {
       const { loaded } = this.refreshIndexIfNeeded();
       const query = typeof args.query === 'string' ? args.query : '';
+      if (args.project_only !== undefined && typeof args.project_only !== 'boolean') {
+        return errorResponse('project_only must be a boolean.');
+      }
       const rawScope = typeof args.scope === 'string' ? args.scope.trim() : undefined;
       if (rawScope && rawScope !== 'project') {
         return errorResponse(
-          `Scope "${rawScope}" is no longer accepted. Use the "space" field to filter by space (e.g. space: "${rawScope}"), or scope: "project" for project entries.`,
+          `Scope "${rawScope}" is no longer accepted. Use the "space" field to filter by space (e.g. space: "${rawScope}"), or project_only: true for project-local entries.`,
         );
       }
-      const scope = rawScope === 'project' ? ('project' as Scope) : undefined;
+      const viaLegacyScope = rawScope === 'project' && args.project_only !== true;
+      const scope = args.project_only === true || rawScope === 'project' ? ('project' as Scope) : undefined;
       const space = typeof args.space === 'string' && args.space.trim() ? args.space.trim() : undefined;
       const type = typeof args.type === 'string' ? (args.type as EntryType) : undefined;
       const includePending = Boolean(args.include_pending);
@@ -651,7 +660,14 @@ export class FaberMemoryMcpServer {
       if (args.queries !== undefined) {
         const parsed = parseSearchQueries(query, args.queries);
         if (!parsed.ok) return errorResponse(parsed.error);
-        return this.multiQuerySearch(loaded, parsed.queries, filters, limit ?? DEFAULT_MULTI_QUERY_LIMIT, offset);
+        return this.multiQuerySearch(
+          loaded,
+          parsed.queries,
+          filters,
+          limit ?? DEFAULT_MULTI_QUERY_LIMIT,
+          offset,
+          viaLegacyScope,
+        );
       }
 
       const t0 = performance.now();
@@ -682,7 +698,7 @@ export class FaberMemoryMcpServer {
       );
 
       const warnings = this.drainWarnings(loaded);
-      const hint = this.projectScopeHint(totalMatches === 0 ? [query] : [], filters);
+      const hint = this.projectScopeHint(totalMatches === 0 ? [query] : [], filters, viaLegacyScope);
       if (hint) warnings.push(hint);
       const payload = {
         results,

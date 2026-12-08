@@ -640,12 +640,14 @@ test('SPC-148, SPC-149: project-scope zero results hint at active spaces; scope 
   fs.mkdirSync(path.join(projDir, '.faber', 'memory'), { recursive: true });
   const srv = new FaberMemoryMcpServer({ homeDir, cwd: projDir });
 
-  // SPC-149
+  // SPC-149 (amended by Feature 15 FR-01 / RSG-01: scope replaced by project_only boolean)
   const tool = srv.listTools().find((t) => t.name === 'memory_search')!;
-  const scopeDesc = (tool.inputSchema.properties as Record<string, { description?: string }>).scope.description!;
-  assert.match(scopeDesc, /leave this out/i);
-  assert.match(scopeDesc, /every active space/);
-  assert.match(scopeDesc, /exclude all spaces/);
+  const props = tool.inputSchema.properties as Record<string, { description?: string }>;
+  assert.equal(props.scope, undefined);
+  const projectOnlyDesc = props.project_only.description!;
+  assert.match(projectOnlyDesc, /leave false/i);
+  assert.match(projectOnlyDesc, /every active space/);
+  assert.match(projectOnlyDesc, /exclude all spaces/);
 
   // SPC-148: single query
   const scoped = JSON.parse(srv.handleToolCall('memory_search', { query: 'zebra', scope: 'project' }).content[0].text);

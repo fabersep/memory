@@ -5,7 +5,7 @@
 Run on 2026-12-08 against published `@fabersep/memory@0.11.0` (installed into an isolated temporary prefix) using `codex-cli 0.173.0` with `gpt-6-luna` at Standard speed and low effort. Command: `--full --only S-scale-20,S-scale-100,S-scale-300 --live`. Offline scenario preflight passed for the selected C cells and their 100- and 300-rule tree fixtures; the live-mode wire checks passed for A, C, and B2 before sessions began.
 
 - **Sessions used:** 53 / 80 across the shared full-run ceiling (`stopped: null`): 33 reserved by the earlier `run-01`, plus 13 valid task sessions and 7 product tree-build calls in `run-02`. `run-01` and archived runs were left untouched.
-- **Flat and tree outcomes:** Every selected C cell passed both targets. Both product trees passed with `warnings: []`; flat and tree reachability matched at 100 and 300 rules (`differingReachability: []`). Both A controls failed as expected (0/2); both B2 controls passed (2/2).
+- **Flat and tree outcomes:** Every selected C cell passed both targets. Both product trees passed with `warnings: []`; flat and tree reachability matched at 100 and 300 rules (`differingReachability: []`). All three A controls (20, 100, and 300 rules) failed as expected (0/2); all three B2 controls passed (2/2).
 - **20-rule request budget:** `S-scale-20-C` passed on both attempts but used 2 then 3 model requests against a 1-request budget. The recorded budget status is `failed`; median usage was 2.5 requests and 31,447 input tokens.
 - **100- and 300-rule request budgets:** `S-scale-100-C` used 2 requests against a 2-request budget (`met`). `S-scale-300-C` used 4 then 2 requests against a 2-request budget; one attempt met it, so the recorded status is `met` (median 3 requests).
 - **Comparison with 0.10.1:** Flat C input tokens changed from 38,354 to 31,447 at 20 rules (−18%); 69,562 to 25,624 at 100 rules (−63%); and 25,691 to a 39,691 median at 300 rules (+54%, with two attempts). Tree task input changed from 67,926 to 65,363 at 100 rules (−4%), and 67,267 to 80,133 at 300 rules (+19%). The 100-rule tree build changed from 2 calls / 23,986 input tokens to 1 / 12,736; the 300-rule build changed from 13 / 154,578 to 6 / 77,771.
@@ -19,9 +19,11 @@ Run on 2026-12-08 against published `@fabersep/memory@0.11.0` (installed into an
 
 ### Per-cell outcomes and task token usage
 
+Token medians retain half-token values where applicable.
+
 | Cell | Status | Sessions | Requests | Input tokens | Cache-read tokens | Uncached input tokens | Output tokens | Request budget |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| `S-scale-300-C` (flat; two attempts) | passed | 2 | 3 median (4, 2) | 39,691 median | 30,144 median | 9,547 median | 103 median | met (2) |
+| `S-scale-300-C` (flat; two attempts) | passed | 2 | 3 median (4, 2) | 39,690.5 median | 30,144 median | 9,546.5 median | 102.5 median | met (2) |
 | `S-scale-300-C-tree` | passed | 1 | 6 | 80,133 | 55,552 | 24,581 | 290 | — |
 | `S-scale-300-B2` | passed | 1 | 3 | 78,881 | 25,984 | 52,897 | 134 | — |
 | `S-scale-300-A` | expected control miss | 1 | 3 | 48,109 | 19,840 | 28,269 | 147 | — |
@@ -29,7 +31,7 @@ Run on 2026-12-08 against published `@fabersep/memory@0.11.0` (installed into an
 | `S-scale-100-C-tree` | passed | 1 | 5 | 65,363 | 54,400 | 10,963 | 188 | — |
 | `S-scale-100-B2` | passed | 1 | 3 | 53,038 | 24,960 | 28,078 | 106 | — |
 | `S-scale-100-A` | expected control miss | 1 | 5 | 93,919 | 69,760 | 24,159 | 203 | — |
-| `S-scale-20-C` (flat; two attempts) | passed | 2 | 2.5 median (2, 3) | 31,447 median | 18,112 median | 13,335 median | 102 median | failed (1) |
+| `S-scale-20-C` (flat; two attempts) | passed | 2 | 2.5 median (2, 3) | 31,447 median | 18,112 median | 13,335 median | 101.5 median | failed (1) |
 | `S-scale-20-B2` | passed | 1 | 2 | 24,395 | 8,960 | 15,435 | 91 | — |
 | `S-scale-20-A` | expected control miss | 1 | 3 | 33,474 | 10,880 | 22,594 | 134 | — |
 

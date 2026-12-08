@@ -2,6 +2,13 @@
 
 All notable changes to `@fabersep/memory`. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.12.0](https://github.com/fabersep/memory/compare/v0.11.0...v0.12.0) (2026-12-08)
+
+
+### Features
+
+* add round-trip and scope guardrails (feature 15) ([#70](https://github.com/fabersep/memory/issues/70)) ([e7c0a7f](https://github.com/fabersep/memory/commit/e7c0a7f6654ca527366c30110e352e93b5954851))
+
 ## [0.11.0](https://github.com/fabersep/memory/compare/v0.10.1...v0.11.0) (2026-12-07)
 
 

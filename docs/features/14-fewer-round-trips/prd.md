@@ -3,7 +3,7 @@ id: feature.14-fewer-round-trips.prd
 type: prd
 feature: 14-fewer-round-trips
 status: in_review
-last_updated: 2026-12-07
+last_updated: 2026-12-08
 ---
 
 # Fewer Round-Trips per Task — Product Requirements Document (PRD)
@@ -100,7 +100,8 @@ In the protocol v2 run on `@fabersep/memory@0.10.1` (Codex `gpt-6-luna`, low eff
 - The protocol v2 runner can run the scale cells with Antigravity (`agy`) in print mode with structured output, on the cheapest available model at its lowest effort, in an isolated home, with the same tasks, checks and session accounting as Codex.
 - Antigravity reads the project index from its per-project rule file, so its `C` cells measure FaberSEP Memory without any Codex-specific instruction.
 - When Antigravity's output does not report a usage field, that field is `n/a` (feature 12 FR-07), never `0`.
-- Building the Antigravity runner is in scope; running it is conditional. The maintainer runs the 20- and 100-rule scale cells (`A`, `B2`, `C`) on Antigravity when a Codex result needs confirming or Codex-specific behavior is suspected (owner, 2026-12-07: "gerekirse", if needed).
+- Building the Antigravity runner is in scope; running it is conditional. The maintainer runs the 20-, 100- and 300-rule scale cells (`A`, `B2`, `C`, and `C-tree` at 100 and 300 rules) on Antigravity when a Codex result needs confirming, Codex-specific behavior is suspected (owner, 2026-12-07: "gerekirse", if needed), or the owner chooses Antigravity for a scale rerun (owner, 2026-12-08: the 20-, 100- and 300-rule rerun on Antigravity Hydrogen low instead of Codex).
+- A `C-tree` cell on Antigravity uses a tree built through the product pipeline, where every model call of the build is one Antigravity session on the same model in an isolated home with no MCP servers or instruction files, and counts against the Antigravity session ceiling.
 
 ---
 

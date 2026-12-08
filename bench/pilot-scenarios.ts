@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type MemoryEntry } from '../src/types.js';
 import { type SummaryTree } from '../src/summary-tree/types.js';
+import { configureAntigravity } from './antigravity-session.js';
 import { configureCodex, docLimitBytes, type officialSession } from './codex-session.js';
 import { scoreNewChat, scoreNoise, scoreSpaces, summarizeScaleStrata, type Cell, type Outcome, type Route } from './pilot-plan.js';
 import { type PublishedMemory } from './published.js';
@@ -472,7 +473,10 @@ export interface ProductTreeOptions {
   callsDir: string;
   ledgerDir: string;
   sessionLimit: number;
-  auth: string;
+  /** 14 FR-06: the engine that answers each tree model call; Codex unless Antigravity runs the cells. */
+  engine?: 'codex' | 'antigravity';
+  /** The Codex sign-in copied into the isolated Codex home; Antigravity signs in through the keychain link. */
+  auth?: string;
 }
 
 /** Per-call Codex timeout is 60 seconds (officialSession); the product timeout leaves room for process start. */
@@ -501,13 +505,15 @@ export function buildProductTree(root: string, executable: string, memory: Publi
   const boot = bootOptions(root, executable, memory);
   baseline(boot, entries, 'C');
   const items = memory.tree.entriesToTreeItems(entries);
-  const prepared = configureCodex(boot);
+  const engine = options.engine ?? 'codex';
+  const prepared: Prepared = engine === 'antigravity' ? configureAntigravity(boot) : configureCodex(boot);
   const config = memory.config.loadConfig(boot.memoryHome);
   config.treeClients = [{
-    name: 'bench-codex', label: 'Benchmark Codex session', command: process.execPath, args: [TREE_CALL_SCRIPT],
+    name: `bench-${engine}`, label: `Benchmark ${engine === 'codex' ? 'Codex' : 'Antigravity'} session`,
+    command: process.execPath, args: [TREE_CALL_SCRIPT],
     disableToolsArgs: ['--read-only-profile'], promptMode: 'stdin', outputFormat: 'text',
   }];
-  config.treeClient = 'bench-codex';
+  config.treeClient = `bench-${engine}`;
   memory.config.saveConfig(config, boot.memoryHome);
   fs.mkdirSync(options.callsDir, { recursive: true, mode: 0o700 });
   const env = {
@@ -518,10 +524,15 @@ export function buildProductTree(root: string, executable: string, memory: Publi
     [TREE_CALL_ENV.executable]: executable,
     [TREE_CALL_ENV.workspace]: boot.workspace,
     [TREE_CALL_ENV.cell]: options.cell,
+    [TREE_CALL_ENV.engine]: engine,
   };
-  const isolatedAuth = path.join(prepared.env.CODEX_HOME, 'auth.json');
-  fs.copyFileSync(options.auth, isolatedAuth, fs.constants.COPYFILE_EXCL);
-  fs.chmodSync(isolatedAuth, 0o600);
+  let isolatedAuth: string | undefined;
+  if (engine === 'codex') {
+    if (!options.auth || !prepared.env.CODEX_HOME) throw new Error('Codex tree build without a Codex sign-in');
+    isolatedAuth = path.join(prepared.env.CODEX_HOME, 'auth.json');
+    fs.copyFileSync(options.auth, isolatedAuth, fs.constants.COPYFILE_EXCL);
+    fs.chmodSync(isolatedAuth, 0o600);
+  }
   const started = Date.now();
   let buildError: string | undefined;
   try {
@@ -530,7 +541,7 @@ export function buildProductTree(root: string, executable: string, memory: Publi
   } catch {
     buildError = 'Product tree build failed; see private evidence';
   } finally {
-    fs.rmSync(isolatedAuth, { force: true });
+    if (isolatedAuth) fs.rmSync(isolatedAuth, { force: true });
   }
   const wallMs = Date.now() - started;
   const calls = readTreeCalls(options.callsDir);

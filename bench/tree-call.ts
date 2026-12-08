@@ -1,11 +1,13 @@
 /**
  * 12 FR-07: model client command for product-path tree builds. The product's `tree build` runs this
- * script once per model call (prompt on stdin, answer on stdout). Each call is one official Codex
- * session: it reserves a ledger slot, keeps its evidence, and appends its usage to a call log.
+ * script once per model call (prompt on stdin, answer on stdout). Each call is one official Codex session (or,
+ * 14 FR-06, one Antigravity session): it reserves a ledger slot, keeps its evidence, and appends its usage to a
+ * call log.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { antigravitySession } from './antigravity-session.js';
 import { officialSession } from './codex-session.js';
 import { createLedger } from './pilot-plan.js';
 
@@ -16,6 +18,8 @@ export const TREE_CALL_ENV = {
   executable: 'BENCH_CODEX_EXECUTABLE',
   workspace: 'BENCH_WORKSPACE',
   cell: 'BENCH_TREE_CELL',
+  /** 14 FR-06: `antigravity` answers the call with an agy session; anything else uses Codex. */
+  engine: 'BENCH_TREE_ENGINE',
 } as const;
 
 export const TREE_CALL_LOG = 'calls.jsonl';
@@ -39,14 +43,14 @@ function main(): number {
   const evidence = path.join(callsDir, id);
   fs.mkdirSync(evidence, { recursive: true, mode: 0o700 });
   ledger.reserve(id);
-  // The Codex session gets the workspace environment without this harness's own variables.
+  const engine = process.env[TREE_CALL_ENV.engine] === 'antigravity' ? 'antigravity' : 'codex';
+  // The engine session gets the workspace environment without this harness's own variables.
   const env = { ...process.env };
   for (const name of Object.values(TREE_CALL_ENV)) delete env[name];
-  const session = officialSession(
-    { executable: required(TREE_CALL_ENV.executable), env, workspace: required(TREE_CALL_ENV.workspace) } as Parameters<typeof officialSession>[0],
-    prompt,
-    evidence,
-  );
+  const prepared = { executable: required(TREE_CALL_ENV.executable), env, workspace: required(TREE_CALL_ENV.workspace) };
+  const session = engine === 'antigravity'
+    ? antigravitySession({ engine, ...prepared } as Parameters<typeof antigravitySession>[0], prompt, evidence)
+    : officialSession(prepared as Parameters<typeof officialSession>[0], prompt, evidence);
   const { answer, ...metrics } = session;
   fs.appendFileSync(log, `${JSON.stringify({ id, ...metrics })}\n`, { mode: 0o600 });
   if (session.state !== 'valid' || answer === null) {

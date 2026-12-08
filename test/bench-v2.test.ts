@@ -172,8 +172,8 @@ test('AC-61, AC-62, AC-72, AC-76: missing space probes remain unknown and one le
   }
 });
 
-test('AC-74, AC-78: loadPublished defaults to 0.11.0, rejects mismatched versions and in-checkout prefixes', async () => {
-  assert.equal(VERSION, '0.11.0');
+test('AC-74, AC-78: loadPublished defaults to 0.12.0, rejects mismatched versions and in-checkout prefixes', async () => {
+  assert.equal(VERSION, '0.12.0');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'memory-bench-published-'));
   try {
     const checkout = path.join(root, 'checkout');
@@ -193,7 +193,7 @@ test('AC-74, AC-78: loadPublished defaults to 0.11.0, rejects mismatched version
     );
     await assert.rejects(
       () => loadPublished(outsidePrefix, checkout),
-      /Expected published @fabersep\/memory@0\.11\.0/,
+      /Expected published @fabersep\/memory@0\.12\.0/,
     );
   } finally {
     fs.rmSync(root, { recursive: true, force: true });

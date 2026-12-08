@@ -7,11 +7,11 @@ The [Benchmark Evidence protocol](../docs/features/08-benchmark-evidence/prd.md)
 ```bash
 npm run build
 prefix="$(mktemp -d)"
-npm install --prefix "$prefix" --ignore-scripts --no-save --package-lock=false @fabersep/memory@0.11.0
-node dist/bench/codex-pilot.js --package-prefix "$prefix"
+npm install --prefix "$prefix" --ignore-scripts --no-save --package-lock=false @fabersep/memory@0.12.0
+node dist/bench/codex-pilot.js --package-prefix "$prefix" --version 0.12.0
 ```
 
-This verifies package provenance (default `0.11.0`, or pass `--version <semver>` for another published release), deterministic scenario scoring, owner approval of synthetic proposals, and project space controls. It calls the installed package and Codex CLI configuration inspection commands without a model session. The optional `--wire-check` captures a prepared request on a loopback endpoint without forwarding it.
+This verifies package provenance (the runner's pinned version is `0.12.0`; pass `--version <semver>` for another published release), deterministic scenario scoring, owner approval of synthetic proposals, and project space controls. It calls the installed package and Codex CLI configuration inspection commands without a model session. The optional `--wire-check` captures a prepared request on a loopback endpoint without forwarding it.
 
 ## Authorized protocol v2 pilot and full run
 

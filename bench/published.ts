@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const PACKAGE = '@fabersep/memory';
-export const VERSION = '0.11.0';
+export const VERSION = '0.12.0';
 
 export function resolvePublishedFile(packageRoot: string, relative: string, role: string): string {
   const expected = path.join(packageRoot, relative);

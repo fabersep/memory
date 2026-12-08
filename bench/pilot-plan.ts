@@ -1,7 +1,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-export type Setup = 'A' | 'B2' | 'C';
+/** 14 FR-07: `B` is the engine's own memory; only the Claude engine runs it. */
+export type Setup = 'A' | 'B' | 'B2' | 'C';
 export type Scenario = 'S-new-chat' | 'S-scale' | 'S-spaces' | 'S-noise';
 export interface Cell {
   id: string;
@@ -12,6 +13,8 @@ export interface Cell {
   sessions: number;
   /** 14 FR-05: set on a repeat or budget rerun; names the cell it repeats. */
   repeatOf?: string;
+  /** 14 FR-07: `late` puts the target rules last in a `B` cell's native memory index (newest rules last). */
+  nativeOrder?: 'late';
 }
 export interface Outcome {
   status: 'passed' | 'failed' | 'invalid' | 'unavailable' | 'unstarted';

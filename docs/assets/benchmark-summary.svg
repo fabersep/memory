@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 392" width="820" height="392" role="img" aria-labelledby="t d">
+<title id="t">Same right answer, different cost, at 300 rules</title>
+<desc id="d">Cost per task at 300 rules, relative to FaberSEP Memory. One big rules file: 3.7 times (Codex), and it no longer fits at 1,000 rules. The agent's own memory: 1.4 times (Claude Code), also at 100 and 1,000 rules. FaberSEP Memory: 1 times, about the same from 100 to 1,000 rules. All three answered correctly; without memory the agent answered wrong.</desc>
+<style>
+.bg{fill:#ffffff;stroke:#e7e7e7}.h{fill:#191919;font:700 22px -apple-system,Segoe UI,Helvetica,Arial,sans-serif}.sub{fill:#666666;font:14px -apple-system,Segoe UI,Helvetica,Arial,sans-serif}
+.name{fill:#191919;font:600 16px -apple-system,Segoe UI,Helvetica,Arial,sans-serif}.small{fill:#666666;font:13px -apple-system,Segoe UI,Helvetica,Arial,sans-serif}
+.big{fill:#191919;font:800 26px -apple-system,Segoe UI,Helvetica,Arial,sans-serif}.track{fill:#f2f2f2}
+.s1{fill:#257de0}.s2{fill:#f47230}.x{fill:#ec4647;font:700 15px -apple-system,Segoe UI,Helvetica,Arial,sans-serif}.rule{stroke:#e7e7e7}
+@media (prefers-color-scheme: dark){.bg{fill:#191919;stroke:#303030}.h,.name,.big{fill:#efefef}.sub,.small{fill:#9c9c9c}
+.track{fill:#262626}.s1{fill:#338ced}.s2{fill:#e76624}.x{fill:#eb6263}.rule{stroke:#303030}}
+</style>
+<rect class="bg" x="0.5" y="0.5" width="819" height="391" rx="12"/>
+<text class="h" x="32" y="44">Same right answer. Different cost.</text>
+<text class="sub" x="32" y="70">Cost per task with 300 rules in memory, compared with FaberSEP Memory</text>
+<text class="name" x="32" y="116">One big rules file</text>
+<text class="small" x="32" y="136">AGENTS.md / CLAUDE.md</text>
+<rect class="track" x="250" y="100" width="430" height="26" rx="6"/>
+<rect class="s2" x="250" y="100" width="430.0" height="26" rx="6"/>
+<text class="big" x="698" y="123">3.7x</text>
+<text class="small" x="250" y="144">and at 1,000 rules it no longer fits</text>
+<text class="name" x="32" y="178">The agent's own memory</text>
+<text class="small" x="32" y="198">Claude Code</text>
+<rect class="track" x="250" y="162" width="430" height="26" rx="6"/>
+<rect class="s2" x="250" y="162" width="162.7" height="26" rx="6"/>
+<text class="big" x="698" y="185">1.4x</text>
+<text class="small" x="250" y="206">at 100, 300 and 1,000 rules</text>
+<text class="name" x="32" y="240">FaberSEP Memory</text>
+<rect class="track" x="250" y="224" width="430" height="26" rx="6"/>
+<rect class="s1" x="250" y="224" width="116.2" height="26" rx="6"/>
+<text class="big" x="698" y="247">1x</text>
+<text class="small" x="250" y="268">about the same from 100 to 1,000 rules</text>
+<line class="rule" x1="32" x2="788" y1="290" y2="290"/>
+<text class="name" x="32" y="322">No memory</text>
+<text class="x" x="250" y="322">✕  Wrong answer at every size</text>
+<text class="small" x="32" y="374">Codex (rules file) and Claude Code (own memory) with their cheapest models, low effort; FaberSEP Memory 0.12.0.</text>
+</svg>

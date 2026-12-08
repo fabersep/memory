@@ -6,10 +6,14 @@ import {
   antigravityExecutable, antigravityProfile, antigravitySession, checkAntigravity, configureAntigravity, inspectAntigravity,
   type AntigravityWorkspace,
 } from './antigravity-session.js';
+import {
+  checkClaude, claudeExecutable, claudeProfile, claudeSession, configureClaude, inspectClaude, inspectClaudeRequest,
+  NATIVE_INDEX_LINES, probeClaudeRequest, withClaudeAuth, type ClaudeWorkspace,
+} from './claude-session.js';
 import { configureCodex, executablePath, inspectCodex, officialSession, probeRequest, profile } from './codex-session.js';
 import { HomeGuard } from './guard.js';
-import { cell, compareFlatAndTreeTargets, core, createLedger, createRunDirectory, executePlan, filterPlan, FULL_SESSION_LIMIT, fullRemaining, remaining, SESSION_LIMIT, withRepeats, type Cell, type Outcome, type ScaleTargetResult } from './pilot-plan.js';
-import { buildFrozenTree, buildProductTree, noiseRule, runScenario, type Configure, type Prepared } from './pilot-scenarios.js';
+import { cell, compareFlatAndTreeTargets, core, createLedger, createRunDirectory, executePlan, filterPlan, FULL_SESSION_LIMIT, fullRemaining, matchesCellSelector, remaining, SESSION_LIMIT, withRepeats, type Cell, type Outcome, type ScaleTargetResult } from './pilot-plan.js';
+import { buildFrozenTree, buildProductTree, nativeMemoryOrder, noiseRule, runScenario, type Configure, type Prepared } from './pilot-scenarios.js';
 import { loadPublished, VERSION, type PublishedMemory } from './published.js';
 import { buildScaleCorpus, renderFullScaleInstructions, seedScaleStore } from './scale-fixture.js';
 import {
@@ -20,6 +24,8 @@ import {
 type SessionRecord = {
   cell: string; id: string; usage: Record<string, unknown> | null; state: string;
   elapsedMs: number; requests: number | null; toolCalls: number;
+  /** 14 FR-07: the engine's own price estimate for the session, when it reports one (Claude Code). */
+  costUsd?: number | null;
 };
 
 /** 14 FR-05: a cell's model requests over its sessions; `null` when any session lacks request records. */
@@ -224,7 +230,7 @@ type Session = ReturnType<typeof officialSession>;
 
 /** 14 FR-06: how the live runner starts sessions for one engine; the plan, ledger, guard and records are shared. */
 export interface EngineRun {
-  name: 'codex' | 'antigravity';
+  name: 'codex' | 'antigravity' | 'claude';
   profile: Readonly<Record<string, string>>;
   stage: string;
   stageDirectory: string;
@@ -236,6 +242,8 @@ export interface EngineRun {
   withAuth: <T>(prepared: Prepared, action: () => T) => T;
   /** 14 FR-05: the live request budgets (and their reruns) apply to Codex only. */
   budgets: boolean;
+  /** 14 FR-07: the engine's own memory (setup `B`) as recorded in the manifest and summary. */
+  nativeMemory?: Record<string, unknown>;
 }
 
 const codexAuth = () => path.join(process.env.CODEX_HOME ?? path.join(os.homedir(), '.codex'), 'auth.json');
@@ -272,6 +280,44 @@ export function antigravityEngine(): EngineRun {
     withAuth: (_prepared, action) => action(),
     budgets: false,
   };
+}
+
+/** 14 FR-07: Claude Code runs the flat scale cells; setup `B` is its own auto memory, seeded per session. */
+export function claudeEngine(): EngineRun {
+  return {
+    name: 'claude', profile: claudeProfile, stage: 'claude', stageDirectory: 'protocol-v2-claude',
+    sessionLimit: SESSION_LIMIT,
+    configure: configureClaude,
+    session: (prepared, prompt, evidenceDir) => claudeSession(prepared as ClaudeWorkspace, prompt, evidenceDir),
+    withAuth: (prepared, action) => withClaudeAuth(prepared as ClaudeWorkspace, action),
+    budgets: false,
+    nativeMemory: { setup: 'B', status: 'seeded', format: 'Claude Code auto memory (MEMORY.md index and one file per rule)', indexLines: NATIVE_INDEX_LINES },
+  };
+}
+
+/** 14 FR-07: Claude sizes, in run order. */
+export const CLAUDE_SIZES = [20, 100, 300, 1000] as const;
+
+/**
+ * 14 FR-07: the Claude plan: per size one block of the flat scale cells. Without `--only` it runs `C` and `B` at
+ * every size; `--only` can also pick that size's `A` or `B2`. A selected `C` does not bring `B2` in.
+ */
+export function claudePlan(only: readonly string[], repeat = 1): { core: Cell[]; remaining: Cell[][] } {
+  const blocks = CLAUDE_SIZES.map((size) => [
+    ...(['C', 'B', 'B2', 'A'] as const).map((setup) => cell('S-scale', setup, size)),
+    // 14 FR-07: the `late` variant runs only when named (its id, or `late`), and only where it changes reachability.
+    ...(size > NATIVE_INDEX_LINES ? [{ ...cell('S-scale', 'B', size), id: `S-scale-${size}-B-late`, nativeOrder: 'late' as const }] : []),
+  ]);
+  const matches = (candidate: Cell, selector: string) => candidate.nativeOrder === 'late'
+    ? selector === candidate.id || selector === 'late' : matchesCellSelector(candidate, selector);
+  for (const selector of only) {
+    if (!blocks.flat().some((candidate) => matches(candidate, selector))) throw new Error(`Unknown --only selector "${selector}"`);
+  }
+  const picked = (candidate: Cell) => only.length === 0 ? candidate.nativeOrder === undefined && (candidate.setup === 'C' || candidate.setup === 'B')
+    : only.some((selector) => matches(candidate, selector) && (selector === candidate.id || candidate.nativeOrder === 'late'
+      || candidate.setup === 'C' || (candidate.setup === 'B' && selector !== 'late')));
+  const filtered = blocks.map((block) => block.filter(picked)).filter((block) => block.length > 0);
+  return { core: [], remaining: withRepeats(filtered, repeat) };
 }
 
 /** 14 FR-06: the Antigravity plan: the flat 20- and 100-rule scale cells (`A`, `B2`, `C`), or the selected ones. */
@@ -316,7 +362,7 @@ function livePilot(
   save(path.join(run, 'manifest.json'), {
     protocol: 2, stage, run: path.basename(run), date: new Date().toISOString(), ownerApproval,
     engine: engine.name, profile: engine.profile, cliVersion,
-    package: memory.metadata, sessionLimit, nativeMemory,
+    package: memory.metadata, sessionLimit, nativeMemory: engine.nativeMemory ?? nativeMemory,
     ...(only.length > 0 ? { only } : {}),
     core: plannedCore, remaining: plannedLater,
   });
@@ -336,6 +382,7 @@ function livePilot(
       sessions.push({
         cell: cellId, id, usage: metrics.usage, state: metrics.state,
         elapsedMs: metrics.elapsedMs, requests: metrics.requests, toolCalls: metrics.toolCalls,
+        ...('costUsd' in metrics ? { costUsd: (metrics as { costUsd: number | null }).costUsd } : {}),
       });
       if (changedRoles.length > 0) {
         throw new Error(`Real-home guard restored: ${changedRoles.join(', ')}`);
@@ -411,7 +458,7 @@ function livePilot(
     sessionsUsed: ledger.used(), sessionLimit, stopped: stopped ?? null,
     tree: trees.get(300) ?? null,
     trees: Object.fromEntries([...trees.entries()].map(([size, outcome]) => [String(size), outcome])),
-    results, nativeMemory,
+    results, nativeMemory: engine.nativeMemory ?? nativeMemory,
     scaleComparison: scaleComparisons['300'] ?? 'unpaired',
     scaleComparisons,
     taskUsage: sessions.map((session) => ({ ...session, uncached_input_tokens: uncachedInputTokens(session.usage) })),
@@ -430,13 +477,13 @@ function livePilot(
 }
 
 export function parseCliArgs(args: string[]) {
-  const usage = 'Usage: node dist/bench/codex-pilot.js --package-prefix <temporary npm prefix> [--version <semver>] [--full] [--only <selector,...>] [--repeat <n>] [--engine codex|antigravity] [--wire-check | --live]';
+  const usage = 'Usage: node dist/bench/codex-pilot.js --package-prefix <temporary npm prefix> [--version <semver>] [--full] [--only <selector,...>] [--repeat <n>] [--engine codex|antigravity|claude] [--wire-check | --live]';
   let prefix: string | undefined;
   let expectedVersion = VERSION;
   let mode: '--wire-check' | '--live' | undefined;
   let full = false;
   let repeat = 1;
-  let engine: 'codex' | 'antigravity' = 'codex';
+  let engine: 'codex' | 'antigravity' | 'claude' = 'codex';
   const only: string[] = [];
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
@@ -451,7 +498,7 @@ export function parseCliArgs(args: string[]) {
       if (!Number.isInteger(repeat) || repeat < 1) throw new Error(usage);
     } else if (arg === '--engine') {
       const value = args[++i];
-      if (value !== 'codex' && value !== 'antigravity') throw new Error(usage);
+      if (value !== 'codex' && value !== 'antigravity' && value !== 'claude') throw new Error(usage);
       engine = value;
     } else if (arg === '--only') {
       const raw = args[++i];
@@ -470,6 +517,8 @@ export function parseCliArgs(args: string[]) {
   }
   // 14 FR-06: Antigravity runs only the flat 20- and 100-rule scale cells; --full does not apply to it.
   if (engine === 'antigravity' && full) throw new Error(usage);
+  // 14 FR-07: Claude runs its own flat scale plan; --full does not apply to it.
+  if (engine === 'claude' && full) throw new Error(usage);
   return { prefix, expectedVersion, mode, full, repeat, engine, only: [...new Set(only)] };
 }
 
@@ -527,9 +576,104 @@ export async function antigravityMain(options: ReturnType<typeof parseCliArgs>) 
   }
 }
 
+/**
+ * 14 FR-07 (FRT-40): Claude's offline check of every planned cell: the same scenario, task and answer check as
+ * Codex, with a synthetic answer instead of a model session, and each isolated home checked for its setup.
+ */
+export function claudePreflight(memory: PublishedMemory, executable: string, planned: readonly Cell[],
+  inspect: typeof inspectClaude = inspectClaude) {
+  const reports = [];
+  for (const candidate of planned.filter(({ repeatOf }) => repeatOf === undefined)) {
+    const result = withWorkspace((root) => runScenario(candidate, root, executable, memory, corpus(memory, candidate.size),
+      (name, prepared) => {
+        inspect(prepared as ClaudeWorkspace, candidate.setup);
+        return offlineSession(offlineArtifact(name, prepared, memory, candidate.setup));
+      }, undefined, configureClaude));
+    if (result.status !== 'passed') throw new Error(`Offline ${candidate.id}: ${result.reason ?? result.status}`);
+    reports.push({ id: candidate.id, status: result.status, targets: result.targets });
+  }
+  return reports;
+}
+
+/**
+ * 14 FR-07 (FRT-42): the wire check. For each planned size, the first request of a `B` and a `C` session goes to a
+ * loopback receiver: `B` must carry its native index (cut at the index limit) and no rule body and no FaberSEP
+ * Memory index or tools; `C` must carry the FaberSEP Memory index and tools (listed or deferred) and no native index.
+ */
+export async function claudeWireCheck(memory: PublishedMemory, executable: string, planned: readonly Cell[], guard: HomeGuard,
+  evidenceRoot: string) {
+  const reports = [];
+  for (const candidate of planned.filter(({ repeatOf, setup }) => repeatOf === undefined && (setup === 'B' || setup === 'C'))) {
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'memory-claude-wire-')));
+    try {
+      const workspace = path.join(root, 'workspace');
+      fs.mkdirSync(workspace);
+      const memoryHome = path.join(root, 'memory');
+      const entries = corpus(memory, candidate.size);
+      const index = candidate.setup === 'C' ? seedScaleStore(memoryHome, entries, memory).output : undefined;
+      const native = candidate.setup === 'B' ? nativeMemoryOrder(entries, candidate.nativeOrder) : undefined;
+      const prepared = configureClaude({ executable, root, workspace, memory, memoryHome, index,
+        ...(native ? { nativeMemory: native } : {}) });
+      inspectClaude(prepared, candidate.setup);
+      const evidence = path.join(evidenceRoot, `claude-wire-${candidate.id}-${Date.now()}`);
+      const { result: body, changedRoles } = await guard.runAsync(evidence,
+        () => withClaudeAuth(prepared, () => probeClaudeRequest(prepared)));
+      if (changedRoles.length > 0) throw new Error(`Real-home guard restored during the wire check: ${changedRoles.join(', ')}`);
+      const seen = inspectClaudeRequest(body, entries);
+      const expectedLines = candidate.setup === 'B' ? Math.min(entries.length, NATIVE_INDEX_LINES) : 0;
+      const ok = seen.model === claudeProfile.model && seen.otherMcpTools.length === 0
+        && (candidate.setup === 'B'
+          ? seen.ruleBodies === 0 && !seen.faberIndex && seen.memoryTools.length === 0
+            && Math.abs(seen.nativeIndexLines - expectedLines) <= 1
+          : seen.nativeIndexLines === 0 && seen.faberIndex && seen.memoryTools.includes('mcp__faber-memory__memory_search'));
+      // A `late` cell's target rules must be outside the index the session sees.
+      const targetsSeen = native ? inspectClaudeRequest(body, native.filter(({ id }) => id === 'accounts-timeout' || id === 'billing-timeout')).nativeIndexLines : 0;
+      if (!ok || (candidate.nativeOrder === 'late' && targetsSeen > 0)) {
+        throw new Error(`Claude wire check ${candidate.id}: ${JSON.stringify({ ...seen, targetsSeen })}`);
+      }
+      reports.push({ id: candidate.id, ...seen, ...(native ? { targetIndexLines: targetsSeen } : {}) });
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }
+  return reports;
+}
+
+export async function claudeMain(options: ReturnType<typeof parseCliArgs>) {
+  const { prefix, expectedVersion, mode, repeat, only } = options;
+  const live = mode === '--live';
+  const wire = live || mode === '--wire-check';
+  const plan = claudePlan(only, repeat);
+  const planned = plan.remaining.flat();
+  const engine = claudeEngine();
+  const base = { protocol: 2, stage: engine.stage, engine: engine.name, profile: claudeProfile, ...(only.length > 0 ? { only } : {}) };
+  const availability = checkClaude(claudeExecutable());
+  if (!availability.available) {
+    console.log(JSON.stringify({ ...base, liveSessions: 0, results: unavailableCells(planned, availability.reason) }, null, 2));
+    return;
+  }
+  const executable = claudeExecutable()!;
+  const root = path.join(os.homedir(), '.faber', 'bench-runs');
+  const guard = wire ? new HomeGuard(os.homedir(), path.join(root, 'real-home-guard')) : undefined;
+  guard?.reconcile();
+  const memory = await loadPublished(prefix, checkout, expectedVersion);
+  const cells = claudePreflight(memory, executable, planned);
+  const wireChecks = guard ? await claudeWireCheck(memory, executable, planned, guard, path.join(root, 'real-home-guard')) : undefined;
+  if (live && guard) {
+    livePilot(memory, executable, availability.cliVersion, guard, root, false, plan.core, plan.remaining, only, engine);
+  } else {
+    console.log(JSON.stringify({
+      ...base, package: memory.metadata, liveSessions: 0, cliVersion: availability.cliVersion,
+      nativeMemory: engine.nativeMemory, plannedCells: planned.map(({ id }) => id), cells,
+      ...(wireChecks ? { wireChecks } : {}),
+    }, null, 2));
+  }
+}
+
 async function main(args: string[]) {
   const parsed = parseCliArgs(args);
   if (parsed.engine === 'antigravity') return antigravityMain(parsed);
+  if (parsed.engine === 'claude') return claudeMain(parsed);
   const { prefix, expectedVersion, mode, full, repeat, only } = parsed;
   const live = mode === '--live';
   const wire = live || mode === '--wire-check';

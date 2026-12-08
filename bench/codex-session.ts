@@ -1,3 +1,4 @@
+import { type MemoryEntry } from '../src/types.js';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import { createServer } from 'node:http';
@@ -27,6 +28,8 @@ interface WorkspaceOptions {
   index?: string;
   writeInstructions?: boolean;
   proposals?: boolean;
+  /** 14 FR-07: setup `B` rules for an engine with its own memory; Codex has none and ignores them. */
+  nativeMemory?: readonly MemoryEntry[];
 }
 
 export function configureCodex(options: WorkspaceOptions) {

@@ -3,7 +3,7 @@ id: feature.14-fewer-round-trips.acceptance_criteria
 type: acceptance_criteria
 feature: 14-fewer-round-trips
 status: in_review
-last_updated: 2026-12-07
+last_updated: 2026-12-08
 ---
 
 # Fewer Round-Trips per Task — Acceptance Criteria (BDD)
@@ -53,6 +53,11 @@ last_updated: 2026-12-07
 | `FRT-27` | `FR-06` | Happy Path | Antigravity scale cells run with the same checks | `Verified` |
 | `FRT-28` | `FR-06` | Error Handling | Missing Antigravity marks its cells unavailable | `Verified` |
 | `FRT-29` | `FR-06` | Edge Case | Unreported Antigravity usage is n/a | `Verified` |
+| `FRT-40` | `FR-07` | Happy Path | Claude scale cells run with the same checks, B in Claude's own memory | `Verified` |
+| `FRT-41` | `FR-07` | Error Handling | Missing Claude Code or sign-in marks its cells unavailable | `Verified` |
+| `FRT-42` | `FR-07` | Happy Path | The wire check sees what each setup puts before the model | `Verified` |
+| `FRT-43` | `FR-07` | Edge Case | Claude usage counts cache writes as uncached input | `Verified` |
+| `FRT-44` | `FR-07` | Edge Case | The late variant puts the targets outside the seen index | `Verified` |
 | `FRT-30` | `FR-01`, `FR-02` | Live evidence | 20-rule C cell answers in one request | `Pending` |
 | `FRT-31` | `FR-02`, `FR-03` | Live evidence | 100- and 300-rule C cells answer in at most two requests | `Pending` |
 
@@ -266,6 +271,33 @@ last_updated: 2026-12-07
 - **GIVEN:** an Antigravity session whose output does not report cache-read input
 - **WHEN:** the session finishes
 - **THEN:** cache-read and uncached input are reported as `n/a`, never as `0`
+
+### Group F2: Claude Code engine (FR-07)
+
+#### Scenario FRT-40: Claude scale cells run with the same checks, B in Claude's own memory
+- **GIVEN:** Claude Code is installed and signed in
+- **WHEN:** the maintainer runs the scale cells with the Claude engine
+- **THEN:** each planned `C` and `B` cell (and any `A` or `B2` cell named with `--only`) runs in an isolated home with the same task, answer check and session accounting as the Codex cells, `B` with every rule in Claude Code's auto memory and one index line per rule in corpus order
+
+#### Scenario FRT-41: Missing Claude Code or sign-in marks its cells unavailable
+- **GIVEN:** Claude Code is not installed, its version cannot be read, or it has no credentials file
+- **WHEN:** the maintainer starts a run with the Claude engine
+- **THEN:** every planned cell is reported `unavailable` and no session is started
+
+#### Scenario FRT-42: The wire check sees what each setup puts before the model
+- **GIVEN:** the planned `B` and `C` cells
+- **WHEN:** the runner sends each one's first request to a loopback receiver with no upstream
+- **THEN:** `B` carries its native index cut at the session limit and no rule body, FaberSEP index or memory tools, and `C` carries the FaberSEP index and memory tools and no native index; otherwise the run stops before any live session
+
+#### Scenario FRT-43: Claude usage counts cache writes as uncached input
+- **GIVEN:** a Claude session whose usage reports uncached input, cache writes and cache reads
+- **WHEN:** the session finishes
+- **THEN:** total input is their sum, uncached input is uncached input plus cache writes, and a field Claude Code does not report is `n/a`
+
+#### Scenario FRT-44: The late variant puts the targets outside the seen index
+- **GIVEN:** a scale store larger than the part of the native index a session sees
+- **WHEN:** the maintainer runs that size's `B-late` cell
+- **THEN:** the two target rules are the last lines of `MEMORY.md`, both are reported `file-only`, and the wire check stops the run if either index line reaches the model
 
 ### Group G: Live evidence
 

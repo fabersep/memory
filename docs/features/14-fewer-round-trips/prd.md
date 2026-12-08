@@ -3,12 +3,12 @@ id: feature.14-fewer-round-trips.prd
 type: prd
 feature: 14-fewer-round-trips
 status: in_review
-last_updated: 2026-12-07
+last_updated: 2026-12-08
 ---
 
 # Fewer Round-Trips per Task — Product Requirements Document (PRD)
 
-> **Purpose:** Defines the intended behavior, user goals, functional requirements (`FR-01`–`FR-06`), boundaries, and edge cases for cutting the number of model requests an agent needs to apply remembered rules (**WHAT** and **WHY**). Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md).
+> **Purpose:** Defines the intended behavior, user goals, functional requirements (`FR-01`–`FR-07`), boundaries, and edge cases for cutting the number of model requests an agent needs to apply remembered rules (**WHAT** and **WHY**). Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md).
 
 ---
 
@@ -104,6 +104,14 @@ In the protocol v2 run on `@fabersep/memory@0.10.1` (Codex `gpt-6-luna`, low eff
 
 ---
 
+### FR-07: Claude Code as a benchmark engine, with its own memory as setup B
+- The protocol v2 runner can run the flat scale cells with Claude Code (`claude`) in print mode with structured output, on the cheapest model at its lowest effort (Haiku, `low`), in an isolated home (`HOME` and `CLAUDE_CONFIG_DIR` under the run's temporary folder), with the same task, answer check and session accounting as Codex. Without `--only` it runs `C` and `B` at 20, 100, 300 and 1,000 rules; `--only` can add that size's `A` or `B2`.
+- Setup `B` is Claude Code's own memory (auto memory): every rule is a Markdown file with the frontmatter Claude Code writes, and `MEMORY.md` holds one index line per rule in corpus order, in the project memory folder of the session's workspace. Each `B` target is reported `index-reachable` when its index line is within the part of `MEMORY.md` a session sees, and `file-only` otherwise. Codex keeps `B` unavailable. A `late` variant of a `B` cell (`S-scale-<n>-B-late`, run only when named with `--only`, at sizes larger than the part of the index a session sees) moves the two target rules to the end of the index, as the most recently added rules, so they are `file-only`.
+- Setup `C` gets the Claude Code global block (which imports the compiled index file) and the FaberSEP Memory MCP server as `faber-memory init` writes them; a `C` session whose memory server is not connected is not valid.
+- Before live sessions, a wire check sends the first request of each planned `B` and `C` cell to a loopback receiver with no upstream and checks what reaches the model: `B` carries its native index (cut at the session limit) and no rule body, FaberSEP index or memory tools; `C` carries the FaberSEP index and memory tools (listed or deferred) and no native index.
+- Claude usage is reported in the same keys as Codex: total input is uncached input plus cache writes plus cache reads, uncached input includes cache writes, and an unreported field is `n/a`. The session's own price estimate (`total_cost_usd`) is recorded with it; the request budgets of FR-05 do not apply.
+- The sign-in is copied into the isolated home only for the length of a session; a sign-in the session refreshed is written back to the maintainer's credentials file.
+
 ## 5. Primary User / Execution Flow
 
 ```mermaid
@@ -150,6 +158,7 @@ flowchart TD
 | **OQ-04** | Cache-read weight for the relative cost column. **Answer:** 0.1 as the main column, with a 0.2 column for comparison (FR-05). | Reporting | `Answered (owner, 2026-12-07)` |
 | **DEP-01** | Antigravity print mode reports per-session usage in its structured output; checked against the installed `agy` before the runner is built. **Checked 2026-12-07 (Antigravity CLI 1.5.25):** `agy --print <prompt> --output-format stream-json` runs one non-interactive session and prints an `init` event (with the model), one `step_update` event per step and a final `result` (status, response, usage). Each finished `agent_response` step carries that model request's usage, and the result's usage is the sum over those steps, so the request count comes from the steps. Usage keys are `input_tokens` (input not read from the cache), `cache_read_tokens`, `output_tokens`, `thinking_tokens` and `total_tokens`. The cheapest model at its lowest effort is the model ID `gemini-4-hydrogen-low` (effort is part of the ID). Everything `agy` reads lives under `$HOME/.gemini` (`GEMINI.md`, `config/mcp_config.json`, `antigravity-cli/`); the sign-in is a token in the macOS keychain, found through `$HOME/Library/Keychains`, so a temporary home holding only a link to that folder is signed in and has no MCP servers, plugins or instruction files. `agy models` prints "Please sign in" (exit status 0) without a sign-in. Not checked without a live session: that `agy` reads a workspace `AGENTS.md` as project rules (the `B2` cells depend on it; a `B2` application miss on Antigravity points here). | FR-06 feasibility | `Resolved` |
 | **DEP-02** | Codex keeps a per-session log with per-request usage in its home folder (codex-cli 0.173.0); checked before FR-05 is built. **Checked 2026-12-07:** the log holds one `token_count` event per model request (with that request's usage) and is not written with `--ephemeral`, so the benchmark no longer passes that flag. | FR-05 feasibility | `Resolved` |
+| **DEP-04** | Claude Code print mode reports per-request usage and loads its auto memory in a non-interactive session; checked against the installed `claude` before the runner is built. **Checked 2026-12-08 (Claude Code 2.1.337, Linux):** `claude -p <prompt> --output-format stream-json --verbose` prints a `system`/`init` event (model, tools, MCP servers with their status), one `assistant` event per content block (blocks of one model request share `message.id` and `message.usage`) and a final `result` with the answer, usage and `total_cost_usd`. Usage follows the Messages API (`input_tokens` excludes `cache_read_input_tokens` and `cache_creation_input_tokens`). Everything Claude Code reads is under `CLAUDE_CONFIG_DIR` (`CLAUDE.md`, `settings.json`, `.credentials.json` for the Linux sign-in); the auto memory of a workspace is `projects/<workspace path with each non-alphanumeric character replaced by "-">/memory/MEMORY.md`. A loopback capture showed the index in the first user message, cut after about 200 lines, with linked files read only on demand; MCP tools are deferred (listed by name and loaded through ToolSearch); an `@` import in `CLAUDE.md` is expanded when the imported file exists. | FR-07 feasibility | `Resolved` |
 | **DEP-03** | Features 09, 11 and 12 PRDs and acceptance criteria are updated for the amended items in the implementation pull request. | Spec consistency | `Open` |
 
 ---

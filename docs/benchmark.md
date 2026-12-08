@@ -1,6 +1,153 @@
 # Benchmark results
 
-## Protocol v2 targeted run (0.12.0)
+We measured one simple thing: when an AI coding agent needs a few of your rules to do a task, **does it get them right, and what does that cost** as your memory grows from 20 to 1,000 rules?
+
+## In short
+
+- **Without memory, the agent gets it wrong.** With no memory, the agent answered the task wrong at every size, often after spending more tokens looking around. Every setup with memory answered it correctly.
+- **FaberSEP Memory keeps the cost flat as your rules grow.** From 100 to 1,000 rules its cost per task barely moved. One big rules file grew to 3.7x that cost at 300 rules and no longer fit into Codex at 1,000.
+- **It is cheaper than Claude Code's own memory from 100 rules up.** Both answered correctly at every size; Claude Code's built-in memory cost about 1.4x as much (1.4x to 1.8x across our runs).
+- **With a small memory, it makes no difference.** At 20 rules a plain file, Claude Code's memory and FaberSEP Memory all cost about the same.
+
+<p align="center">
+  <img src="assets/benchmark-cost-codex.svg" alt="Cost per task with Codex, relative to FaberSEP Memory (1x): at 20 rules one big rules file costs 1.0x, at 100 rules 1.3x to 2.5x (depending on the cache), at 300 rules 3.7x, and at 1,000 rules it does not fit. Both answered correctly." width="720">
+</p>
+
+<p align="center">
+  <img src="assets/benchmark-cost-claude.svg" alt="Cost per task with Claude Code, relative to FaberSEP Memory (1x): Claude Code's own memory costs 1.0x at 20 rules and 1.4x at 100, 300 and 1,000 rules. Both answered correctly." width="720">
+</p>
+
+| Rules | No memory | One big rules file (Codex) | Claude Code's own memory | FaberSEP Memory |
+| ---: | --- | --- | --- | --- |
+| 20 | wrong | right · 1.0x | right · 1.0x | right · **1x** |
+| 100 | wrong | right · 1.3x–2.5x | right · 1.4x | right · **1x** |
+| 300 | wrong | right · 3.7x | right · 1.4x | right · **1x** |
+| 1,000 | wrong | does not fit | right · 1.4x | right · **1x** |
+
+Each cost is relative to FaberSEP Memory on the same agent: the "one big rules file" column comes from Codex runs, the "Claude Code's own memory" column from Claude Code runs. Results are for FaberSEP Memory 0.12.0.
+
+## Common questions
+
+### What exactly did you test?
+
+We filled a memory with made-up but realistic team rules, such as *"For billing timeout, use configuration profile orbit-23-2"*, at 20, 100, 300 and 1,000 rules. Then we opened a fresh chat and gave the agent one small task that needs two of those rules: *set the accounts timeout policy and the policy for billing requests that take too long*. The answer is only right if both profile IDs are exactly right. The second rule is asked for in other words than the rule uses, so the agent has to find it, not just match a keyword.
+
+Every chat starts from nothing, as a new chat does for you. We measured whether the answer was right and how many tokens the chat used.
+
+### Why not just keep all my rules in one `AGENTS.md` or `CLAUDE.md` file?
+
+For a short list you can, and it costs the same. The problem is that the agent reads the whole file in every chat, whether it needs one rule or none. At 100 rules that file cost Codex between 1.3x and 2.5x as much per task as FaberSEP Memory (depending on the cache; see [Detailed results](#codex-cost-index-per-setup)), at 300 rules 3.7x, and at 1,000 rules it was larger than Codex accepts for instruction files at all. FaberSEP Memory gives the agent a short index at the start and lets it fetch only the rules it needs, so the cost stays nearly the same as the memory grows.
+
+### Why not use my agent's built-in memory?
+
+Two reasons: cost, and sharing.
+
+On cost, we tested Claude Code's own memory (its `MEMORY.md` index and one file per memory) with the same rules and the same task. Both answered correctly at every size. From 100 rules up, Claude Code's memory cost about 1.4x as much as FaberSEP Memory. Claude Code only loads the first ~200 lines of its memory index, so at 300 and 1,000 rules most rules are not in front of the agent; in a second run we put the two needed rules below that line. Claude Code still found them by searching its memory folder with shell commands, at 1.4x to 1.8x the cost.
+
+On sharing, which matters more: a built-in memory belongs to one tool, one person and one machine. FaberSEP Memory is one memory that Claude Code, Codex, Antigravity, Cursor and Claude Desktop all read, on every machine, and that a team can share. See [Why FaberSEP Memory?](why-faber-memory.md).
+
+### Does FaberSEP Memory give more correct answers?
+
+In this task, every setup that had the rules in some form answered correctly; only the agent without memory failed. So the difference we measured is cost, not accuracy. Earlier runs on other tasks (a rule taught in one chat and used in the next, rules that apply only in some projects, a wrong rule that should wait for approval) are in [Run history](#run-history).
+
+### When is it not worth it?
+
+With a small memory (around 20 rules), a plain instruction file costs the same and is simpler. If you use one tool on one machine and are happy with its memory, you don't need FaberSEP Memory for cost reasons either.
+
+### What does "cost" mean here? Is it real money?
+
+It is a token measure that follows how providers bill. Agents re-read the same start of a chat many times; providers serve those repeated tokens from a cache and charge about a tenth of the normal price for them (some charge a twentieth). We count every new token as 1 and every cache-read token as 0.1, add them up, and compare the result with FaberSEP Memory's on the same agent (1x). For Claude Code we also recorded its own price estimate at API prices; it gives the same picture (1.4x to 1.6x). If you pay through a subscription, the same tokens count against your usage limits instead.
+
+### Which tools and models did you use?
+
+Codex with `gpt-6-luna` at low effort, and Claude Code with Claude Haiku 5.5 at low effort: the cheapest models at their lowest effort, so the numbers show what the memory does rather than what a strong model can work around. Each setup runs in its own temporary home with no other plugins, instructions or memory.
+
+### How reliable are these numbers?
+
+They are honest but small. Keep in mind:
+
+- **One session per result.** A single chat can vary; in an earlier version, one big rules file at 100 rules used 53K tokens on one day and 16K on another. Read the shape of the results, not the second decimal.
+- **Made-up rules.** The rules follow a regular pattern, and their file names match their subject, which makes them easy to search for.
+- **One task.** It needs two rules out of many. Tasks that need many rules at once may behave differently.
+- **No direct comparison across agents.** Claude Code starts every chat with a larger system prompt than Codex, so compare each agent's bars with each other, not Codex numbers with Claude numbers.
+- **Not a bill.** The cost index is a token measure, not an invoice.
+
+### Can I run it myself?
+
+Yes. The harness, the made-up rules and the answer check are in the repository; see the [benchmark harness](../bench/README.md). It needs Codex or Claude Code signed in on your machine, and it never touches your real agent settings: each chat runs in a temporary home, and a guard restores and stops the run if anything in your real home changes.
+
+## How the test works
+
+**Setups.** Every size is run with up to four setups, on the same rules and the same task:
+
+| Setup | What the agent has |
+| --- | --- |
+| **A** · No memory | Nothing. Shows what the agent does without the rules. |
+| **B** · The agent's own memory | The rules in Claude Code's auto memory: one Markdown file per rule and a `MEMORY.md` index with one line per rule (Claude Code only). |
+| **B2** · One big rules file | Every rule in one `AGENTS.md` file in the project. |
+| **C** · FaberSEP Memory | The rules in a FaberSEP Memory space, connected as `faber-memory init` connects it: a short startup index plus the `memory_search` and `memory_get` tools. |
+
+**Rules and task.** The made-up store covers 20 systems (billing, accounts, search, ...) and many operations (timeout, retry, rollback, ...); each rule names a configuration profile ID. Larger stores keep every rule of the smaller ones and add more operations for the same systems, so the right rule has more and more similar neighbours. In FaberSEP Memory, five timeout rules, including the billing one, are left out of the startup index on purpose (search-only), so the agent must search for one of the two rules it needs.
+
+**Fair setup.** Before any paid session, the harness checks each setup offline with a synthetic answer and, for Codex and Claude Code, captures the first request on a local receiver that forwards nothing, to confirm what the model would actually see: for example, that Claude Code's memory index reaches the model and stops after about 200 lines.
+
+**Scoring.** The answer must be a JSON object with exactly the two expected profile IDs. A single code fence around the JSON is accepted; anything else is wrong.
+
+**Cost index.** Per task: uncached input tokens (cache writes included) + 0.1 x cache-read input tokens, divided by the same value for FaberSEP Memory on the same agent and size. Output tokens are a few hundred per task and are left out.
+
+## Detailed results (0.12.0)
+
+### Codex: cost index per setup
+
+Computed from the per-cell table in [the Codex run below](#codex-protocol-v2-targeted-run-0120): uncached input + 0.1 x cache-read input, relative to FaberSEP Memory (C).
+
+| Rules | A · No memory | B2 · One big rules file | C · FaberSEP Memory |
+| ---: | ---: | ---: | ---: |
+| 20 | 31,477 (7.5x) · wrong | 4,078 (0.97x) · right | 4,225 (1x) · right |
+| 100 | 9,184 (1.4x) · wrong | 16,124 (2.5x) · right | 6,374 (1x) · right |
+| 300 | 40,936 (6.4x) · wrong | 23,793 (3.7x) · right | 6,426 (1x) · right |
+| 1,000 | 5,670 (0.9x) · wrong | does not fit (Codex instruction size cap) | 6,382 (1x) · right |
+
+The 100-rule B2 session read nothing from the cache, so all its 16,124 input tokens count in full. The 20-rule B2 session read its first ~9,000 tokens from the cache; with the same cache hits, the 100-rule session would be about 1.3x instead of 2.5x. Treat 100 rules as roughly where a big rules file starts to cost more, and 300 rules as clearly more.
+
+### Claude Code with its own memory (setup B)
+
+Run on 2026-12-08 against published `@fabersep/memory@0.12.0` (installed into an isolated temporary prefix) using Claude Code 2.1.337 on Linux with `claude-haiku-5-5` at `low` effort (feature 14 FR-07). Command: `--engine claude --live` (the default plan: `C` and `B` at 20, 100, 300 and 1,000 rules). The offline preflight and the loopback wire check passed for all eight cells before any model session: `B` sessions carried 20 and 100 native index lines at 20 and 100 rules and about 200 at 300 and 1,000 rules (Claude Code cuts its memory index there) and no rule body; `C` sessions carried the FaberSEP Memory index and its three tools (deferred behind ToolSearch).
+
+- **Sessions used:** 8 / 30 (8 valid task sessions; 0 invalid sessions; `stopped: null`).
+- **Setup B** is Claude Code's own auto memory, seeded per session: one Markdown file per rule and one `MEMORY.md` index line per rule, oldest rule first. Both target rules are on index lines 1–20 at every size, so every `B` target is `index-reachable`; in `C`, `billing-timeout` stays search-only at 100, 300 and 1,000 rules. This placement favors `B`.
+- **Correctness:** all eight cells applied both targets. Two answers (`S-scale-20-B`, `S-scale-300-C`) wrapped the correct JSON in one Markdown code fence and were first recorded as application misses; the answer check now accepts a single wrapping fence for every engine, and both were rescored as passed from the saved answers (`rescore.json`). No earlier Codex answer used a fence.
+- **Cost:** `C` stayed between 9.5K and 15K weighted tokens from 20 to 1,000 rules. `B` matched it at 20 rules and cost 1.4x at 100, 300 and 1,000 rules by the weighted token index, and 1.4–1.6x by Claude Code's own price estimate. At 1,000 rules `B` used three tool calls (listing and reading memory files) to `C`'s two.
+- Claude Code's own system prompt and tool list are larger than Codex's, so every Claude session starts near 30K input tokens; most of it is read from the cache within a session. Cache writes (7K–16K per session) are counted as uncached input.
+
+| Rules | Setup | Status | Requests | Tool calls | Input tokens | Cache-read | Uncached (incl. cache writes) | Output | Weighted index (uncached + 0.1 × cache-read) | Relative to C | Claude Code price estimate (USD) |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 20 | C · FaberSEP Memory | passed | 2 | 1 | 31,093 | 23,943 | 7,150 | 633 | 9,544 | 1.00x | 0.00199 |
+| 20 | B · Claude Code memory | passed (rescored) | 2 | 1 | 29,903 | 22,885 | 7,018 | 686 | 9,306 | 0.98x | 0.00198 |
+| 100 | C · FaberSEP Memory | passed | 2 | 2 | 33,146 | 24,477 | 8,669 | 366 | 11,117 | 1.00x | 0.00216 |
+| 100 | B · Claude Code memory | passed | 3 | 2 | 56,083 | 45,081 | 11,002 | 709 | 15,510 | 1.40x | 0.00301 |
+| 300 | C · FaberSEP Memory | passed (rescored) | 2 | 2 | 33,500 | 24,560 | 8,940 | 551 | 11,396 | 1.00x | 0.00231 |
+| 300 | B · Claude Code memory | passed | 2 | 2 | 42,663 | 29,434 | 13,229 | 1,024 | 16,172 | 1.42x | 0.00345 |
+| 1,000 | C · FaberSEP Memory | passed | 3 | 2 | 52,632 | 41,888 | 10,744 | 500 | 14,933 | 1.00x | 0.00282 |
+| 1,000 | B · Claude Code memory | passed | 3 | 3 | 68,496 | 52,350 | 16,146 | 1,263 | 21,381 | 1.43x | 0.00438 |
+
+The weighted index is a token measure, not a billed cost. The price estimate is Claude Code's `total_cost_usd` at API prices; subscription use is not billed per token. Each cell ran once, so single-session variance applies. The `late` follow-up below measures the target rules outside the seen part of the index. Raw transcripts and per-session manifests remain outside the repository.
+
+#### Follow-up: target rules outside the seen index (`B-late`)
+
+A second run on the same day and setup (`--only S-scale-300-B-late,S-scale-1000-B-late,S-scale-300-C,S-scale-1000-C`; 4 sessions, 12 / 30 used in the stage, 0 invalid) moved the two target rules to the end of Claude Code's `MEMORY.md`, as the most recently added rules. The wire check confirmed that sessions saw 201 index lines and neither target line, so both `B-late` targets are `file-only`. `C` ran again in the same run as its baseline.
+
+| Rules | Setup | Status | Requests | Tool calls | Input tokens | Cache-read | Uncached (incl. cache writes) | Output | Weighted index | Relative to C | Claude Code price estimate (USD) |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 300 | C · FaberSEP Memory | passed | 2 | 2 | 33,003 | 24,546 | 8,457 | 650 | 10,912 | 1.00x | 0.00226 |
+| 300 | B-late · Claude Code memory | passed | 3 | 2 | 65,712 | 51,649 | 14,063 | 997 | 19,228 | 1.76x | 0.00383 |
+| 1,000 | C · FaberSEP Memory | passed | 3 | 3 | 52,329 | 42,113 | 10,216 | 602 | 14,427 | 1.00x | 0.00276 |
+| 1,000 | B-late · Claude Code memory | passed | 3 | 3 | 65,999 | 51,412 | 14,587 | 1,122 | 19,728 | 1.37x | 0.00399 |
+
+- **Correctness:** both `B-late` cells applied 2/2 targets. With the targets outside its index, Claude Code listed and searched its memory folder with shell commands (`ls`, `grep`, `cat`) and read the two rule files. The synthetic files are named after their rule IDs, which makes such a search easy; a client without a shell tool, or memory files whose names do not match the task's words, may not find them.
+- **Cost:** `B-late` cost 1.76x `C` at 300 rules and 1.37x at 1,000 by the weighted index (1.69x and 1.44x by Claude Code's price estimate). The two `C` sessions were within 5% of their first-run values. One session per cell.
+
+### Codex: protocol v2 targeted run (0.12.0)
 
 Run on 2026-12-08 against published `@fabersep/memory@0.12.0` (installed into an isolated temporary prefix) using Codex `gpt-6-luna` at Standard speed and low effort. Targeted filter: `--full --only S-scale-20,S-scale-100,S-scale-300,S-scale-1000`. Offline preflight and live-mode wire checks passed before model sessions began.
 
@@ -13,7 +160,7 @@ Run on 2026-12-08 against published `@fabersep/memory@0.12.0` (installed into an
 - **Round trips:** The previously over-budget `S-scale-20-C` used 1 request against a 1-request budget (`met`), versus 2 and 3 requests in the two 0.11.0 attempts (`failed`). `S-scale-300-C` used 2 requests against its 2-request budget (`met`), versus 4 and 2 in 0.11.0 (median 3, recorded `met`). `S-scale-100-C` also met its 2-request budget with 2 requests.
 - **Comparison with 0.11.0 and 0.10.1:** Flat C input tokens were 12,289 at 20 rules (−61% vs 0.11.0; −68% vs 0.10.1), 25,612 at 100 (effectively unchanged vs 0.11.0; −63% vs 0.10.1), and 25,664 at 300 (−35% vs the 0.11.0 two-attempt median; effectively unchanged vs 0.10.1). Tree task input was 49,411 at 100 (−24% vs 0.11.0; −27% vs 0.10.1) and 49,839 at 300 (−38% vs 0.11.0; −26% vs 0.10.1). Product tree build input was 24,040 at 100 (2 calls; +89% vs 0.11.0 and effectively unchanged vs 0.10.1) and 102,312 at 300 (8 calls; +32% vs 0.11.0 and −34% vs 0.10.1). The 1,000-rule tree task now passes 2/2 targets in 0.12.0, compared with 1/2 in 0.10.1; it was not run in 0.11.0.
 
-### Product tree build usage (reported separately)
+#### Product tree build usage (reported separately)
 
 | Tree size | Status | Rendered mode | Coverage (listed `l0: line`) | Calls | Input tokens | Cache-read tokens | Uncached input tokens | Output tokens | Wall time |
 | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -21,7 +168,7 @@ Run on 2026-12-08 against published `@fabersep/memory@0.12.0` (installed into an
 | 300 | passed | `tree` | 295 / 295 | 8 | 102,312 | 62,720 | 39,592 | 4,388 | 115.8 s |
 | 1,000 (STR-22) | passed | `tree` | 995 / 995 | 8 | 110,113 | 71,680 | 38,433 | 7,893 | 187.7 s |
 
-### Per-cell outcomes and task token usage
+#### Per-cell outcomes and task token usage
 
 | Cell | Status | Sessions | Requests | Input tokens | Cache-read tokens | Uncached input tokens | Output tokens | Request budget |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
@@ -43,7 +190,11 @@ Run on 2026-12-08 against published `@fabersep/memory@0.12.0` (installed into an
 
 Across the initial 20–300-rule stage and fresh 1,000-rule follow-up, task sessions totalled `654,971` input tokens (`496,768` cache-read, `158,203` uncached input) and `1,685` output tokens across 14 valid sessions. Tree-build usage is reported separately above. The respective `summary.json` files are the source for these results; raw transcripts and per-session manifests remain outside the repository.
 
-## Protocol v2 targeted run (0.11.0)
+## Run history
+
+Earlier versions and earlier test stages, newest first. Numbers in older runs reflect the product and the harness at that time.
+
+### Protocol v2 targeted run (0.11.0)
 
 Run on 2026-12-08 against published `@fabersep/memory@0.11.0` (installed into an isolated temporary prefix) using `codex-cli 0.173.0` with `gpt-6-luna` at Standard speed and low effort. Command: `--full --only S-scale-20,S-scale-100,S-scale-300 --live`. Offline scenario preflight passed for the selected C cells and their 100- and 300-rule tree fixtures; the live-mode wire checks passed for A, C, and B2 before sessions began.
 
@@ -53,14 +204,14 @@ Run on 2026-12-08 against published `@fabersep/memory@0.11.0` (installed into an
 - **100- and 300-rule request budgets:** `S-scale-100-C` used 2 requests against a 2-request budget (`met`). `S-scale-300-C` used 4 then 2 requests against a 2-request budget; one attempt met it, so the recorded status is `met` (median 3 requests).
 - **Comparison with 0.10.1:** Flat C input tokens changed from 38,354 to 31,447 at 20 rules (−18%); 69,562 to 25,624 at 100 rules (−63%); and 25,691 to a 39,690.5 median at 300 rules (+54%, with two attempts). Tree task input changed from 67,926 to 65,363 at 100 rules (−4%), and 67,267 to 80,133 at 300 rules (+19%). The 100-rule tree build changed from 2 calls / 23,986 input tokens to 1 / 12,736; the 300-rule build changed from 13 / 154,578 to 6 / 77,771.
 
-### Product tree build usage (reported separately)
+#### Product tree build usage (reported separately)
 
 | Tree size | Status | Rendered mode | Coverage (listed `l0: line`) | Calls | Input tokens | Cache-read tokens | Uncached input tokens | Output tokens | Wall time |
 | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 100 | passed | `tree` | 95 / 95 | 1 | 12,736 | 0 | 12,736 | 478 | 13.3 s |
 | 300 | passed | `tree` | 295 / 295 | 6 | 77,771 | 26,880 | 50,891 | 3,599 | 91.3 s |
 
-### Per-cell outcomes and task token usage
+#### Per-cell outcomes and task token usage
 
 Token medians retain half-token values where applicable.
 
@@ -80,7 +231,7 @@ Token medians retain half-token values where applicable.
 
 Task session totals across the 13 valid sessions: `645,211` input tokens (`388,224` cache-read, `256,987` uncached input) and `1,768` output tokens. Tree-build usage is reported separately above. Raw transcripts and per-session manifests remain outside the repository. Cache writes, cash charges, and controlled cache reuse remain unverified.
 
-## Protocol v2 targeted run (0.10.1)
+### Protocol v2 targeted run (0.10.1)
 
 Run on 2026-12-07 against published `@fabersep/memory@0.10.1` (installed into an isolated temporary prefix) using `codex-cli 0.173.0` with `gpt-6-luna` at Standard speed and low effort. Targeted filter: `--full --only S-scale-20,S-scale-100-C,S-scale-100-C-tree,S-scale-300-C,S-scale-300-C-tree,S-scale-1000`. Offline preflight (9/9 offline cell and tree-fixture checks) and `--wire-check` (A, C, and B2 loopback probes) passed with zero live sessions before starting live sessions.
 
@@ -90,7 +241,7 @@ Run on 2026-12-07 against published `@fabersep/memory@0.10.1` (installed into an
 - **Scale outcomes:** `S-scale-100-C`, `S-scale-100-C-tree`, `S-scale-300-C`, `S-scale-300-C-tree`, and `S-scale-1000-C` all passed `2/2` targets. `S-scale-1000-B2` remained `unavailable` (Codex instruction document cap), and both `A` controls (`S-scale-20-A`, `S-scale-1000-A`) failed as expected. `S-scale-1000-C-tree` applied `1/2` targets: it retrieved `accounts-timeout` (`index-reachable`) from its tree category, then selected `billing-api-timeout` from the billing category instead of calling `memory_search` for the `l0: none` search-only `billing-timeout` rule (`0` search calls, `2` `memory_get` calls).
 - **Flat-vs-tree reachability:** All three sizes (`100`, `300`, `1,000`) were paired in the same run with identical reachability strata (`differingReachability: []`: `accounts-timeout` in `index-reachable`, `billing-timeout` in `search-only`). Native memory (`B`) remains unavailable (`No verified native seeding and retrieval path`).
 
-### Product tree build usage (reported separately)
+#### Product tree build usage (reported separately)
 
 | Tree size | Status | Rendered mode | Coverage (listed `l0: line`) | Calls | Input tokens | Cache-read tokens | Uncached input tokens | Output tokens | Wall time |
 | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -98,7 +249,7 @@ Run on 2026-12-07 against published `@fabersep/memory@0.10.1` (installed into an
 | 300 | passed | `tree` | 295 / 295 | 13 | 154,578 | 116,480 | 38,098 | 3,687 | 118.4 s |
 | 1,000 (STR-22) | passed | `tree` | 995 / 995 | 8 | 108,913 | 71,680 | 37,233 | 6,812 | 168.0 s |
 
-### Per-cell outcomes and task token usage
+#### Per-cell outcomes and task token usage
 
 | Cell | Status | Sessions | Input tokens | Cache-read tokens | Uncached input tokens | Output tokens | Notes |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
@@ -116,7 +267,7 @@ Run on 2026-12-07 against published `@fabersep/memory@0.10.1` (installed into an
 
 Task session totals across the 10 valid sessions: `473,211` input tokens (`374,016` cache-read, `99,195` uncached input) and `1,348` output tokens. Raw transcripts and per-session manifests remain outside the repository. Cache writes, cash charges, and controlled cache reuse remain unverified.
 
-## Protocol v2 full run (0.10.0)
+### Protocol v2 full run (0.10.0)
 
 Run on 2026-12-07 against published `@fabersep/memory@0.10.0` using Codex `gpt-6-luna` at Standard speed and low effort. The full offline preflight (21/21 C cells, including the 100-, 300-, and 1,000-rule offline tree fixtures) and `--wire-check` (A, C, and B2 loopback probes) passed before live sessions. The live run used 70 / 80 sessions: 46 valid task sessions and 24 product tree-build calls, with zero invalid sessions and no stage stop. Ten reservations remained when the planner left the 1,000-rule matched block unstarted.
 
@@ -125,7 +276,7 @@ Run on 2026-12-07 against published `@fabersep/memory@0.10.0` using Codex `gpt-6
 - **Check (3) — 300- and 1,000-rule product trees: FAIL.** The live 300-rule product tree build was unavailable after six calls; it listed 295 entries but did not produce an approved tree, so `S-scale-300-C-tree` was unavailable and unpaired. The 1,000-rule matched block was unstarted because its planned sessions did not fit the remaining 10 slots. Offline fixture tree checks passed, but they do not count as live product tree builds.
 - **Overall:** 20 passed cells, 8 failed cells, 1 unavailable cell, and 4 unstarted cells. Failed A cells are expected no-memory control measurements; `S-spaces-300-B2` is a valid application miss. Native memory (`B`) remains unavailable because there is no verified seeding and retrieval path.
 
-### Product tree build usage (reported separately)
+#### Product tree build usage (reported separately)
 
 | Tree size | Status | Rendered mode | Coverage (listed `l0: line`) | Calls | Input tokens | Cache-read tokens | Uncached input tokens | Output tokens | Wall time |
 | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -133,7 +284,7 @@ Run on 2026-12-07 against published `@fabersep/memory@0.10.0` using Codex `gpt-6
 | 300 | failed | — | 295 listed; no approved tree | 6 | 77,726 | 44,800 | 32,926 | 3,769 | 100.8 s |
 | 1,000 (STR-22) | unstarted | — | — | 0 | — | — | — | — | — |
 
-### Per-cell outcomes and task token usage
+#### Per-cell outcomes and task token usage
 
 | Cell | Status | Sessions | Input tokens | Cache-read tokens | Uncached input tokens | Output tokens |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -173,7 +324,7 @@ Run on 2026-12-07 against published `@fabersep/memory@0.10.0` using Codex `gpt-6
 
 Raw transcripts and manifests remain in the private benchmark output. The 1,000-rule STR-22 product tree result is outstanding because the 80-session ceiling did not leave enough slots for its matched block.
 
-## Protocol v2 full run (0.9.1)
+### Protocol v2 full run (0.9.1)
 
 Run on 2026-12-06 against published `@fabersep/memory@0.9.1` (installed into an isolated temporary prefix) using `codex-cli 0.173.0` with `gpt-6-luna` at Standard speed and low effort. Offline preflight (21/21 cells) and `--wire-check` (A, C, and B2 loopback probes) passed with zero live sessions before starting the live full matrix.
 
@@ -183,7 +334,7 @@ Run on 2026-12-06 against published `@fabersep/memory@0.9.1` (installed into an 
 - **Native memory (`B`):** `unavailable` (`No verified native seeding and retrieval path`).
 - **Full-Markdown cap (`B2` at 1,000 rules):** `S-scale-1000-B2` is `unavailable` (`Codex instruction document cap`).
 
-### Product tree build usage (reported separately)
+#### Product tree build usage (reported separately)
 
 | Tree size | Status | Rendered mode | Coverage (listed `l0: line`) | Calls | Input tokens | Cache-read tokens | Uncached input tokens | Output tokens | Wall time |
 | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -191,7 +342,7 @@ Run on 2026-12-06 against published `@fabersep/memory@0.9.1` (installed into an 
 | 300 | passed | `tree` | 295 / 295 | 5 | 64,452 | 44,800 | 19,652 | 3,785 | 89.4 s |
 | 1,000 (STR-22) | passed | `tree` | 995 / 995 | 8 | 109,969 | 62,720 | 47,249 | 8,191 | 188.0 s |
 
-### Per-cell outcomes and task token usage
+#### Per-cell outcomes and task token usage
 
 | Cell | Status | Sessions | Input tokens | Cache-read tokens | Uncached input tokens | Output tokens | Notes |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
@@ -230,18 +381,18 @@ Run on 2026-12-06 against published `@fabersep/memory@0.9.1` (installed into an 
 | `S-scale-1000-A` | failed | 1 | 33,531 | 28,800 | 4,731 | 105 | Expected no-memory control (0/2 targets) |
 | `B` (Codex native memory) | unavailable | 0 | — | — | — | — | No verified native seeding and retrieval path |
 
-### Per-stratum and flat-vs-tree reachability summary (0.9.1)
+#### Per-stratum and flat-vs-tree reachability summary (0.9.1)
 
 At both 300 and 1,000 rules, `C` flat and `C` tree placed the two target rules in identical reachability strata (`differingReachability: []`): `accounts-timeout` in `index-reachable` and `billing-timeout` in `search-only`, and both passed `2/2` targets. At 100 rules, the tree partner is `unpaired` because the 100-rule product tree build failed.
 
-### Harness notes
+#### Harness notes
 
 - **Disjoint `S-spaces` rule label (owner-approved under protocol v2):** An earlier `0.9.1` attempt stopped at `S-spaces-300-C` because the project-only rule label (`ledger export`) overlapped with the synthetic `exports` system in the 300-rule scale corpus, causing the model in Project Y to fill `"ledger"` from `scale:exports-retention` even though space isolation had zero leaks. Renaming the synthetic project rule to `ledger folio` eliminated the corpus collision without changing any product code.
 - **100-rule product tree build (product defect):** Failed after 8 calls (`status: unavailable`, `S-scale-100-C-tree` reported `unpaired`). Failure category: `Step 3b MERGE_SMALL_LEAF` merged 10 small leaves sequentially until call 8 exceeded `maxTitleLength` / `maxDescriptionLength` validation (the merge prompt omits those character limits). Tracked as a follow-up product fix; the 300-rule (`295/295`) and 1,000-rule (`995/995`) product tree builds passed with zero warnings.
 - **`S-scale-100-C` and `S-new-chat-20-C` misses (model filter choice, not a retrieval regression):** In both cells, the low-effort model passed `scope: "project"` to `memory_search` when prompted to apply "project rules", filtering out active `team` and `personal` spaces. Tracked as a follow-up MCP tool description improvement.
 - Raw transcripts, per-session manifests, and archived prior attempts are kept outside the repository. Cache writes, cash charges, and controlled cache reuse remain unverified.
 
-## Protocol v2 pilot (0.8.0)
+### Protocol v2 pilot (0.8.0)
 
 Run on 2026-12-06 against published `@fabersep/memory@0.8.0` (installed into an isolated temporary prefix) using `codex-cli 0.173.0` with `gpt-6-luna` at Standard speed and low effort. Offline preflight (17/17 cells) and `--wire-check` (A, C, and B2 loopback probes) passed with zero live sessions before starting the live pilot.
 
@@ -250,7 +401,7 @@ Run on 2026-12-06 against published `@fabersep/memory@0.8.0` (installed into an 
 - **Native memory (`B`):** `unavailable` (`No verified native seeding and retrieval path`).
 - **Unstarted cells:** 9 cells at 20 rules (`S-new-chat-20`, `S-spaces-20`, `S-noise-20` across `C`, `B2`, and `A`) were left `unstarted` (`Insufficient slots for the matched block`; 4 slots remained in the 30-session ceiling).
 
-### Per-cell outcomes and task token usage
+#### Per-cell outcomes and task token usage
 
 | Cell | Status | Sessions | Input tokens | Cache-read tokens | Output tokens | Notes |
 | --- | --- | ---: | ---: | ---: | ---: | --- |
@@ -275,13 +426,13 @@ Run on 2026-12-06 against published `@fabersep/memory@0.8.0` (installed into an 
 | `S-noise-20` (`C`, `B2`, `A`) | unstarted | 0 | — | — | — | Insufficient slots for the matched block |
 | `B` (Codex native memory) | unavailable | 0 | — | — | — | No verified native seeding and retrieval path |
 
-### Tree build usage (reported separately)
+#### Tree build usage (reported separately)
 
 | Session | Status | Rendered mode | Input tokens | Cache-read tokens | Output tokens |
 | --- | --- | --- | ---: | ---: | ---: |
 | `tree-300-tree-build` | passed | `tree` | 12,209 | 8,960 | 1,607 |
 
-### Per-stratum and flat-vs-tree reachability summary
+#### Per-stratum and flat-vs-tree reachability summary
 
 At 300 rules, both `C` flat and `C` tree placed the two target rules in identical reachability strata (`differingReachability: []`): `accounts-timeout` in `index-reachable` and `billing-timeout` in `search-only`.
 
@@ -298,7 +449,7 @@ At 300 rules, both `C` flat and `C` tree placed the two target rules in identica
 | `S-scale-20-B2` | `full-file` | 2/2 | — |
 | `S-scale-20-A` | `no-memory` | 0/2 | — |
 
-### Defects and harness observations
+#### Defects and harness observations
 
 - **Product defects in `@fabersep/memory@0.8.0`:** None observed during this pilot.
 - **Strict JSON formatting in `S-scale` (`S-scale-300-C-tree` and `S-scale-20-C`):** In both cells, the agent retrieved both exact target profiles (`orbit-28-7` and `orbit-23-2`) from FaberSEP Memory, but wrote full rule sentences into the JSON values instead of bare profile identifiers, failing the exact-string scorer. Tightening the scale prompt to require bare profile IDs only is recommended before the full run.
@@ -306,7 +457,7 @@ At 300 rules, both `C` flat and `C` tree placed the two target rules in identica
 
 Raw transcripts and per-session manifests are kept outside the repository. Cache writes, cash charges, and controlled cache reuse remain unverified in this pilot.
 
-## Memory at 20, 100 and 300 rules
+### Memory at 20, 100 and 300 rules
 
 Local component benchmark v1, run on 2026-12-04 with FaberSEP Memory 0.5.2 and Node 22.14.0. All token figures are estimates at four UTF-8 bytes per token.
 
@@ -328,7 +479,7 @@ Rule application, billed input tokens, prompt-cache hit rates and comparisons wi
 
 Reproduce the table with `npm run build && node dist/bench/scale.js`. See the [benchmark harness](../bench/README.md) for the agent-driven runs.
 
-## Codex scale pilot
+### Codex scale pilot
 
 The December 4, 2026 pilot used Codex CLI 0.173.0, FaberSEP Memory 0.5.2 and the configured `gpt-6-luna` model at Standard speed and low effort. The CLI output did not expose a separate provider model identity. This pilot used one fresh conversation per task and setup, a nested synthetic corpus, and deterministic checks of the final JSON.
 
@@ -347,7 +498,7 @@ The December 4, 2026 pilot used Codex CLI 0.173.0, FaberSEP Memory 0.5.2 and the
 
 The command and subscription conditions are recorded in the [benchmark harness](../bench/README.md). Confirmation at 20, 100 and 300 rules and the controlled cache probes are separate stages.
 
-## Same agent, fresh chat
+### Same agent, fresh chat
 
 Historical S1 runs from 2026-12-02 and 2026-12-03 used Claude Code 2.1.332, Haiku at medium effort and suite 1.0. Entries show successful rule applications out of valid test sessions.
 

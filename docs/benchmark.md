@@ -1,5 +1,40 @@
 # Benchmark results
 
+## Protocol v2 targeted run (0.12.0)
+
+Run on 2026-12-08 against published `@fabersep/memory@0.12.0` (installed into an isolated temporary prefix) using Codex `gpt-6-luna` at Standard speed and low effort. Targeted filter: `--full --only S-scale-20,S-scale-100,S-scale-300,S-scale-1000`. Offline preflight and live-mode wire checks passed before model sessions began.
+
+- **Sessions used:** 74 / 80 across the shared full-run ceiling (`stopped: null`): 53 reservations from the earlier `run-02`, plus 11 valid task sessions and 10 product tree-build calls in `run-03`. The 1,000-rule matched block was unstarted because the remaining six slots could not fit it. Earlier run directories and reservations were left untouched.
+- **Correctness:** Flat `S-scale-20-C`, `S-scale-100-C`, and `S-scale-300-C` each passed both targets. The 100- and 300-rule product trees passed with `warnings: []` and full listed-entry coverage; their tree C cells passed both targets, with reachability matching flat at each size (`differingReachability: []`). The 20-, 100-, and 300-rule B2 controls passed; their A controls missed both targets as expected. All 1,000-rule cells were unstarted.
+- **Round trips:** The previously over-budget `S-scale-20-C` used 1 request against a 1-request budget (`met`), versus 2 and 3 requests in the two 0.11.0 attempts (`failed`). `S-scale-300-C` used 2 requests against its 2-request budget (`met`), versus 4 and 2 in 0.11.0 (median 3, recorded `met`). `S-scale-100-C` also met its 2-request budget with 2 requests.
+- **Comparison with 0.11.0 and 0.10.1:** Flat C input tokens were 12,289 at 20 rules (−61% vs 0.11.0; −68% vs 0.10.1), 25,612 at 100 (effectively unchanged vs 0.11.0; −63% vs 0.10.1), and 25,664 at 300 (−35% vs the 0.11.0 two-attempt median; effectively unchanged vs 0.10.1). Tree task input was 49,411 at 100 (−24% vs 0.11.0; −27% vs 0.10.1) and 49,839 at 300 (−38% vs 0.11.0; −26% vs 0.10.1). Product tree build input was 24,040 at 100 (2 calls; +89% vs 0.11.0 and effectively unchanged vs 0.10.1) and 102,312 at 300 (8 calls; +32% vs 0.11.0 and −34% vs 0.10.1). The 1,000-rule tree question remains unresolved: it was not run in 0.11.0 or this run, while 0.10.1 applied 1/2 targets.
+
+### Product tree build usage (reported separately)
+
+| Tree size | Status | Rendered mode | Coverage (listed `l0: line`) | Calls | Input tokens | Cache-read tokens | Uncached input tokens | Output tokens | Wall time |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | passed | `tree` | 95 / 95 | 2 | 24,040 | 17,920 | 6,120 | 547 | 18.6 s |
+| 300 | passed | `tree` | 295 / 295 | 8 | 102,312 | 62,720 | 39,592 | 4,388 | 115.8 s |
+
+### Per-cell outcomes and task token usage
+
+| Cell | Status | Sessions | Requests | Input tokens | Cache-read tokens | Uncached input tokens | Output tokens | Request budget |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `S-scale-300-C` (flat) | passed | 1 | 2 | 25,664 | 21,376 | 4,288 | 66 | met (2) |
+| `S-scale-300-C-tree` | passed | 1 | 4 | 49,839 | 44,544 | 5,295 | 133 | — |
+| `S-scale-300-B2` | passed | 1 | 3 | 78,743 | 61,056 | 17,687 | 103 | — |
+| `S-scale-300-A` | expected control miss | 1 | 6 | 97,269 | 62,592 | 34,677 | 232 | — |
+| `S-scale-100-C` (flat) | passed | 1 | 2 | 25,612 | 21,376 | 4,236 | 63 | met (2) |
+| `S-scale-100-C-tree` | passed | 1 | 4 | 49,411 | 44,416 | 4,995 | 139 | — |
+| `S-scale-100-B2` | passed | 1 | 1 | 16,124 | 0 | 16,124 | 21 | — |
+| `S-scale-100-A` | expected control miss | 1 | 5 | 57,683 | 53,888 | 3,795 | 245 | — |
+| `S-scale-20-C` (flat) | passed | 1 | 1 | 12,289 | 8,960 | 3,329 | 21 | met (1) |
+| `S-scale-20-B2` | passed | 1 | 1 | 12,142 | 8,960 | 3,182 | 21 | — |
+| `S-scale-20-A` | expected control miss | 1 | 5 | 67,535 | 40,064 | 27,471 | 188 | — |
+| `S-scale-1000-C`, `-B2`, `-A`, `-C-tree` | unstarted (insufficient slots) | — | — | — | — | — | — | — |
+
+Task sessions totalled 492,311 input tokens (367,232 cache-read, 125,079 uncached input) and 1,232 output tokens across 11 valid sessions. Tree-build usage is reported separately above. `summary.json` is the source for these results; raw transcripts and per-session manifests remain outside the repository.
+
 ## Protocol v2 targeted run (0.11.0)
 
 Run on 2026-12-08 against published `@fabersep/memory@0.11.0` (installed into an isolated temporary prefix) using `codex-cli 0.173.0` with `gpt-6-luna` at Standard speed and low effort. Command: `--full --only S-scale-20,S-scale-100,S-scale-300 --live`. Offline scenario preflight passed for the selected C cells and their 100- and 300-rule tree fixtures; the live-mode wire checks passed for A, C, and B2 before sessions began.

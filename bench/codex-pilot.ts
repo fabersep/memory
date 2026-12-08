@@ -128,20 +128,7 @@ async function preflight(
   const plannedTrees = [...new Set(plannedLater.flat().filter(({ mode }) => mode === 'tree').map(({ size }) => size))];
   for (const treeSize of plannedTrees) {
     const entries = corpus(memory, treeSize);
-    const grouped = new Map<string, string[]>();
-    for (const { id } of memory.tree.entriesToTreeItems(entries)) {
-      const group = id.split('-')[0];
-      grouped.set(group, [...(grouped.get(group) ?? []), id]);
-    }
-    const treeArtifact = JSON.stringify({
-      categories: [...grouped].map(([slug, members]) => ({
-        slug, title: slug, description: `Find rules for ${slug} operations.`, members,
-      })),
-    });
-    const tree = withWorkspace((root) => buildFrozenTree(root, executable, memory, entries, () => offlineSession(treeArtifact)));
-    if (tree.outcome.status !== 'passed' || !tree.frozen) {
-      throw new Error(`Offline tree (${treeSize}): ${tree.outcome.reason ?? tree.outcome.status}`);
-    }
+    const tree = offlineTree(memory, executable, treeSize);
     const treeCell = cell('S-scale', 'C', treeSize, 'tree');
     const result = withWorkspace((root) => runScenario(treeCell, root, executable, memory, entries,
       (name, prepared) => offlineSession(offlineArtifact(name, prepared, memory, 'C')), tree.frozen));
@@ -183,6 +170,26 @@ async function preflight(
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+}
+
+/** An approved tree built offline from a synthetic grouping answer (one leaf per service prefix). */
+function offlineTree(memory: PublishedMemory, executable: string, size: number): { frozen: string } {
+  const entries = corpus(memory, size);
+  const grouped = new Map<string, string[]>();
+  for (const { id } of memory.tree.entriesToTreeItems(entries)) {
+    const group = id.split('-')[0];
+    grouped.set(group, [...(grouped.get(group) ?? []), id]);
+  }
+  const treeArtifact = JSON.stringify({
+    categories: [...grouped].map(([slug, members]) => ({
+      slug, title: slug, description: `Find rules for ${slug} operations.`, members,
+    })),
+  });
+  const tree = withWorkspace((root) => buildFrozenTree(root, executable, memory, entries, () => offlineSession(treeArtifact)));
+  if (tree.outcome.status !== 'passed' || !tree.frozen) {
+    throw new Error(`Offline tree (${size}): ${tree.outcome.reason ?? tree.outcome.status}`);
+  }
+  return { frozen: tree.frozen };
 }
 
 export function offlineSession(answer: string): ReturnType<typeof officialSession> {
@@ -266,7 +273,7 @@ export function codexEngine(full: boolean): EngineRun {
 export function antigravityEngine(): EngineRun {
   return {
     name: 'antigravity', profile: antigravityProfile, stage: 'antigravity', stageDirectory: 'protocol-v2-antigravity',
-    sessionLimit: SESSION_LIMIT,
+    sessionLimit: ANTIGRAVITY_SESSION_LIMIT,
     configure: configureAntigravity,
     session: (prepared, prompt, evidenceDir) => antigravitySession(prepared as AntigravityWorkspace, prompt, evidenceDir),
     withAuth: (_prepared, action) => action(),
@@ -274,11 +281,21 @@ export function antigravityEngine(): EngineRun {
   };
 }
 
-/** 14 FR-06: the Antigravity plan: the flat 20- and 100-rule scale cells (`A`, `B2`, `C`), or the selected ones. */
+/** 14 FR-06: rule counts the Antigravity runner covers, in run order. */
+export const ANTIGRAVITY_SIZES = [20, 100, 300] as const;
+/** 14 FR-06: Antigravity's session ceiling: the three scale blocks plus the 100- and 300-rule tree builds. */
+export const ANTIGRAVITY_SESSION_LIMIT = 40;
+
+/**
+ * 14 FR-06: the Antigravity plan: per size (20, 100, 300 rules) the scale cells `C`, `B2` and `A`, and at 100 and
+ * 300 rules the `C-tree` cell on a tree built through the product pipeline; or the selected ones.
+ */
 export function antigravityPlan(only: readonly string[], repeat = 1): { core: Cell[]; remaining: Cell[][] } {
-  const blocks = fullRemaining.map((block) => block.filter(({ scenario, mode, size }) =>
-    scenario === 'S-scale' && mode === 'flat' && (size === 20 || size === 100))).filter((block) => block.length > 0);
-  const filtered = filterPlan([], blocks, only.length > 0 ? only : ['S-scale-20', 'S-scale-100']);
+  const order = (candidate: Cell) => (candidate.mode === 'tree' ? 3 : ['C', 'B2', 'A'].indexOf(candidate.setup));
+  const all = [...core, ...fullRemaining.flat()].filter(({ scenario }) => scenario === 'S-scale');
+  const blocks = ANTIGRAVITY_SIZES.map((size) => all.filter((candidate) => candidate.size === size)
+    .sort((a, b) => order(a) - order(b)));
+  const filtered = filterPlan([], blocks, only.length > 0 ? only : ANTIGRAVITY_SIZES.map((size) => `S-scale-${size}`));
   return { core: [], remaining: withRepeats(filtered.remaining, repeat) };
 }
 
@@ -307,7 +324,7 @@ function livePilot(
   const ledgerDir = path.join(directory, 'sessions');
   const ledger = createLedger(ledgerDir, sessionLimit);
   const run = createRunDirectory(directory);
-  const auth = codexAuth();
+  const auth = engine.name === 'codex' ? codexAuth() : undefined;
   const results: Array<Outcome & { id: string }> = [];
   const sessions: SessionRecord[] = [];
   const trees = new Map<number, Outcome>();
@@ -358,7 +375,7 @@ function livePilot(
   const stopped = executePlan(
     (candidate) => track(candidate.id, () => withWorkspace((workspace) => engine.configure
       ? runScenario(candidate, workspace, executable, memory, corpus(memory, candidate.size), launch(candidate.id),
-        undefined, engine.configure)
+        frozenTrees.get(candidate.size), engine.configure)
       : runScenario(candidate, workspace, executable, memory, corpus(memory, candidate.size), launch(candidate.id),
         frozenTrees.get(candidate.size)))),
     ledger.available,
@@ -372,7 +389,8 @@ function livePilot(
       const built = track(`tree-build-${size}`, () => withWorkspace((workspace) => {
         const callsDir = path.join(run, `tree-${size}-calls`);
         const { result, changedRoles } = guard.run(callsDir, () => buildProductTree(workspace, executable, memory,
-          corpus(memory, size), { cell: `tree-${size}`, callsDir, ledgerDir, sessionLimit, auth }));
+          corpus(memory, size), { cell: `tree-${size}`, callsDir, ledgerDir, sessionLimit, engine: engine.name,
+            ...(engine.name === 'codex' ? { auth } : {}) }));
         if (changedRoles.length > 0) throw new Error(`Real-home guard restored: ${changedRoles.join(', ')}`);
         if (result.frozen !== undefined) {
           frozenTrees.set(size, result.frozen);
@@ -468,7 +486,7 @@ export function parseCliArgs(args: string[]) {
   if (!prefix || !expectedVersion) {
     throw new Error(usage);
   }
-  // 14 FR-06: Antigravity runs only the flat 20- and 100-rule scale cells; --full does not apply to it.
+  // 14 FR-06: Antigravity runs only its own scale plan (20, 100 and 300 rules); --full does not apply to it.
   if (engine === 'antigravity' && full) throw new Error(usage);
   return { prefix, expectedVersion, mode, full, repeat, engine, only: [...new Set(only)] };
 }
@@ -481,12 +499,15 @@ export function antigravityPreflight(memory: PublishedMemory, executable: string
   inspect: typeof inspectAntigravity = inspectAntigravity) {
   const reports = [];
   const bases = planned.filter(({ repeatOf }) => repeatOf === undefined);
+  // Tree cells run on an offline-built tree here; the live run builds it through the product pipeline on agy.
+  const frozen = new Map([...new Set(bases.filter(({ mode }) => mode === 'tree').map(({ size }) => size))]
+    .map((size) => [size, offlineTree(memory, executable, size).frozen]));
   for (const candidate of bases) {
     const result = withWorkspace((root) => runScenario(candidate, root, executable, memory, corpus(memory, candidate.size),
       (name, prepared) => {
         inspect(prepared, candidate.setup === 'C');
         return offlineSession(offlineArtifact(name, prepared, memory, candidate.setup));
-      }, undefined, configureAntigravity));
+      }, candidate.mode === 'tree' ? frozen.get(candidate.size) : undefined, configureAntigravity));
     if (result.status !== 'passed') throw new Error(`Offline ${candidate.id}: ${result.reason ?? result.status}`);
     reports.push({ id: candidate.id, status: result.status });
   }

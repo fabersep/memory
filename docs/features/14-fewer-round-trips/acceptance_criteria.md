@@ -3,7 +3,7 @@ id: feature.14-fewer-round-trips.acceptance_criteria
 type: acceptance_criteria
 feature: 14-fewer-round-trips
 status: in_review
-last_updated: 2026-12-07
+last_updated: 2026-12-08
 ---
 
 # Fewer Round-Trips per Task — Acceptance Criteria (BDD)
@@ -53,6 +53,7 @@ last_updated: 2026-12-07
 | `FRT-27` | `FR-06` | Happy Path | Antigravity scale cells run with the same checks | `Verified` |
 | `FRT-28` | `FR-06` | Error Handling | Missing Antigravity marks its cells unavailable | `Verified` |
 | `FRT-29` | `FR-06` | Edge Case | Unreported Antigravity usage is n/a | `Verified` |
+| `FRT-40` | `FR-06` | Happy Path | Antigravity tree cells use a tree built by Antigravity sessions | `Verified` |
 | `FRT-30` | `FR-01`, `FR-02` | Live evidence | 20-rule C cell answers in one request | `Pending` |
 | `FRT-31` | `FR-02`, `FR-03` | Live evidence | 100- and 300-rule C cells answer in at most two requests | `Pending` |
 
@@ -254,7 +255,7 @@ last_updated: 2026-12-07
 
 #### Scenario FRT-27: Antigravity scale cells run with the same checks
 - **GIVEN:** Antigravity is installed and signed in, and the maintainer chose to confirm a Codex result on Antigravity
-- **WHEN:** the maintainer runs the 20- and 100-rule scale cells with the Antigravity engine
+- **WHEN:** the maintainer runs the 20-, 100- and 300-rule scale cells with the Antigravity engine
 - **THEN:** each `A`, `B2` and `C` cell runs in an isolated home with the same task, answer check and session accounting as the Codex cells
 
 #### Scenario FRT-28: Missing Antigravity marks its cells unavailable
@@ -266,6 +267,11 @@ last_updated: 2026-12-07
 - **GIVEN:** an Antigravity session whose output does not report cache-read input
 - **WHEN:** the session finishes
 - **THEN:** cache-read and uncached input are reported as `n/a`, never as `0`
+
+#### Scenario FRT-40: Antigravity tree cells use a tree built by Antigravity sessions
+- **GIVEN:** Antigravity is installed and signed in, and the plan holds the 100- or 300-rule `C-tree` cell
+- **WHEN:** the maintainer runs it with the Antigravity engine
+- **THEN:** every model call of the product tree build is one ledgered Antigravity session on the profile model in an isolated home without MCP servers or instruction files, and the `C-tree` task runs on the approved tree
 
 ### Group G: Live evidence
 

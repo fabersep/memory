@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as http from 'node:http';
 import * as path from 'node:path';
@@ -36,6 +37,7 @@ import {
   antigravityMain, antigravityPlan, corpus, offlineArtifact, offlineSession, parseCliArgs, scaleIndexRows, unavailableCells,
 } from '../bench/codex-pilot.js';
 import { hash, runScenario, scalePrompt } from '../bench/pilot-scenarios.js';
+import { TREE_CALL_ENV, TREE_CALL_LOG } from '../bench/tree-call.js';
 import { type PublishedMemory } from '../bench/published.js';
 import { readCodexRequestRecords } from '../bench/codex-session.js';
 import { cell, core, executePlan, filterPlan, fullRemaining, withRepeats } from '../bench/pilot-plan.js';
@@ -45,7 +47,7 @@ import {
 } from '../bench/usage.js';
 import { commitMarkdownFile, git, makeTempDir, runCli } from './helpers.js';
 
-// Feature 14: fewer round-trips per task (FRT-01..FRT-39 except the live FRT-30/FRT-31).
+// Feature 14: fewer round-trips per task (FRT-01..FRT-40 except the live FRT-30/FRT-31).
 
 // ---------------------------------------------------------------------------------------------
 // Group A: Codex project-index instruction (FR-01)
@@ -592,11 +594,14 @@ function agyStream(answer: string, options: { model?: string; cacheRead?: boolea
 test('FRT-27: Antigravity scale cells run in an isolated home with the same task, check and accounting', () => {
   const plan = antigravityPlan([]);
   assert.deepEqual(plan.core, []);
-  assert.deepEqual(plan.remaining.flat().map(({ id }) => id).sort(), [
-    'S-scale-100-A', 'S-scale-100-B2', 'S-scale-100-C', 'S-scale-20-A', 'S-scale-20-B2', 'S-scale-20-C',
+  assert.deepEqual(plan.remaining.map((block) => block.map(({ id }) => id)), [
+    ['S-scale-20-C', 'S-scale-20-B2', 'S-scale-20-A'],
+    ['S-scale-100-C', 'S-scale-100-B2', 'S-scale-100-A', 'S-scale-100-C-tree'],
+    ['S-scale-300-C', 'S-scale-300-B2', 'S-scale-300-A', 'S-scale-300-C-tree'],
   ]);
   assert.deepEqual(antigravityPlan(['S-scale-20-C']).remaining.flat().map(({ id }) => id).sort(), ['S-scale-20-B2', 'S-scale-20-C']);
-  assert.throws(() => antigravityPlan(['S-scale-300']), /Unknown --only selector/);
+  assert.throws(() => antigravityPlan(['S-scale-1000']), /Unknown --only selector/);
+  assert.throws(() => antigravityPlan(['S-new-chat']), /Unknown --only selector/);
   assert.equal(parseCliArgs(['--package-prefix', '/tmp/p', '--engine', 'antigravity']).engine, 'antigravity');
   assert.equal(parseCliArgs(['--package-prefix', '/tmp/p']).engine, 'codex');
   assert.throws(() => parseCliArgs(['--package-prefix', '/tmp/p', '--engine', 'gemini']), /Usage:/);
@@ -671,6 +676,51 @@ test('FRT-27: Antigravity scale cells run in an isolated home with the same task
     () => ({ status: 0, stdout: agyStream('{}', { model: 'gemini-4-neon-high' }), stderr: '' })).state, 'invalid-profile');
 });
 
+test('FRT-40: an Antigravity C-tree cell runs on a tree whose every model call is a ledgered agy session', () => {
+  const plan = antigravityPlan(['S-scale-300-C-tree']).remaining.flat().map(({ id }) => id);
+  assert.ok(plan.includes('S-scale-300-C-tree'));
+  const tmp = makeTempDir('faber-frt-agy-tree-');
+  const home = path.join(tmp, 'home');
+  const workspace = path.join(tmp, 'workspace');
+  fs.mkdirSync(path.join(home, '.gemini'), { recursive: true });
+  fs.mkdirSync(workspace);
+  const seen = path.join(tmp, 'seen.json');
+  const fake = path.join(tmp, 'agy');
+  const stream = agyStream('{"categories":[]}');
+  fs.writeFileSync(fake, `#!${process.execPath}\n`
+    + `require('fs').writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ args: process.argv.slice(2), home: process.env.HOME, `
+    + `stray: Object.keys(process.env).filter((key) => key.startsWith('BENCH_')) }));\n`
+    + `process.stdout.write(${JSON.stringify(stream)});\n`, { mode: 0o755 });
+  const callsDir = path.join(tmp, 'calls');
+  const ledgerDir = path.join(tmp, 'ledger');
+  fs.mkdirSync(callsDir);
+  const run = spawnSync(process.execPath, [fileURLToPath(new URL('../bench/tree-call.js', import.meta.url))], {
+    input: 'Group these IDs', encoding: 'utf8',
+    env: {
+      PATH: process.env.PATH, HOME: home,
+      [TREE_CALL_ENV.callsDir]: callsDir, [TREE_CALL_ENV.ledgerDir]: ledgerDir, [TREE_CALL_ENV.sessionLimit]: '2',
+      [TREE_CALL_ENV.executable]: fake, [TREE_CALL_ENV.workspace]: workspace, [TREE_CALL_ENV.cell]: 'tree-300',
+      [TREE_CALL_ENV.engine]: 'antigravity',
+    },
+  });
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.stdout, '{"categories":[]}');
+  const call = JSON.parse(fs.readFileSync(seen, 'utf8'));
+  assert.equal(call.args[call.args.indexOf('--model') + 1], antigravityProfile.model);
+  assert.equal(call.home, home, 'the call runs in the isolated home it was given');
+  assert.deepEqual(call.stray, [], 'harness variables do not reach the agy session');
+  const [logged] = fs.readFileSync(path.join(callsDir, TREE_CALL_LOG), 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+  assert.equal(logged.id, 'tree-300-call-01');
+  assert.equal(logged.state, 'valid');
+  assert.equal(logged.requests, 2);
+  assert.equal(fs.readdirSync(ledgerDir).length, 1, 'the call reserved one ledger slot');
+  // The isolated tree-build home has no MCP servers or instruction files.
+  const prepared = configureAntigravity({ executable: fake, root: path.join(tmp, 'build'), workspace,
+    memoryHome: path.join(tmp, 'memory'), memory: localMemory, realHome: tmp });
+  assert.equal(fs.existsSync(path.join(prepared.env.HOME, '.gemini', 'GEMINI.md')), false);
+  assert.equal(fs.existsSync(path.join(prepared.env.HOME, '.gemini', 'config', 'mcp_config.json')), false);
+});
+
 test('FRT-28: missing or signed-out Antigravity marks every cell unavailable before any session', async () => {
   const tmp = makeTempDir('faber-frt-agy-');
   assert.deepEqual(checkAntigravity(null, tmp), { available: false, reason: 'Antigravity (agy) is not installed' });
@@ -697,7 +747,7 @@ test('FRT-28: missing or signed-out Antigravity marks every cell unavailable bef
   }
   const report = JSON.parse(printed.join('\n'));
   assert.equal(report.liveSessions, 0);
-  assert.equal(report.results.length, 6);
+  assert.equal(report.results.length, 11);
   assert.ok(report.results.every((r: { status: string; reason: string }) =>
     r.status === 'unavailable' && r.reason === 'Antigravity (agy) is not installed'));
   assert.equal(unavailableCells([cell('S-scale', 'C', 20)], 'x')[0].status, 'unavailable');

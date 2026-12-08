@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type MemoryEntry } from '../src/types.js';
 import { type SummaryTree } from '../src/summary-tree/types.js';
+import { nativeReachability } from './claude-session.js';
 import { configureCodex, docLimitBytes, type officialSession } from './codex-session.js';
 import { scoreNewChat, scoreNoise, scoreSpaces, summarizeScaleStrata, type Cell, type Outcome, type Route } from './pilot-plan.js';
 import { type PublishedMemory } from './published.js';
@@ -38,8 +39,11 @@ const paraphrase = 'billing requests taking too long';
 
 export function parseObject(text: string | null): Record<string, unknown> | undefined {
   if (text === null) return undefined;
+  // 14 FR-07: a single Markdown code fence around the whole answer is presentation, not content (Claude Code
+  // fences JSON answers); anything else around the object still fails the check.
+  const fenced = text.trim().match(/^```(?:json)?[ \t]*\n([\s\S]*?)\n?```$/);
   try {
-    const value: unknown = JSON.parse(text);
+    const value: unknown = JSON.parse(fenced ? fenced[1] : text);
     if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
       return value as Record<string, unknown>;
     }
@@ -102,7 +106,7 @@ function baseline(boot: Boot, entries: MemoryEntry[], setup: Cell['setup']) {
 }
 
 function request<P extends Prepared>(boot: Boot, launch: Launch<P>, name: string, prompt: string,
-  options: { index?: string; writeInstructions?: boolean; proposals?: boolean } = {},
+  options: { index?: string; writeInstructions?: boolean; proposals?: boolean; nativeMemory?: readonly MemoryEntry[] } = {},
   configure: Configure<P> = configureCodex as unknown as Configure<P>) {
   const result = launch(name, configure({ ...boot, ...options }), prompt);
   if (result.state !== 'valid') {
@@ -334,6 +338,8 @@ export const scalePrompt = artifactPrompt(
 function scale<P extends Prepared>(boot: Boot, cell: Cell, entries: MemoryEntry[], launch: Launch<P>, frozenTree?: string,
   configure?: Configure<P>): Outcome {
   let index: string | undefined;
+  // 14 FR-07: only an engine with its own memory (Claude) runs setup B.
+  if (cell.setup === 'B' && configure === undefined) return { status: 'unavailable', reason: 'No verified native seeding and retrieval path' };
   const treatment = cell.setup === 'B2' ? 'full-file' : 'no-memory';
   const reachability: Record<string, string> = {};
   let renderedMode: string | undefined;
@@ -371,8 +377,12 @@ function scale<P extends Prepared>(boot: Boot, cell: Cell, entries: MemoryEntry[
     if (!results) return { status: 'invalid', reason: 'Component paraphrase probe unknown' };
     componentParaphraseRank = results.findIndex(({ id }) => id === 'billing-timeout') + 1;
   }
+  if (cell.setup === 'B') {
+    for (const { id, key } of scaleTargets) reachability[key] = nativeReachability(entries, id);
+  }
   const prompt = scalePrompt;
-  const answer = request(boot, launch, 'scale-task', prompt, { index }, configure);
+  const answer = request(boot, launch, 'scale-task', prompt,
+    { index, ...(cell.setup === 'B' ? { nativeMemory: entries } : {}) }, configure);
   const application = scoreArtifact(answer, expected);
   const artifact = parseObject(answer);
   const targets = scaleTargets.map(({ key, id }) => ({

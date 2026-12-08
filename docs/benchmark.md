@@ -1,5 +1,28 @@
 # Benchmark results
 
+## Claude Code with its own memory (setup B), 0.12.0
+
+Run on 2026-12-08 against published `@fabersep/memory@0.12.0` (installed into an isolated temporary prefix) using Claude Code 2.1.337 on Linux with `claude-haiku-5-5` at `low` effort (feature 14 FR-07). Command: `--engine claude --live` (the default plan: `C` and `B` at 20, 100, 300 and 1,000 rules). The offline preflight and the loopback wire check passed for all eight cells before any model session: `B` sessions carried 20 and 100 native index lines at 20 and 100 rules and about 200 at 300 and 1,000 rules (Claude Code cuts its memory index there) and no rule body; `C` sessions carried the FaberSEP Memory index and its three tools (deferred behind ToolSearch).
+
+- **Sessions used:** 8 / 30 (8 valid task sessions; 0 invalid sessions; `stopped: null`).
+- **Setup B** is Claude Code's own auto memory, seeded per session: one Markdown file per rule and one `MEMORY.md` index line per rule, oldest rule first. Both target rules are on index lines 1–20 at every size, so every `B` target is `index-reachable`; in `C`, `billing-timeout` stays search-only at 100, 300 and 1,000 rules. This placement favors `B`.
+- **Correctness:** all eight cells applied both targets. Two answers (`S-scale-20-B`, `S-scale-300-C`) wrapped the correct JSON in one Markdown code fence and were first recorded as application misses; the answer check now accepts a single wrapping fence for every engine, and both were rescored as passed from the saved answers (`rescore.json`). No earlier Codex answer used a fence.
+- **Cost:** `C` stayed between 9.5K and 15K weighted tokens from 20 to 1,000 rules. `B` matched it at 20 rules and cost 1.4x at 100, 300 and 1,000 rules by the weighted token index, and 1.4–1.6x by Claude Code's own price estimate. At 1,000 rules `B` used three tool calls (listing and reading memory files) to `C`'s two.
+- Claude Code's own system prompt and tool list are larger than Codex's, so every Claude session starts near 30K input tokens; most of it is read from the cache within a session. Cache writes (7K–16K per session) are counted as uncached input.
+
+| Rules | Setup | Status | Requests | Tool calls | Input tokens | Cache-read | Uncached (incl. cache writes) | Output | Weighted index (uncached + 0.1 × cache-read) | Relative to C | Claude Code price estimate (USD) |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 20 | C · FaberSEP Memory | passed | 2 | 1 | 31,093 | 23,943 | 7,150 | 633 | 9,544 | 1.00x | 0.00199 |
+| 20 | B · Claude Code memory | passed (rescored) | 2 | 1 | 29,903 | 22,885 | 7,018 | 686 | 9,306 | 0.98x | 0.00198 |
+| 100 | C · FaberSEP Memory | passed | 2 | 2 | 33,146 | 24,477 | 8,669 | 366 | 11,117 | 1.00x | 0.00216 |
+| 100 | B · Claude Code memory | passed | 3 | 2 | 56,083 | 45,081 | 11,002 | 709 | 15,510 | 1.40x | 0.00301 |
+| 300 | C · FaberSEP Memory | passed (rescored) | 2 | 2 | 33,500 | 24,560 | 8,940 | 551 | 11,396 | 1.00x | 0.00231 |
+| 300 | B · Claude Code memory | passed | 2 | 2 | 42,663 | 29,434 | 13,229 | 1,024 | 16,172 | 1.42x | 0.00345 |
+| 1,000 | C · FaberSEP Memory | passed | 3 | 2 | 52,632 | 41,888 | 10,744 | 500 | 14,933 | 1.00x | 0.00282 |
+| 1,000 | B · Claude Code memory | passed | 3 | 3 | 68,496 | 52,350 | 16,146 | 1,263 | 21,381 | 1.43x | 0.00438 |
+
+The weighted index is a token measure, not a billed cost. The price estimate is Claude Code's `total_cost_usd` at API prices; subscription use is not billed per token. Each cell ran once, so single-session variance applies. A follow-up `B` variant with the target rules below line 200 of the index would measure what the cut costs; this run does not. Raw transcripts and per-session manifests remain outside the repository.
+
 ## Protocol v2 targeted run (0.12.0)
 
 Run on 2026-12-08 against published `@fabersep/memory@0.12.0` (installed into an isolated temporary prefix) using Codex `gpt-6-luna` at Standard speed and low effort. Targeted filter: `--full --only S-scale-20,S-scale-100,S-scale-300,S-scale-1000`. Offline preflight and live-mode wire checks passed before model sessions began.

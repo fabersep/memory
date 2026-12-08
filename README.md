@@ -102,11 +102,11 @@ A server only reads; you approve on your main machine. To move your list of spac
 
 ## What the benchmarks show
 
-At 100 and 300 rules, the 0.12.0 run's flat and tree FaberSEP Memory setups answered both test questions with matching reachability. The 100-rule product tree covered all 95 listed entries in 2 calls and 24,040 input tokens; the 300-rule tree covered all 295 in 8 calls and 102,312 tokens. Both had zero warnings. The flat C cells used 2 requests at both sizes, meeting their 2-request budgets.
+At 100, 300 and 1,000 rules, the 0.12.0 run's flat and tree FaberSEP Memory setups answered both test questions with matching reachability. The 1,000-rule product tree covered all 995 listed entries in 8 calls and 110,113 input tokens, with zero warnings; both flat and tree tasks passed 2/2 targets. The tree task used 103,607 input tokens, while the flat task used 25,620. At 100 and 300 rules, both product trees also had full listed-entry coverage and zero warnings.
 
 At 300 rules, flat FaberSEP Memory passed both questions in 25,664 input tokens and 2 requests. Tree mode also passed both, using 49,839 task input tokens after its separate product-tree build. At 20 rules, C passed both questions in 12,289 input tokens with 1 request, meeting its 1-request budget.
 
-The 1,000-rule cells were unstarted because the shared benchmark stage had only six of its 80 session slots left, so this run does not settle the earlier 1/2 tree result from 0.10.1. At 20 rules, B2 used 12,142 input tokens, slightly below FaberSEP Memory's 12,289. Separate 0.10.0 and 0.9.1 full runs also recorded zero space-rule leaks across index, search, fetch and global views. Results use Codex gpt-6-luna at low effort. [Method and full results](docs/benchmark.md)
+This settles the earlier 0.10.1 result where the 1,000-rule tree task applied 1/2 targets: the 0.12.0 tree task applied both targets, though it used more input tokens than the flat task. At 20 rules, B2 used 12,142 input tokens, slightly below FaberSEP Memory's 12,289. Separate 0.10.0 and 0.9.1 full runs also recorded zero space-rule leaks across index, search, fetch and global views. Results use Codex gpt-6-luna at low effort. [Method and full results](docs/benchmark.md)
 
 ---
 

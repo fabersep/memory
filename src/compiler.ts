@@ -9,7 +9,13 @@ import {
   withStateLock,
 } from './config.js';
 import { refreshInlineIndexBlocks, resolveEngineUserHome } from './engine-blocks.js';
-import { BLOCK_END, BLOCK_START } from './engines.js';
+import {
+  ALL_EXPANDED_NOTE,
+  BLOCK_END,
+  BLOCK_START,
+  PARTIAL_EXPANDED_NOTE,
+  PROJECT_ALL_EXPANDED_NOTE,
+} from './engines.js';
 import { formatHygieneErrors, scanHygiene } from './hygiene.js';
 import { appendMetric, CompileTrigger } from './metrics.js';
 import { refreshAllRememberedProjectIndexes } from './project-index.js';
@@ -19,6 +25,7 @@ import {
   getGlobalSpacesInSectionOrder,
   getProjectEnabledSpacesInSectionOrder,
   getSpaceDisplayName,
+  projectFoldersWithEnabledSpaces,
 } from './spaces.js';
 import {
   loadScopeFromHead,
@@ -46,6 +53,8 @@ import {
   SpaceConfig,
   UserConfig,
 } from './types.js';
+
+export { ALL_EXPANDED_NOTE, PARTIAL_EXPANDED_NOTE, PROJECT_ALL_EXPANDED_NOTE };
 
 export const PRECEDENCE_LINE =
   '> Precedence: project rules > enabled/everywhere spaces > Personal (default). If two non-default spaces disagree, ask the user.';
@@ -174,6 +183,8 @@ export interface RenderedIndex {
   shownEntryIdsBySpace: Map<string, Set<string>>;
   /** 13 FR-04: entries shown whole in place of their summary line (flat path only). */
   expandedCount: number;
+  /** 15 FR-02: true only when every active entry in the compiled sections is shown in full. */
+  allActiveFullBody: boolean;
 }
 
 interface IndexItem {
@@ -223,12 +234,20 @@ export function renderSpacesIndex(
     emptyText?: string;
     /** 13 FR-04: fill the unused flat budget with whole entries (callers pass the config value). */
     expand?: boolean;
+    /** 15 FR-02: scope of the compiled index for deterministic expansion guidance. */
+    guidanceScope?: 'global' | 'project';
+    /** 15 FR-02: true when global L0 has remembered project folders with enabled spaces. */
+    hasProjectEnabledSpaces?: boolean;
   } = {},
 ): RenderedIndex {
   const budget = options.budget ?? DEFAULT_TOKEN_BUDGET;
   const treeBudget = options.treeBudget ?? DEFAULT_TREE_BUDGET;
   const title = options.title || '# Memory (L0)';
   const emptyText = options.emptyText || '_No active L0 memory entries._';
+  const noneCount = sections.reduce(
+    (sum, sec) => sum + sec.entries.filter((e) => e.status === 'active' && e.l0 === 'none').length,
+    0,
+  );
 
   const prepared = sections.map((sec) => {
     const active = sec.entries
@@ -284,6 +303,7 @@ export function renderSpacesIndex(
       hasClosingLine: false,
       shownEntryIdsBySpace: new Map(),
       expandedCount: 0,
+      allActiveFullBody: false,
     };
   }
 
@@ -310,10 +330,14 @@ export function renderSpacesIndex(
     const expansion = options.expand
       ? expandWithinBudget(prepared, budget - pinnedTokens - totalListedNeed)
       : { count: 0, addedTokens: 0 };
+    let oneLineCount = 0;
     for (const sec of prepared) {
       const keptAll = [...sec.pinnedItems, ...sec.listedItems].sort((a, b) =>
         a.entry.id < b.entry.id ? -1 : a.entry.id > b.entry.id ? 1 : 0,
       );
+      for (const item of keptAll) {
+        if (!item.text.startsWith('### ')) oneLineCount++;
+      }
       totalListedTokens += sec.listedNeed;
       shownEntryIdsBySpace.set(sec.name, new Set(keptAll.map((x) => x.entry.id)));
       if (keptAll.length > 0) {
@@ -333,6 +357,25 @@ export function renderSpacesIndex(
     if (!anySectionRendered) {
       blocks.push(emptyText);
     }
+    const allActiveFullBody =
+      expansion.count > 0 &&
+      omittedBySpace.length === 0 &&
+      treeSpaces.length === 0 &&
+      noneCount === 0 &&
+      oneLineCount === 0;
+    if (options.guidanceScope) {
+      if (allActiveFullBody) {
+        if (options.guidanceScope === 'project') {
+          blocks.push(PROJECT_ALL_EXPANDED_NOTE);
+        } else if (!options.hasProjectEnabledSpaces) {
+          blocks.push(ALL_EXPANDED_NOTE);
+        } else {
+          blocks.push(PARTIAL_EXPANDED_NOTE);
+        }
+      } else if (expansion.count > 0) {
+        blocks.push(PARTIAL_EXPANDED_NOTE);
+      }
+    }
     return {
       output: blocks.join('\n\n') + '\n',
       entryTokens: pinnedTokens + totalListedTokens + expansion.addedTokens,
@@ -347,6 +390,7 @@ export function renderSpacesIndex(
       hasClosingLine: false,
       shownEntryIdsBySpace,
       expandedCount: expansion.count,
+      allActiveFullBody,
     };
   }
 
@@ -498,6 +542,7 @@ export function renderSpacesIndex(
     hasClosingLine,
     shownEntryIdsBySpace,
     expandedCount: 0,
+    allActiveFullBody: false,
   };
 }
 
@@ -650,6 +695,7 @@ export function compileProjectIndex(
     title: '# Project Spaces (L0)',
     emptyText: '_No active entries in enabled spaces._',
     expand: isL0ExpandEnabled(config),
+    guidanceScope: 'project',
   });
 
   if (rendered.pinnedOverflow) {
@@ -802,6 +848,8 @@ export function compileGlobalL0(
     budget: config.tokenBudget,
     treeBudget: limits.treeBudget,
     expand: isL0ExpandEnabled(config),
+    guidanceScope: 'global',
+    hasProjectEnabledSpaces: projectFoldersWithEnabledSpaces(config).length > 0,
   });
   if (rendered.pinnedOverflow) {
     const list = rendered.pinnedContributors

@@ -63,7 +63,7 @@ import {
 
 export const TREE_FILENAME = 'memory-tree.json';
 export const TREE_GUIDANCE_LINE =
-  '- Open a category with memory_get using its cat: identifier.';
+  '- Open a category with memory_get using its cat: identifier only when the startup index or returned search entries do not already answer your question.';
 export const CATEGORY_ID_PREFIX = 'cat:';
 
 export function isCategoryId(id: string): boolean {

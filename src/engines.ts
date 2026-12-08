@@ -3,8 +3,18 @@ import * as path from 'node:path';
 
 export const BLOCK_START = '<!-- faber-memory:start -->';
 export const BLOCK_END = '<!-- faber-memory:end -->';
+/** 15 FR-02: deterministic compiler-emitted notes shared across inline and import engines. */
+export const ALL_EXPANDED_NOTE =
+  '> Every active entry in this index is shown in full above (`###` sections). Apply them directly without calling memory_search or memory_get unless you need pending proposals.';
+export const PROJECT_ALL_EXPANDED_NOTE =
+  '> Every active entry in this project index is shown in full above (`###` sections). Apply them directly without calling memory_search or memory_get.';
+export const PARTIAL_EXPANDED_NOTE =
+  '> Entries shown as `###` sections above are already complete — apply them directly without fetching them again. Use memory_search or memory_get only for one-line summaries or unlisted topics.';
 export const TOOL_GUIDANCE_LINE =
   'Use the faber-memory MCP tools: memory_search and memory_get for the details behind these lines; when you learn a durable rule, decision, lesson or preference, call memory_propose (the user approves it later; never edit memory files directly). When the user explicitly asks you to remember something, call memory_propose with source "user" and their exact words in user_quote; it is saved at once.';
+/** 15 FR-02: non-contradictory footer for inline blocks whose compiled index is fully expanded. */
+export const ALL_EXPANDED_TOOL_GUIDANCE_LINE =
+  'All active entries in this index are shown in full above — apply them directly; use memory_search or memory_get only for pending proposals. When you learn a durable rule, decision, lesson or preference, call memory_propose (the user approves it later; never edit memory files directly). When the user explicitly asks you to remember something, call memory_propose with source "user" and their exact words in user_quote; it is saved at once.';
 export const PROJECT_HINT_LINE = 'Project memory: run npx @fabersep/memory init';
 /** 09 FR-06 / 11 FR-08: Codex has no additive project file, so its global block asks for the project index. */
 export const PROJECT_INDEX_LINE =
@@ -54,9 +64,13 @@ export interface EngineSpec {
   renderBlock?: (compiledL0Path: string, compiledL0Text: string, context?: EngineBlockContext) => string;
 }
 
-/** 09 FR-06: the managed block of an engine without file import. */
+/** 09 FR-06 / 15 FR-02: the managed block of an engine without file import. */
 export function renderInlineIndexBlock(compiledL0Text: string, projectIndexLine?: string): string {
-  const lines = [BLOCK_START, compiledL0Text.trimEnd(), TOOL_GUIDANCE_LINE];
+  const guidance =
+    !projectIndexLine && compiledL0Text.includes(ALL_EXPANDED_NOTE)
+      ? ALL_EXPANDED_TOOL_GUIDANCE_LINE
+      : TOOL_GUIDANCE_LINE;
+  const lines = [BLOCK_START, compiledL0Text.trimEnd(), guidance];
   if (projectIndexLine) lines.push(projectIndexLine);
   lines.push(BLOCK_END);
   return lines.join('\n');

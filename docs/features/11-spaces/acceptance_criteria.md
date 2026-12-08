@@ -639,15 +639,15 @@ last_updated: 2026-12-07
 - **WHEN:** the agent calls memory_get with the bare identifier
 - **THEN:** both entries are returned, each labelled with its space
 
-#### Scenario SPC-148: A project-scope search with no matches hints at the spaces
+#### Scenario SPC-148: A project-scope search with no matches hints at the spaces *(amended by Feature 15 `FR-01`: `project_only: true` is now the advertised filter; legacy `scope: "project"` remains accepted with this same hint)*
 - **GIVEN:** an entry in the default space and none in the project that match a query
 - **WHEN:** the agent searches for it with scope project
 - **THEN:** no results are returned, and a warning names the default space and says to search again without scope; with no match in any active space there is no such warning
 
-#### Scenario SPC-149: The scope description says to leave it out
+#### Scenario SPC-149: The scope description says to leave it out *(superseded by Feature 15 `FR-01` / `RSG-01`: `scope` is removed from `memory_search`'s advertised schema and replaced by `project_only: boolean`)*
 - **GIVEN:** the MCP tool list
-- **WHEN:** the agent reads memory_search's scope field
-- **THEN:** it says to leave scope out to cover the project and every active space, and that project excludes all spaces
+- **WHEN:** the agent reads memory_search's project-only filter field
+- **THEN:** it says to leave it false to cover the project and every active space, and that true excludes all spaces
 
 
 ### FR-12

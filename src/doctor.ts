@@ -18,6 +18,7 @@ import {
   getGlobalSpacesInSectionOrder,
   getSpaceDisplayName,
   getSpaces,
+  projectFoldersWithEnabledSpaces,
 } from './spaces.js';
 import { L0_CHURN_WARN_THRESHOLD } from './stats.js';
 import { loadScopeFromHead, loadSpaceFromHead, PROJECT_MEMORY_REL_DIR, resolveProjectRoot } from './store.js';
@@ -266,7 +267,12 @@ export function runDoctor(options: {
         label: getSpaceDisplayName(space),
         entries: loaded.entries,
       })),
-      { budget: config.tokenBudget, expand: isL0ExpandEnabled(config) },
+      {
+        budget: config.tokenBudget,
+        expand: isL0ExpandEnabled(config),
+        guidanceScope: 'global',
+        hasProjectEnabledSpaces: projectFoldersWithEnabledSpaces(config).length > 0,
+      },
     );
 
     if (rendered.pinnedOverflow) {

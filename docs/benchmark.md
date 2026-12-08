@@ -4,10 +4,14 @@
 
 Run on 2026-12-08 against published `@fabersep/memory@0.12.0` (installed into an isolated temporary prefix) using Codex `gpt-6-luna` at Standard speed and low effort. Targeted filter: `--full --only S-scale-20,S-scale-100,S-scale-300,S-scale-1000`. Offline preflight and live-mode wire checks passed before model sessions began.
 
-- **Sessions used:** 74 / 80 across the shared full-run ceiling (`stopped: null`): 53 reservations from the earlier `run-02`, plus 11 valid task sessions and 10 product tree-build calls in `run-03`. The 1,000-rule matched block was unstarted because the remaining six slots could not fit it. Earlier run directories and reservations were left untouched.
-- **Correctness:** Flat `S-scale-20-C`, `S-scale-100-C`, and `S-scale-300-C` each passed both targets. The 100- and 300-rule product trees passed with `warnings: []` and full listed-entry coverage; their tree C cells passed both targets, with reachability matching flat at each size (`differingReachability: []`). The 20-, 100-, and 300-rule B2 controls passed; their A controls missed both targets as expected. All 1,000-rule cells were unstarted.
+- **Sessions used:** The initial 20–300-rule stage used 74 / 80 across its shared ceiling (53 reservations from the earlier `run-02`, plus 11 valid task sessions and 10 product tree-build calls in `run-03`); that stage left the 1,000-rule block unstarted. After archiving that stage, the fresh 1,000-rule `run-01` used 11 / 80 sessions (3 valid task sessions and 8 product tree-build calls; 0 invalid sessions; `stopped: null`). Earlier run directories and reservations were preserved.
+- **1,000-rule matched block:** Flat C and tree C each passed both targets. The A no-memory control missed both as expected, and B2 was unavailable because of the Codex instruction document cap. Flat and tree reachability matched (`accounts-timeout`: index-reachable; `billing-timeout`: search-only; `differingReachability: []`).
+- No request-count target is defined for 1,000-rule cells; the fresh block stayed within its 80-session ceiling.
+- **1,000-rule product tree:** **Passed.** The product build covered all `995 / 995` listed `l0: line` entries (the five `l0: none` timeout entries remain search-only), with `warnings: []`, 8 calls, `110,113` input tokens (`71,680` cache-read; `38,433` uncached), `7,893` output tokens, and `187.7 s` wall time.
+- **Comparison with 0.10.1:** `S-scale-1000-C` fell from `40,141` to `25,620` input tokens (−36%). The tree task passed both targets at `103,607` input tokens; the 0.10.1 tree task used `60,966` and passed 1/2 targets (+70% input tokens, with the second target now applied). Product tree build input rose from `108,913` to `110,113` (+1%). B2 remained unavailable at both versions.
+- **Correctness:** Flat `S-scale-20-C`, `S-scale-100-C`, and `S-scale-300-C` each passed both targets. The 100-, 300-, and 1,000-rule product trees passed with `warnings: []` and full listed-entry coverage; their tree C cells passed both targets, with reachability matching flat at each size (`differingReachability: []`). The 20-, 100-, and 300-rule B2 controls passed; their A controls missed both targets as expected. At 1,000 rules, B2 was unavailable and A missed both targets as expected.
 - **Round trips:** The previously over-budget `S-scale-20-C` used 1 request against a 1-request budget (`met`), versus 2 and 3 requests in the two 0.11.0 attempts (`failed`). `S-scale-300-C` used 2 requests against its 2-request budget (`met`), versus 4 and 2 in 0.11.0 (median 3, recorded `met`). `S-scale-100-C` also met its 2-request budget with 2 requests.
-- **Comparison with 0.11.0 and 0.10.1:** Flat C input tokens were 12,289 at 20 rules (−61% vs 0.11.0; −68% vs 0.10.1), 25,612 at 100 (effectively unchanged vs 0.11.0; −63% vs 0.10.1), and 25,664 at 300 (−35% vs the 0.11.0 two-attempt median; effectively unchanged vs 0.10.1). Tree task input was 49,411 at 100 (−24% vs 0.11.0; −27% vs 0.10.1) and 49,839 at 300 (−38% vs 0.11.0; −26% vs 0.10.1). Product tree build input was 24,040 at 100 (2 calls; +89% vs 0.11.0 and effectively unchanged vs 0.10.1) and 102,312 at 300 (8 calls; +32% vs 0.11.0 and −34% vs 0.10.1). The 1,000-rule tree question remains unresolved: it was not run in 0.11.0 or this run, while 0.10.1 applied 1/2 targets.
+- **Comparison with 0.11.0 and 0.10.1:** Flat C input tokens were 12,289 at 20 rules (−61% vs 0.11.0; −68% vs 0.10.1), 25,612 at 100 (effectively unchanged vs 0.11.0; −63% vs 0.10.1), and 25,664 at 300 (−35% vs the 0.11.0 two-attempt median; effectively unchanged vs 0.10.1). Tree task input was 49,411 at 100 (−24% vs 0.11.0; −27% vs 0.10.1) and 49,839 at 300 (−38% vs 0.11.0; −26% vs 0.10.1). Product tree build input was 24,040 at 100 (2 calls; +89% vs 0.11.0 and effectively unchanged vs 0.10.1) and 102,312 at 300 (8 calls; +32% vs 0.11.0 and −34% vs 0.10.1). The 1,000-rule tree task now passes 2/2 targets in 0.12.0, compared with 1/2 in 0.10.1; it was not run in 0.11.0.
 
 ### Product tree build usage (reported separately)
 
@@ -15,6 +19,7 @@ Run on 2026-12-08 against published `@fabersep/memory@0.12.0` (installed into an
 | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 100 | passed | `tree` | 95 / 95 | 2 | 24,040 | 17,920 | 6,120 | 547 | 18.6 s |
 | 300 | passed | `tree` | 295 / 295 | 8 | 102,312 | 62,720 | 39,592 | 4,388 | 115.8 s |
+| 1,000 (STR-22) | passed | `tree` | 995 / 995 | 8 | 110,113 | 71,680 | 38,433 | 7,893 | 187.7 s |
 
 ### Per-cell outcomes and task token usage
 
@@ -31,9 +36,12 @@ Run on 2026-12-08 against published `@fabersep/memory@0.12.0` (installed into an
 | `S-scale-20-C` (flat) | passed | 1 | 1 | 12,289 | 8,960 | 3,329 | 21 | met (1) |
 | `S-scale-20-B2` | passed | 1 | 1 | 12,142 | 8,960 | 3,182 | 21 | — |
 | `S-scale-20-A` | expected control miss | 1 | 5 | 67,535 | 40,064 | 27,471 | 188 | — |
-| `S-scale-1000-C`, `-B2`, `-A`, `-C-tree` | unstarted (insufficient slots) | — | — | — | — | — | — | — |
+| `S-scale-1000-C` (flat) | passed | 1 | 2 | 25,620 | 21,376 | 4,244 | 64 | — |
+| `S-scale-1000-B2` | unavailable (Codex instruction document cap) | 0 | 0 | — | — | — | — | — |
+| `S-scale-1000-A` | expected control miss | 1 | 3 | 33,433 | 30,848 | 2,585 | 102 | — |
+| `S-scale-1000-C-tree` | passed | 1 | 7 | 103,607 | 77,312 | 26,295 | 287 | — |
 
-Task sessions totalled 492,311 input tokens (367,232 cache-read, 125,079 uncached input) and 1,232 output tokens across 11 valid sessions. Tree-build usage is reported separately above. `summary.json` is the source for these results; raw transcripts and per-session manifests remain outside the repository.
+Across the initial 20–300-rule stage and fresh 1,000-rule follow-up, task sessions totalled `654,971` input tokens (`496,768` cache-read, `158,203` uncached input) and `1,685` output tokens across 14 valid sessions. Tree-build usage is reported separately above. The respective `summary.json` files are the source for these results; raw transcripts and per-session manifests remain outside the repository.
 
 ## Protocol v2 targeted run (0.11.0)
 

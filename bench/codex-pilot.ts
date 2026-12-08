@@ -13,7 +13,7 @@ import {
 import { configureCodex, executablePath, inspectCodex, officialSession, probeRequest, profile } from './codex-session.js';
 import { HomeGuard } from './guard.js';
 import { cell, compareFlatAndTreeTargets, core, createLedger, createRunDirectory, executePlan, filterPlan, FULL_SESSION_LIMIT, fullRemaining, matchesCellSelector, remaining, SESSION_LIMIT, withRepeats, type Cell, type Outcome, type ScaleTargetResult } from './pilot-plan.js';
-import { buildFrozenTree, buildProductTree, noiseRule, runScenario, type Configure, type Prepared } from './pilot-scenarios.js';
+import { buildFrozenTree, buildProductTree, nativeMemoryOrder, noiseRule, runScenario, type Configure, type Prepared } from './pilot-scenarios.js';
 import { loadPublished, VERSION, type PublishedMemory } from './published.js';
 import { buildScaleCorpus, renderFullScaleInstructions, seedScaleStore } from './scale-fixture.js';
 import {
@@ -303,13 +303,19 @@ export const CLAUDE_SIZES = [20, 100, 300, 1000] as const;
  * every size; `--only` can also pick that size's `A` or `B2`. A selected `C` does not bring `B2` in.
  */
 export function claudePlan(only: readonly string[], repeat = 1): { core: Cell[]; remaining: Cell[][] } {
-  const blocks = CLAUDE_SIZES.map((size) => (['C', 'B', 'B2', 'A'] as const).map((setup) => cell('S-scale', setup, size)));
+  const blocks = CLAUDE_SIZES.map((size) => [
+    ...(['C', 'B', 'B2', 'A'] as const).map((setup) => cell('S-scale', setup, size)),
+    // 14 FR-07: the `late` variant runs only when named (its id, or `late`), and only where it changes reachability.
+    ...(size > NATIVE_INDEX_LINES ? [{ ...cell('S-scale', 'B', size), id: `S-scale-${size}-B-late`, nativeOrder: 'late' as const }] : []),
+  ]);
+  const matches = (candidate: Cell, selector: string) => candidate.nativeOrder === 'late'
+    ? selector === candidate.id || selector === 'late' : matchesCellSelector(candidate, selector);
   for (const selector of only) {
-    if (!blocks.flat().some((candidate) => matchesCellSelector(candidate, selector))) throw new Error(`Unknown --only selector "${selector}"`);
+    if (!blocks.flat().some((candidate) => matches(candidate, selector))) throw new Error(`Unknown --only selector "${selector}"`);
   }
-  const picked = (candidate: Cell) => only.length === 0 ? candidate.setup === 'C' || candidate.setup === 'B'
-    : only.some((selector) => matchesCellSelector(candidate, selector) && (selector === candidate.id
-      || candidate.setup === 'C' || candidate.setup === 'B'));
+  const picked = (candidate: Cell) => only.length === 0 ? candidate.nativeOrder === undefined && (candidate.setup === 'C' || candidate.setup === 'B')
+    : only.some((selector) => matches(candidate, selector) && (selector === candidate.id || candidate.nativeOrder === 'late'
+      || candidate.setup === 'C' || (candidate.setup === 'B' && selector !== 'late')));
   const filtered = blocks.map((block) => block.filter(picked)).filter((block) => block.length > 0);
   return { core: [], remaining: withRepeats(filtered, repeat) };
 }
@@ -605,8 +611,9 @@ export async function claudeWireCheck(memory: PublishedMemory, executable: strin
       const memoryHome = path.join(root, 'memory');
       const entries = corpus(memory, candidate.size);
       const index = candidate.setup === 'C' ? seedScaleStore(memoryHome, entries, memory).output : undefined;
+      const native = candidate.setup === 'B' ? nativeMemoryOrder(entries, candidate.nativeOrder) : undefined;
       const prepared = configureClaude({ executable, root, workspace, memory, memoryHome, index,
-        ...(candidate.setup === 'B' ? { nativeMemory: entries } : {}) });
+        ...(native ? { nativeMemory: native } : {}) });
       inspectClaude(prepared, candidate.setup);
       const evidence = path.join(evidenceRoot, `claude-wire-${candidate.id}-${Date.now()}`);
       const { result: body, changedRoles } = await guard.runAsync(evidence,
@@ -619,8 +626,12 @@ export async function claudeWireCheck(memory: PublishedMemory, executable: strin
           ? seen.ruleBodies === 0 && !seen.faberIndex && seen.memoryTools.length === 0
             && Math.abs(seen.nativeIndexLines - expectedLines) <= 1
           : seen.nativeIndexLines === 0 && seen.faberIndex && seen.memoryTools.includes('mcp__faber-memory__memory_search'));
-      if (!ok) throw new Error(`Claude wire check ${candidate.id}: ${JSON.stringify(seen)}`);
-      reports.push({ id: candidate.id, ...seen });
+      // A `late` cell's target rules must be outside the index the session sees.
+      const targetsSeen = native ? inspectClaudeRequest(body, native.filter(({ id }) => id === 'accounts-timeout' || id === 'billing-timeout')).nativeIndexLines : 0;
+      if (!ok || (candidate.nativeOrder === 'late' && targetsSeen > 0)) {
+        throw new Error(`Claude wire check ${candidate.id}: ${JSON.stringify({ ...seen, targetsSeen })}`);
+      }
+      reports.push({ id: candidate.id, ...seen, ...(native ? { targetIndexLines: targetsSeen } : {}) });
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

@@ -57,6 +57,7 @@ last_updated: 2026-12-08
 | `FRT-41` | `FR-07` | Error Handling | Missing Claude Code or sign-in marks its cells unavailable | `Verified` |
 | `FRT-42` | `FR-07` | Happy Path | The wire check sees what each setup puts before the model | `Verified` |
 | `FRT-43` | `FR-07` | Edge Case | Claude usage counts cache writes as uncached input | `Verified` |
+| `FRT-44` | `FR-07` | Edge Case | The late variant puts the targets outside the seen index | `Verified` |
 | `FRT-30` | `FR-01`, `FR-02` | Live evidence | 20-rule C cell answers in one request | `Pending` |
 | `FRT-31` | `FR-02`, `FR-03` | Live evidence | 100- and 300-rule C cells answer in at most two requests | `Pending` |
 
@@ -292,6 +293,11 @@ last_updated: 2026-12-08
 - **GIVEN:** a Claude session whose usage reports uncached input, cache writes and cache reads
 - **WHEN:** the session finishes
 - **THEN:** total input is their sum, uncached input is uncached input plus cache writes, and a field Claude Code does not report is `n/a`
+
+#### Scenario FRT-44: The late variant puts the targets outside the seen index
+- **GIVEN:** a scale store larger than the part of the native index a session sees
+- **WHEN:** the maintainer runs that size's `B-late` cell
+- **THEN:** the two target rules are the last lines of `MEMORY.md`, both are reported `file-only`, and the wire check stops the run if either index line reaches the model
 
 ### Group G: Live evidence
 

@@ -15,7 +15,7 @@ import {
 } from '../bench/claude-session.js';
 import { claudeMain, claudePlan, corpus, offlineArtifact, offlineSession, parseCliArgs } from '../bench/codex-pilot.js';
 import { cell } from '../bench/pilot-plan.js';
-import { hash, runScenario, scalePrompt, scoreArtifact } from '../bench/pilot-scenarios.js';
+import { hash, nativeMemoryOrder, runScenario, scalePrompt, scoreArtifact } from '../bench/pilot-scenarios.js';
 import { type PublishedMemory } from '../bench/published.js';
 import { cachedInputTokens, uncachedInputTokens } from '../bench/usage.js';
 import { makeTempDir } from './helpers.js';
@@ -233,4 +233,31 @@ test('FRT-40: a single code fence around the JSON answer is accepted; other wrap
   assert.equal(scoreArtifact(`\`\`\`\n${json}\n\`\`\`\n`, expected), true);
   assert.equal(scoreArtifact(`Here it is:\n\`\`\`json\n${json}\n\`\`\``, expected), false);
   assert.equal(scoreArtifact(`\`\`\`json\n{"accounts":"orbit-28-7"}\n\`\`\``, expected), false);
+});
+
+test('FRT-44: the late variant puts the target rules last in the native index, outside the part a session sees', () => {
+  assert.deepEqual(claudePlan(['late']).remaining.flat().map(({ id }) => id), ['S-scale-300-B-late', 'S-scale-1000-B-late']);
+  assert.deepEqual(claudePlan(['S-scale-300']).remaining.flat().map(({ id }) => id), ['S-scale-300-C', 'S-scale-300-B'],
+    'a size selector does not bring the late variant in');
+  assert.ok(claudePlan([]).remaining.flat().every(({ nativeOrder }) => nativeOrder === undefined));
+  assert.throws(() => claudePlan(['S-scale-100-B-late']), /Unknown --only selector/, 'no late variant where every line is seen');
+
+  const entries = corpus(localMemory, 300);
+  const late = nativeMemoryOrder(entries, 'late');
+  assert.equal(late.length, entries.length);
+  assert.deepEqual(late.slice(-2).map(({ id }) => id).sort(), ['accounts-timeout', 'billing-timeout']);
+  assert.deepEqual(nativeMemoryOrder(entries).map(({ id }) => id), entries.map(({ id }) => id));
+
+  const tmp = makeTempDir('faber-frt-claude-late-');
+  const candidate = claudePlan(['S-scale-300-B-late']).remaining.flat()[0];
+  const root = fs.mkdtempSync(path.join(tmp, 'late-'));
+  const outcome = runScenario(candidate, root, '/usr/bin/false', localMemory, entries, (name, prepared, prompt) => {
+    const index = path.join(prepared.env.CLAUDE_CONFIG_DIR!, 'projects', projectSlug(prepared.workspace), 'memory', 'MEMORY.md');
+    const lines = fs.readFileSync(index, 'utf8').trimEnd().split('\n');
+    assert.ok(lines.findIndex((line) => line.includes('[billing-timeout]')) >= NATIVE_INDEX_LINES);
+    assert.equal(prompt, scalePrompt);
+    return offlineSession(offlineArtifact(name, prepared, localMemory, 'B'));
+  }, undefined, (options) => configureClaude({ ...options, realHome: tmp }));
+  assert.equal(outcome.status, 'passed');
+  assert.deepEqual((outcome.targets as Array<{ stratum: string }>).map(({ stratum }) => stratum), ['file-only', 'file-only']);
 });

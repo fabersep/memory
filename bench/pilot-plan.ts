@@ -13,6 +13,8 @@ export interface Cell {
   sessions: number;
   /** 14 FR-05: set on a repeat or budget rerun; names the cell it repeats. */
   repeatOf?: string;
+  /** 14 FR-07: `late` puts the target rules last in a `B` cell's native memory index (newest rules last). */
+  nativeOrder?: 'late';
 }
 export interface Outcome {
   status: 'passed' | 'failed' | 'invalid' | 'unavailable' | 'unstarted';

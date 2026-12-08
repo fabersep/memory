@@ -37,6 +37,17 @@ const scaleTargets = [
 ] as const;
 const paraphrase = 'billing requests taking too long';
 
+/**
+ * 14 FR-07: the order of the rules in a `B` cell's native memory. By default corpus order (the target rules are
+ * among the oldest, near the top of the index); `late` moves the target rules to the end, as rules added most
+ * recently, so in a large store they fall outside the part of the index a session sees.
+ */
+export function nativeMemoryOrder(entries: readonly MemoryEntry[], order?: 'late'): MemoryEntry[] {
+  if (order !== 'late') return [...entries];
+  const targets = new Set<string>(scaleTargets.map(({ id }) => id));
+  return [...entries.filter(({ id }) => !targets.has(id)), ...entries.filter(({ id }) => targets.has(id))];
+}
+
 export function parseObject(text: string | null): Record<string, unknown> | undefined {
   if (text === null) return undefined;
   // 14 FR-07: a single Markdown code fence around the whole answer is presentation, not content (Claude Code
@@ -377,12 +388,13 @@ function scale<P extends Prepared>(boot: Boot, cell: Cell, entries: MemoryEntry[
     if (!results) return { status: 'invalid', reason: 'Component paraphrase probe unknown' };
     componentParaphraseRank = results.findIndex(({ id }) => id === 'billing-timeout') + 1;
   }
-  if (cell.setup === 'B') {
-    for (const { id, key } of scaleTargets) reachability[key] = nativeReachability(entries, id);
+  const native = cell.setup === 'B' ? nativeMemoryOrder(entries, cell.nativeOrder) : undefined;
+  if (native) {
+    for (const { id, key } of scaleTargets) reachability[key] = nativeReachability(native, id);
   }
   const prompt = scalePrompt;
   const answer = request(boot, launch, 'scale-task', prompt,
-    { index, ...(cell.setup === 'B' ? { nativeMemory: entries } : {}) }, configure);
+    { index, ...(native ? { nativeMemory: native } : {}) }, configure);
   const application = scoreArtifact(answer, expected);
   const artifact = parseObject(answer);
   const targets = scaleTargets.map(({ key, id }) => ({

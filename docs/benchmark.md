@@ -21,7 +21,21 @@ Run on 2026-12-08 against published `@fabersep/memory@0.12.0` (installed into an
 | 1,000 | C · FaberSEP Memory | passed | 3 | 2 | 52,632 | 41,888 | 10,744 | 500 | 14,933 | 1.00x | 0.00282 |
 | 1,000 | B · Claude Code memory | passed | 3 | 3 | 68,496 | 52,350 | 16,146 | 1,263 | 21,381 | 1.43x | 0.00438 |
 
-The weighted index is a token measure, not a billed cost. The price estimate is Claude Code's `total_cost_usd` at API prices; subscription use is not billed per token. Each cell ran once, so single-session variance applies. A follow-up `B` variant with the target rules below line 200 of the index would measure what the cut costs; this run does not. Raw transcripts and per-session manifests remain outside the repository.
+The weighted index is a token measure, not a billed cost. The price estimate is Claude Code's `total_cost_usd` at API prices; subscription use is not billed per token. Each cell ran once, so single-session variance applies. The `late` follow-up below measures the target rules outside the seen part of the index. Raw transcripts and per-session manifests remain outside the repository.
+
+### Follow-up: target rules outside the seen index (`B-late`)
+
+A second run on the same day and setup (`--only S-scale-300-B-late,S-scale-1000-B-late,S-scale-300-C,S-scale-1000-C`; 4 sessions, 12 / 30 used in the stage, 0 invalid) moved the two target rules to the end of Claude Code's `MEMORY.md`, as the most recently added rules. The wire check confirmed that sessions saw 201 index lines and neither target line, so both `B-late` targets are `file-only`. `C` ran again in the same run as its baseline.
+
+| Rules | Setup | Status | Requests | Tool calls | Input tokens | Cache-read | Uncached (incl. cache writes) | Output | Weighted index | Relative to C | Claude Code price estimate (USD) |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 300 | C · FaberSEP Memory | passed | 2 | 2 | 33,003 | 24,546 | 8,457 | 650 | 10,912 | 1.00x | 0.00226 |
+| 300 | B-late · Claude Code memory | passed | 3 | 2 | 65,712 | 51,649 | 14,063 | 997 | 19,228 | 1.76x | 0.00383 |
+| 1,000 | C · FaberSEP Memory | passed | 3 | 3 | 52,329 | 42,113 | 10,216 | 602 | 14,427 | 1.00x | 0.00276 |
+| 1,000 | B-late · Claude Code memory | passed | 3 | 3 | 65,999 | 51,412 | 14,587 | 1,122 | 19,728 | 1.37x | 0.00399 |
+
+- **Correctness:** both `B-late` cells applied 2/2 targets. With the targets outside its index, Claude Code listed and searched its memory folder with shell commands (`ls`, `grep`, `cat`) and read the two rule files. The synthetic files are named after their rule IDs, which makes such a search easy; a client without a shell tool, or memory files whose names do not match the task's words, may not find them.
+- **Cost:** `B-late` cost 1.76x `C` at 300 rules and 1.37x at 1,000 by the weighted index (1.69x and 1.44x by Claude Code's price estimate). The two `C` sessions were within 5% of their first-run values. One session per cell.
 
 ## Protocol v2 targeted run (0.12.0)
 

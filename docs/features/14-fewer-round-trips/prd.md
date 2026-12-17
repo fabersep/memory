@@ -3,7 +3,7 @@ id: feature.14-fewer-round-trips.prd
 type: prd
 feature: 14-fewer-round-trips
 status: in_review
-last_updated: 2026-12-08
+last_updated: 2026-12-17
 ---
 
 # Fewer Round-Trips per Task — Product Requirements Document (PRD)

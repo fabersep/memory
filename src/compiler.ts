@@ -516,10 +516,13 @@ export function renderSpacesIndex(
       }
       totalListedTokens += usedListed;
 
-      overflowOneLine += keptListed.length;
       const keptAll = [...sec.pinnedItems, ...keptListed].sort((a, b) =>
         a.entry.id < b.entry.id ? -1 : a.entry.id > b.entry.id ? 1 : 0,
       );
+      // 16 FR-01: pinned `l0: always` entries are one-line too, as on the flat path.
+      for (const item of keptAll) {
+        if (!item.text.startsWith('### ')) overflowOneLine++;
+      }
       if (keptAll.length > 0) {
         anySectionRendered = true;
         blocks.push(`## ${sec.label}\n\n${keptAll.map((x) => x.text).join('\n')}`);

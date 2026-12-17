@@ -3,7 +3,7 @@ id: feature.15-round-trip-and-scope-guardrails.prd
 type: prd
 feature: 15-round-trip-and-scope-guardrails
 status: in_review
-last_updated: 2026-12-08
+last_updated: 2026-12-17
 ---
 
 # Round-Trip and Scope Guardrails — Product Requirements Document (PRD)

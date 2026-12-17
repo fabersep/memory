@@ -3,7 +3,7 @@ id: feature.progressive-l0-expansion.prd
 type: prd
 feature: progressive-l0-expansion
 status: approved
-last_updated: 2026-12-07
+last_updated: 2026-12-17
 ---
 
 # FaberSEP Memory: Progressive Full-Body L0 Expansion — Product Requirements Document (PRD)

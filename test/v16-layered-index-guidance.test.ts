@@ -7,14 +7,23 @@ import {
   CLOSING_LINE,
   compileGlobalL0,
   compileProjectIndex,
+  estimateTokens,
   LAYER_NOTE,
   PARTIAL_EXPANDED_NOTE,
   PRECEDENCE_LINE,
+  renderEntryL0,
   renderSpacesIndex,
   SEARCH_ONLY_LINE,
 } from '../src/compiler.js';
 import { getCompiledL0Path, loadConfig } from '../src/config.js';
-import { MCP_LAYER_INSTRUCTIONS, TOOL_GUIDANCE_LINE } from '../src/engines.js';
+import {
+  ALL_EXPANDED_TOOL_GUIDANCE_LINE,
+  BLOCK_END,
+  BLOCK_START,
+  MCP_LAYER_INSTRUCTIONS,
+  PROJECT_INDEX_LINE,
+  TOOL_GUIDANCE_LINE,
+} from '../src/engines.js';
 import { gitInitSoloRepo } from '../src/index.js';
 import { FaberMemoryMcpServer } from '../src/mcp.js';
 import { TREE_GUIDANCE_LINE } from '../src/tree.js';
@@ -106,7 +115,33 @@ test('LIG-03: tree-mode index carries the layer note; tree guidance and closing 
   assert.equal(blocks[3], LAYER_NOTE);
   const tail = blocks.slice(-2);
   assert.ok(tail.includes(TREE_GUIDANCE_LINE) || blocks[blocks.length - 1] === TREE_GUIDANCE_LINE, rendered.output);
-  if (rendered.hasClosingLine) assert.equal(blocks[blocks.length - 1], CLOSING_LINE);
+
+  // With a second, flat space that overflows, the closing line follows the tree guidance line.
+  const withClosing = renderSpacesIndex(
+    [
+      { name: 'personal', label: 'Personal', entries: [entry('a'), entry('b'), entry('c')], tree },
+      { name: 'team', label: 'team', entries: [entry('t1'), entry('t2'), entry('t3')] },
+    ],
+    { budget: 5, treeBudget: 400, guidanceScope: 'global' },
+  );
+  assert.equal(withClosing.hasClosingLine, true, withClosing.output);
+  const closingBlocks = withClosing.output.trimEnd().split('\n\n');
+  assert.equal(closingBlocks[3], LAYER_NOTE);
+  assert.equal(closingBlocks[closingBlocks.length - 2], TREE_GUIDANCE_LINE);
+  assert.equal(closingBlocks[closingBlocks.length - 1], CLOSING_LINE);
+});
+
+test('LIG-01, LIG-08: on the overflow path a pinned one-line entry still gets the layer note, not the search-only line', () => {
+  const pinned = entry('p', 'always');
+  const budget = estimateTokens(renderEntryL0(pinned));
+  const rendered = renderSpacesIndex(
+    [{ name: 'personal', label: 'Personal', entries: [pinned, entry('a'), entry('b'), entry('h', 'none')] }],
+    { budget, guidanceScope: 'global' },
+  );
+  assert.ok(rendered.omittedBySpace.length > 0, rendered.output);
+  assert.ok(rendered.output.includes('- `p` (rule): Rule p'), rendered.output);
+  assert.equal(count(rendered.output, LAYER_NOTE), 1);
+  assert.ok(!rendered.output.includes(SEARCH_ONLY_LINE), rendered.output);
 });
 
 test('LIG-05: empty global and project indexes carry neither the layer note nor the search-only line', () => {
@@ -187,6 +222,63 @@ test('LIG-11, LIG-12: init writes the new instruction line; inline and import en
     assert.equal(count(text, LAYER_NOTE), 1, file);
     assert.ok(text.includes(TOOL_GUIDANCE_LINE), file);
   }
+});
+
+test('LIG-13: Codex project-index line and full-coverage instruction line are unchanged', () => {
+  assert.equal(
+    PROJECT_INDEX_LINE,
+    'When this session is inside a Git repository, call memory_get with id "index:project" once at the start to load the project index; outside a Git repository skip it.',
+  );
+  assert.ok(
+    ALL_EXPANDED_TOOL_GUIDANCE_LINE.startsWith(
+      'All active entries in this index are shown in full above — apply them directly; use memory_search or memory_get only for pending proposals.',
+    ),
+  );
+  const { homeDir, userHome, personalDir } = initDefaultSpace(makeTempDir());
+  commitMarkdownFile(personalDir, 'a.md', rule('a'));
+  assert.equal(runCli(['init', '--apply', '--engine', 'codex'], { homeDir, userHome }).status, 0);
+  assert.equal(runCli(['compile'], { homeDir, userHome }).status, 0);
+  const codex = fs.readFileSync(path.join(userHome, '.codex', 'AGENTS.md'), 'utf8');
+  assert.ok(codex.includes(ALL_EXPANDED_TOOL_GUIDANCE_LINE));
+  assert.ok(!codex.includes(LAYER_NOTE));
+});
+
+test('LIG-15, LIG-16: damaged instruction file: initialize holds layer guidance then the warning; first tool call repeats only the warning', () => {
+  const root = makeTempDir();
+  const homeDir = path.join(root, 'state-home');
+  const userHome = path.join(root, 'user');
+  const file = path.join(userHome, '.claude', 'CLAUDE.md');
+  fs.mkdirSync(homeDir);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const serve = () => {
+    const requests = [
+      { method: 'initialize' },
+      { method: 'tools/call', params: { name: 'memory_get', arguments: {} } },
+      { method: 'tools/call', params: { name: 'memory_search', arguments: { query: 'test' } } },
+    ];
+    const r = runCli(['serve'], {
+      homeDir,
+      userHome,
+      input: requests.map((v, id) => JSON.stringify({ ...v, id, jsonrpc: '2.0' })).join('\n') + '\n',
+    });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line).result);
+  };
+  fs.writeFileSync(file, [BLOCK_START, 'healthy '.repeat(60), BLOCK_END, ''].join('\n'));
+  assert.equal(serve()[0].instructions, MCP_LAYER_INSTRUCTIONS);
+  fs.writeFileSync(file, 'broken');
+  const [init, first, second] = serve();
+  const prefix = `${MCP_LAYER_INSTRUCTIONS}\n\n`;
+  assert.ok(init.instructions.startsWith(prefix), init.instructions);
+  const warning = init.instructions.slice(prefix.length);
+  assert.match(warning, /restore claude-code/);
+  const firstText = JSON.stringify(first);
+  assert.equal(count(firstText, JSON.stringify(warning).slice(1, -1)), 1);
+  assert.ok(!firstText.includes('keeps rules in layers'));
+  assert.ok(!JSON.stringify(second).includes('restore claude-code'));
 });
 
 test('LIG-14, LIG-16: initialize carries the layer guidance; tool responses never repeat it', () => {

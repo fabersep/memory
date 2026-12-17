@@ -3,7 +3,7 @@ id: feature.user-dictated-memory.prd
 type: prd
 feature: user-dictated-memory
 status: approved
-last_updated: 2026-12-04
+last_updated: 2026-12-17
 ---
 
 # FaberSEP Memory: User-Dictated Memory — Product Requirements Document (PRD)

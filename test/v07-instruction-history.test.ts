@@ -50,7 +50,13 @@ function fixture(t: TestContext) {
     // follows after a blank line, so these tests read the part after it.
     const all = responses[0].instructions as string;
     assert.ok(all.startsWith(MCP_LAYER_INSTRUCTIONS), all);
-    const damage = all.slice(MCP_LAYER_INSTRUCTIONS.length).replace(/^\n\n/, '');
+    const rest = all.slice(MCP_LAYER_INSTRUCTIONS.length);
+    assert.ok(rest === '' || rest.startsWith('\n\n'), all);
+    const damage = rest.replace(/^\n\n/, '');
+    // 16 FR-04 (LIG-16): tool responses never repeat the layer guidance.
+    for (const response of [responses[2], responses[3]]) {
+      assert.ok(!JSON.stringify(response).includes('keeps rules in layers'));
+    }
     return {
       instructions: (damage === '' ? undefined : damage) as any,
       tools: responses[1].tools,

@@ -3,7 +3,7 @@ id: feature.instruction-file-history.prd
 type: prd
 feature: instruction-file-history
 status: approved
-last_updated: 2026-12-04
+last_updated: 2026-12-17
 ---
 
 # FaberSEP Memory: Instruction-File History — Product Requirements Document (PRD)

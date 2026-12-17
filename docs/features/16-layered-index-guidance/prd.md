@@ -2,7 +2,7 @@
 id: feature.16-layered-index-guidance.prd
 type: prd
 feature: 16-layered-index-guidance
-status: draft
+status: approved
 last_updated: 2026-12-17
 ---
 
@@ -151,3 +151,6 @@ flowchart TD
 
 | Date | Kind | Scope | Author model | Reviewer model | Outcome | Ledger |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 2026-12-17 | discussion | design before the spec text (problem and proposal; not the PRD or acceptance criteria text) | claude-opus-5-5 (medium) | codex / gpt-6.3-astra (high) | done | private |
+| 2026-12-17 | waiver | whole spec | claude-opus-5-5 (medium) | — | owner: no spec-text review needed; the design was reviewed to done before the spec was written | private |
+| 2026-12-17 | approval | whole spec | claude-opus-5-5 (medium) | — | owner | private |

@@ -2,7 +2,7 @@
 id: feature.16-layered-index-guidance.acceptance_criteria
 type: acceptance_criteria
 feature: 16-layered-index-guidance
-status: draft
+status: approved
 last_updated: 2026-12-17
 ---
 

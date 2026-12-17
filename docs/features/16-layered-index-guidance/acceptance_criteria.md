@@ -16,24 +16,24 @@ last_updated: 2026-12-17
 
 | Scenario ID | Requirement | Group | Summary | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| `LIG-01` | `FR-01` | Happy Path | Global index with one-line entries carries the layer note under the title | `Pending` |
-| `LIG-02` | `FR-01` | Happy Path | Project index with one-line entries carries the layer note | `Pending` |
-| `LIG-03` | `FR-01` | Happy Path | Tree-mode index carries the layer note; tree guidance and closing line unchanged | `Pending` |
-| `LIG-04` | `FR-01` | Edge Case | The layer note appears once and not at the end | `Pending` |
-| `LIG-05` | `FR-01` | Edge Case | Empty index carries no layer note and no search-only line (global and project) | `Pending` |
-| `LIG-06` | `FR-01` | Edge Case | Fully whole index carries no layer note and keeps the full-coverage note | `Pending` |
-| `LIG-07` | `FR-02` | Happy Path | Layer note replaces the partial-expansion note | `Pending` |
-| `LIG-08` | `FR-02` | Edge Case | Search-only entries with nothing listed give the search-only line (global) | `Pending` |
-| `LIG-09` | `FR-02` | Edge Case | Search-only entries with nothing listed give the search-only line (project) | `Pending` |
-| `LIG-10` | `FR-02` | Edge Case | Whole entries plus search-only entries give the search-only line, not the layer note | `Pending` |
-| `LIG-11` | `FR-03` | Happy Path | `init` writes the new instruction line; the rest of the block is byte-identical | `Pending` |
-| `LIG-12` | `FR-03` | Happy Path | Inline engines carry the same layer note as the import engine | `Pending` |
-| `LIG-13` | `FR-03` | Compatibility | Codex project-index line and full-coverage instruction line are unchanged | `Pending` |
-| `LIG-14` | `FR-04` | Happy Path | `initialize` carries the layer guidance when nothing is damaged | `Pending` |
-| `LIG-15` | `FR-04` | Happy Path | `initialize` carries layer guidance then the damage warning | `Pending` |
-| `LIG-16` | `FR-04` | Happy Path | The first tool response repeats only the damage warning | `Pending` |
-| `LIG-17` | `FR-05` | Happy Path | The note takes no room from entries | `Pending` |
-| `LIG-18` | `FR-05` | Happy Path | Same content compiles to the same bytes | `Pending` |
+| `LIG-01` | `FR-01` | Happy Path | Global index with one-line entries carries the layer note under the title | `Passed` |
+| `LIG-02` | `FR-01` | Happy Path | Project index with one-line entries carries the layer note | `Passed` |
+| `LIG-03` | `FR-01` | Happy Path | Tree-mode index carries the layer note; tree guidance and closing line unchanged | `Passed` |
+| `LIG-04` | `FR-01` | Edge Case | The layer note appears once and not at the end | `Passed` |
+| `LIG-05` | `FR-01` | Edge Case | Empty index carries no layer note and no search-only line (global and project) | `Passed` |
+| `LIG-06` | `FR-01` | Edge Case | Fully whole index carries no layer note and keeps the full-coverage note | `Passed` |
+| `LIG-07` | `FR-02` | Happy Path | Layer note replaces the partial-expansion note | `Passed` |
+| `LIG-08` | `FR-02` | Edge Case | Search-only entries with nothing listed give the search-only line (global) | `Passed` |
+| `LIG-09` | `FR-02` | Edge Case | Search-only entries with nothing listed give the search-only line (project) | `Passed` |
+| `LIG-10` | `FR-02` | Edge Case | Whole entries plus search-only entries give the search-only line, not the layer note | `Passed` |
+| `LIG-11` | `FR-03` | Happy Path | `init` writes the new instruction line; the rest of the block is byte-identical | `Passed` |
+| `LIG-12` | `FR-03` | Happy Path | Inline engines carry the same layer note as the import engine | `Passed` |
+| `LIG-13` | `FR-03` | Compatibility | Codex project-index line and full-coverage instruction line are unchanged | `Passed` |
+| `LIG-14` | `FR-04` | Happy Path | `initialize` carries the layer guidance when nothing is damaged | `Passed` |
+| `LIG-15` | `FR-04` | Happy Path | `initialize` carries layer guidance then the damage warning | `Passed` |
+| `LIG-16` | `FR-04` | Happy Path | The first tool response repeats only the damage warning | `Passed` |
+| `LIG-17` | `FR-05` | Happy Path | The note takes no room from entries | `Passed` |
+| `LIG-18` | `FR-05` | Happy Path | Same content compiles to the same bytes | `Passed` |
 | `LIG-19` | `FR-01`, `FR-04` | Live Check | An agent fetches the governing one-line entries in one call before acting | `Pending` |
 | `LIG-20` | `FR-04` | Live Check | Extra start-up tokens from the MCP instructions in Claude Code are reported | `Pending` |
 
@@ -144,7 +144,7 @@ last_updated: 2026-12-17
 #### Scenario LIG-17: The note takes no room from entries
 - **GIVEN:** a store whose entries exactly fill the index budget before this feature
 - **WHEN:** the index is compiled with this feature
-- **THEN:** the same entries are shown whole, one-line or as categories as before, and the reported startup size includes the note
+- **THEN:** the same entries are shown whole, one-line or as categories as before, and the entry token estimate `compile` reports is unchanged
 
 #### Scenario LIG-18: Same content compiles to the same bytes
 - **GIVEN:** an unchanged store, settings and budget

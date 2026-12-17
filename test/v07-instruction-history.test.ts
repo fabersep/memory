@@ -6,6 +6,7 @@ import * as path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { CLI_BIN, git, makeTempDir, runCli } from './helpers.js';
 import { BLOCK_START, BLOCK_END } from '../src/init.js';
+import { MCP_LAYER_INSTRUCTIONS } from '../src/engines.js';
 import { createProposal, loadConfig } from '../src/index.js';
 
 const healthy = [BLOCK_START, 'SECRET-MARKER'.repeat(70), BLOCK_END, ''].join('\n');
@@ -45,8 +46,13 @@ function fixture(t: TestContext) {
       .trim()
       .split('\n')
       .map((line) => JSON.parse(line).result);
+    // 16 FR-04: initialize always opens with the layer guidance; the damage warning (feature 07)
+    // follows after a blank line, so these tests read the part after it.
+    const all = responses[0].instructions as string;
+    assert.ok(all.startsWith(MCP_LAYER_INSTRUCTIONS), all);
+    const damage = all.slice(MCP_LAYER_INSTRUCTIONS.length).replace(/^\n\n/, '');
     return {
-      instructions: responses[0].instructions,
+      instructions: (damage === '' ? undefined : damage) as any,
       tools: responses[1].tools,
       first: responses[2],
       second: responses[3],

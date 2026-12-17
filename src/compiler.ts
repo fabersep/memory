@@ -13,8 +13,10 @@ import {
   ALL_EXPANDED_NOTE,
   BLOCK_END,
   BLOCK_START,
+  LAYER_NOTE,
   PARTIAL_EXPANDED_NOTE,
   PROJECT_ALL_EXPANDED_NOTE,
+  SEARCH_ONLY_LINE,
 } from './engines.js';
 import { formatHygieneErrors, scanHygiene } from './hygiene.js';
 import { appendMetric, CompileTrigger } from './metrics.js';
@@ -54,10 +56,13 @@ import {
   UserConfig,
 } from './types.js';
 
-export { ALL_EXPANDED_NOTE, PARTIAL_EXPANDED_NOTE, PROJECT_ALL_EXPANDED_NOTE };
+export { ALL_EXPANDED_NOTE, LAYER_NOTE, PARTIAL_EXPANDED_NOTE, PROJECT_ALL_EXPANDED_NOTE, SEARCH_ONLY_LINE };
 
 export const PRECEDENCE_LINE =
   '> Precedence: project rules > enabled/everywhere spaces > Personal (default). If two non-default spaces disagree, ask the user.';
+
+/** 16 FR-01: the layer note sits after the generated comment, the title and the precedence line. */
+const LAYER_NOTE_POSITION = 3;
 
 export const CLOSING_LINE =
   '- Some entries are not listed here; use memory_search for anything not covered above.';
@@ -354,7 +359,11 @@ export function renderSpacesIndex(
         });
       }
     }
-    if (!anySectionRendered) {
+    // 16 FR-01 / FR-02: layer note under the title, or the search-only line, only on compiled indexes.
+    const layerNote = Boolean(options.guidanceScope) && oneLineCount > 0;
+    const searchOnly = Boolean(options.guidanceScope) && oneLineCount === 0 && noneCount > 0;
+    if (layerNote) blocks.splice(LAYER_NOTE_POSITION, 0, LAYER_NOTE);
+    if (!anySectionRendered && !searchOnly) {
       blocks.push(emptyText);
     }
     const allActiveFullBody =
@@ -372,9 +381,10 @@ export function renderSpacesIndex(
         } else {
           blocks.push(PARTIAL_EXPANDED_NOTE);
         }
-      } else if (expansion.count > 0) {
+      } else if (expansion.count > 0 && !layerNote) {
         blocks.push(PARTIAL_EXPANDED_NOTE);
       }
+      if (searchOnly) blocks.push(SEARCH_ONLY_LINE);
     }
     return {
       output: blocks.join('\n\n') + '\n',
@@ -429,6 +439,7 @@ export function renderSpacesIndex(
   const treeShareByIdx = new Map<number, number>();
   treeIndices.forEach((secIdx, k) => treeShareByIdx.set(secIdx, treeSharesArr[k]));
 
+  let overflowOneLine = 0;
   for (let i = 0; i < prepared.length; i++) {
     const sec = prepared[i];
     const shownIds = new Set<string>(sec.pinnedItems.map((p) => p.entry.id));
@@ -505,6 +516,7 @@ export function renderSpacesIndex(
       }
       totalListedTokens += usedListed;
 
+      overflowOneLine += keptListed.length;
       const keptAll = [...sec.pinnedItems, ...keptListed].sort((a, b) =>
         a.entry.id < b.entry.id ? -1 : a.entry.id > b.entry.id ? 1 : 0,
       );
@@ -515,9 +527,16 @@ export function renderSpacesIndex(
     }
   }
 
-  if (!anySectionRendered && treeSpaces.length === 0) {
+  // 16 FR-01 / FR-02 on the overflow path: categories or one-line entries shown -> layer note.
+  const overflowLayerNote =
+    Boolean(options.guidanceScope) && (treeSpaces.length > 0 || overflowOneLine > 0);
+  const overflowSearchOnly = Boolean(options.guidanceScope) && !overflowLayerNote && noneCount > 0;
+  if (overflowLayerNote) blocks.splice(LAYER_NOTE_POSITION, 0, LAYER_NOTE);
+
+  if (!anySectionRendered && treeSpaces.length === 0 && !overflowSearchOnly) {
     blocks.push(emptyText);
   }
+  if (overflowSearchOnly) blocks.push(SEARCH_ONLY_LINE);
 
   if (treeSpaces.length > 0) {
     blocks.push(TREE_GUIDANCE_LINE);

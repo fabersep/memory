@@ -51,7 +51,7 @@ In the protocol v2 run on `@fabersep/memory@0.10.1` (Codex `gpt-6-luna`, low eff
 
 - **NG-01:** No new MCP tool and no change to `memory_propose`; the 3-tool surface stays (feature 12 NG-02).
 - **NG-02:** No embeddings, vector search or runtime dependency (`NG-01` of the project).
-- **NG-03:** No change to how the startup index is compiled or to the feature 13 expansion budget.
+- **NG-03:** No change to how the startup index is compiled or to the feature 13 expansion budget. (Amended by [feature 16](../16-layered-index-guidance/prd.md): the index gains a fixed layer note; the expansion budget is unchanged.)
 - **NG-04:** No write into a project file Git tracks; feature 11 FR-08's rule that tracked files are never written stays, so the Codex project hint lives in the global block only.
 - **NG-05:** No change to single-query search results ([feature 09](../09-search-and-lookup-efficiency/prd.md) FR-05 keeps its inlined short bodies and default page of 8).
 - **NG-06:** No cash prices or billed-cost claims in benchmark output; cost stays in tokens and in a weighted token index derived from them ([feature 08](../08-benchmark-evidence/prd.md) FR-05).

@@ -14,6 +14,7 @@ import {
 } from './bm25.js';
 import { getCompiledL0Path, getHomeDir, loadConfig } from './config.js';
 import { compileGlobalL0, compileProjectIndex } from './compiler.js';
+import { MCP_LAYER_INSTRUCTIONS } from './engines.js';
 import { getHeadSha } from './git.js';
 import { formatHygieneErrors, scanHygiene } from './hygiene.js';
 import {
@@ -1289,7 +1290,10 @@ export class FaberMemoryMcpServer {
         jsonrpc: '2.0',
         id: req.id ?? null,
         result: {
-          ...(this.historyInstructions ? { instructions: this.historyInstructions } : {}),
+          // 16 FR-04: layer guidance always; the feature 07 damage warning follows it when present.
+          instructions: this.historyInstructions
+            ? `${MCP_LAYER_INSTRUCTIONS}\n\n${this.historyInstructions}`
+            : MCP_LAYER_INSTRUCTIONS,
           protocolVersion: '2024-11-05',
           capabilities: {
             tools: { listChanged: false },

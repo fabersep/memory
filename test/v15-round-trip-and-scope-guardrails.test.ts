@@ -7,6 +7,7 @@ import {
   ALL_EXPANDED_NOTE,
   compileGlobalL0,
   compileProjectIndex,
+  LAYER_NOTE,
   PARTIAL_EXPANDED_NOTE,
   PROJECT_ALL_EXPANDED_NOTE,
 } from '../src/compiler.js';
@@ -149,7 +150,8 @@ test('RSG-08, RSG-09, RSG-10, RSG-11, RSG-12: compiler-backed expansion notes fo
   assert.ok(!unexpanded.output!.includes(ALL_EXPANDED_NOTE));
   assert.ok(!unexpanded.output!.includes(PARTIAL_EXPANDED_NOTE));
 
-  // RSG-11: remaining one-line entry emits PARTIAL_EXPANDED_NOTE
+  // RSG-11 (amended by 16 FR-02, LIG-07): a remaining one-line entry gets the layer note
+  // at the top instead of PARTIAL_EXPANDED_NOTE at the end
   commitMarkdownFile(
     personalDir,
     'r3-long.md',
@@ -160,7 +162,8 @@ test('RSG-08, RSG-09, RSG-10, RSG-11, RSG-12: compiler-backed expansion notes fo
   const partial = compileGlobalL0(cfgTight, { homeDir, checkOnly: true });
   assert.equal(partial.ok, true);
   assert.ok((partial.expandedCount ?? 0) >= 1);
-  assert.ok(partial.output!.includes(PARTIAL_EXPANDED_NOTE), partial.output);
+  assert.ok(partial.output!.includes(LAYER_NOTE), partial.output);
+  assert.ok(!partial.output!.includes(PARTIAL_EXPANDED_NOTE), partial.output);
   assert.ok(!partial.output!.includes(ALL_EXPANDED_NOTE));
 
   // RSG-09: active l0: none entry prevents ALL_EXPANDED_NOTE and emits PARTIAL_EXPANDED_NOTE

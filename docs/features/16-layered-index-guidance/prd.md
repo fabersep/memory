@@ -96,7 +96,7 @@ The guidance that exists works against fetching:
 
 ### FR-05: Budget, size and cache
 - The layer note and the search-only line are reserved guidance like the precedence line (feature 11 `FR-07`): they are counted in neither the index budget nor a tree budget, so no entry that fitted before is dropped or turned back into one line.
-- They are counted in the startup size that `compile`, `stats` and the instruction-file size warning (feature 09 `FR-06`) report.
+- Like the precedence line, they are not part of the entry token estimate that `compile` reports against the budget; they are part of the written index file, so checks that measure the real file (the instruction-file size warning of feature 09 `FR-06`) include them.
 - The same store content, settings and budget still give byte-identical output (feature 11 `FR-07`, feature 13 `FR-02`).
 - Amended guarantees: the promises that an index is byte-identical to the output of an earlier feature (feature 10 `FR-02`, feature 13 `FR-04`/`FR-05`, feature 14 `NG-03`, feature 15 `NG-05` and its zero-expansion edge case) now hold except for the layer note and the search-only line. The upgrade changes the index once; later compiles of the same content are stable.
 

@@ -3,7 +3,7 @@ id: feature.instruction-file-history.prd
 type: prd
 feature: instruction-file-history
 status: approved
-last_updated: 2026-12-04
+last_updated: 2026-12-17
 ---
 
 # FaberSEP Memory: Instruction-File History — Product Requirements Document (PRD)
@@ -83,6 +83,7 @@ last_updated: 2026-12-04
 - Damage is sticky across further broken edits: editing a damaged file in a way that still violates any damage rule does not clear the warning. If the user manually repairs the file so it no longer violates any damage rule against the baseline, damage clears on the next `server-start` (which updates the baseline) and in `doctor` (`OQ-10`).
 - When rebuilding an unreadable version list without a readable baseline marker (`FR-03`), the fallback baseline is chosen in order: (1) the newest non-deletion version holding the managed block that is not less than half the size of an earlier version of at least 200 bytes; (2) if all block-holding versions fail that size test, the newest non-deletion version holding the managed block; (3) without any block-holding version, the oldest non-deletion version; (4) if only deletion records exist, the newest deletion record.
 - When one or more files are damaged at server start, the `initialize` response carries server instructions that name every damaged file, what happened (block missing / size drop / deleted) and its `faber-memory restore <engine>` command, and ask the agent to tell the user in one line. Without damage the `initialize` response is unchanged. The same text is also returned once with the **first tool response** of the session — including tool error responses (such as invalid arguments) — and is not repeated on later tool calls.
+- Amended by [feature 16](../16-layered-index-guidance/prd.md) `FR-04`: the `initialize` instructions always open with a fixed layer guidance text; without damage they hold only that text, with damage the damage warning follows after a blank line. The first-tool-response repeat carries only the damage warning.
 - `doctor`'s wiring check reports a damaged file with the same restore command, as `FAIL` (`OQ-6`).
 - Warnings, `doctor` output and `stats` never include the content of a stored version; they may report metadata, damage reasons and recovery commands.
 - When startup cannot acquire history coordination, it still checks readable live files against readable baselines and delivers the usual warnings.

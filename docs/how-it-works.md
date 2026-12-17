@@ -44,6 +44,8 @@ When rules disagree, the more specific one wins: project rules, then enabled and
 
 After each approval (and on `faber-memory compile` or `sync`), FaberSEP Memory compiles a short **startup index**, `~/.config/faber-memory/state/MEMORY.md`. It lists what exists in Personal (default) and every space that is on everywhere, one line per rule, within a budget of about 1,500 tokens by default.
 
+Each one-line entry is only the summary of a fuller entry. When the index lists any, it opens with one fixed note that says so and tells the agent to fetch the full text of the entries that govern its task, together in one `memory_get` call, before acting. Large bodies stay out of the index; only the ones a task needs are read.
+
 The index is deterministic: the same rules always produce the same bytes. It contains no timestamps, counters or machine paths. That keeps the start of every chat identical, so your AI provider's prompt cache keeps working, and it is the same in every project.
 
 When the rules no longer fit the budget, a space can switch from **flat mode** to **tree mode**:
@@ -60,7 +62,7 @@ For Claude Code, the block in `~/.claude/CLAUDE.md` looks like this:
 ```markdown
 <!-- faber-memory:start -->
 @/Users/you/.config/faber-memory/state/MEMORY.md
-Use the faber-memory MCP tools: memory_search and memory_get for the details behind these lines; when you learn a durable rule, decision, lesson or preference, call memory_propose (the user approves it later; never edit memory files directly). When the user explicitly asks you to remember something, call memory_propose with source "user" and their exact words in user_quote; it is saved at once.
+Use the faber-memory MCP tools: memory_get for the full text of entries the startup index lists as one line, memory_search for topics it does not list; when you learn a durable rule, decision, lesson or preference, call memory_propose (the user approves it later; never edit memory files directly). When the user explicitly asks you to remember something, call memory_propose with source "user" and their exact words in user_quote; it is saved at once.
 <!-- faber-memory:end -->
 ```
 
@@ -71,6 +73,8 @@ Use the faber-memory MCP tools: memory_search and memory_get for the details beh
 | Codex (CLI and app) | `~/.codex/AGENTS.md` | Copied into the block | `~/.codex/config.toml` |
 | Cursor | none | Through the MCP tools only | `~/.cursor/mcp.json` |
 | Claude Desktop | none | Through the MCP tools only | `claude_desktop_config.json` (`--engine claude-desktop`) |
+
+The MCP server also sends a short fixed layer note in its start-up instructions, so tools without an instruction file get the same guidance when they show it to the model.
 
 There is no background service. The MCP server is a small process that each tool starts by itself (stdio) when a chat opens, and it stops with the chat.
 

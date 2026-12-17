@@ -3,7 +3,7 @@ id: feature.user-dictated-memory.prd
 type: prd
 feature: user-dictated-memory
 status: approved
-last_updated: 2026-12-04
+last_updated: 2026-12-17
 ---
 
 # FaberSEP Memory: User-Dictated Memory — Product Requirements Document (PRD)
@@ -123,6 +123,7 @@ The fixed tool guidance line that `init` writes into user-level instruction file
 > Use the faber-memory MCP tools: memory_search and memory_get for the details behind these lines; when you learn a durable rule, decision, lesson or preference, call memory_propose (the user approves it later; never edit memory files directly). When the user explicitly asks you to remember something, call memory_propose with source "user" and their exact words in user_quote; it is saved at once.
 
 The rest of the managed block stays byte-identical. Existing installs pick it up on the next `init`; until then the tool description (`FR-01`) carries the same guidance.
+- Amended by [feature 16](../16-layered-index-guidance/prd.md) `FR-03`: the first clause of the line now reads "memory_get for the full text of entries the startup index lists as one line, memory_search for topics it does not list"; the propose text is unchanged.
 
 ---
 

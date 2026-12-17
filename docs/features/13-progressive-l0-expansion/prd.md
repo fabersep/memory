@@ -3,7 +3,7 @@ id: feature.progressive-l0-expansion.prd
 type: prd
 feature: progressive-l0-expansion
 status: approved
-last_updated: 2026-12-07
+last_updated: 2026-12-17
 ---
 
 # FaberSEP Memory: Progressive Full-Body L0 Expansion — Product Requirements Document (PRD)
@@ -74,6 +74,7 @@ The protocol v2 benchmark on 0.9.1 showed that at 20 rules a plain Markdown file
 - Entries shown whole count as shown in the index for the direct-save check, as summary lines do today.
 - With expansion off, every existing index test passes unchanged; with it on, tests that assert the flat output state the setting they need.
 - Feature 10 FR-02 (a fitting store is byte-identical to feature 11's flat output, CTI-010) is amended: this holds with expansion off, and with expansion on when no entry is expanded.
+- Amended by [feature 16](../16-layered-index-guidance/prd.md) `FR-05`: the byte-identity promises against earlier output (here and in feature 10 FR-02) hold except for the fixed layer note and search-only line; the same content still gives the same bytes.
 
 ---
 

@@ -3,7 +3,7 @@ id: feature.15-round-trip-and-scope-guardrails.prd
 type: prd
 feature: 15-round-trip-and-scope-guardrails
 status: in_review
-last_updated: 2026-12-08
+last_updated: 2026-12-17
 ---
 
 # Round-Trip and Scope Guardrails — Product Requirements Document (PRD)
@@ -67,6 +67,7 @@ In the protocol v2 rerun on `@fabersep/memory@0.11.0` (Codex `gpt-6-luna`, low e
   - **Full-coverage project index** (every active entry in the project's enabled spaces is shown in full): states that every active entry in this project index is shown in full above (`###` sections) and tells the agent to apply them directly without calling `memory_search` or `memory_get`; makes no claim about the global index.
   - **Partial expansion** (at least one entry expanded, but one-line summaries, `l0: none` entries, omitted entries, tree sections, or project-enabled spaces remain): states that `###` sections above are already complete and should not be fetched again, and to use `memory_search` or `memory_get` only for one-line summaries or unlisted topics.
   - **Zero expanded entries:** emits no extra note (byte-identical to previous output).
+  - Amended by [feature 16](../16-layered-index-guidance/prd.md) `FR-01`/`FR-02`: when a one-line entry or category is shown, the index opens with the layer note and the partial-expansion note is not emitted; an index that lists nothing as one line but has search-only entries carries the search-only line; NG-05 holds except for these two fixed lines.
 - For inline-index engines (Codex, Antigravity), when the compiled global index carries the full-coverage note, the inline block's tool-guidance footer uses a matching non-contradictory form (keeping the exact `memory_propose` and `user_quote` instructions) instead of telling the agent to fetch details behind summary lines.
 - Prefix caching stays deterministic: the guidance changes only when the compiled index or enabled project folders change.
 

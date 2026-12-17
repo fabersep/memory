@@ -10,8 +10,18 @@ export const PROJECT_ALL_EXPANDED_NOTE =
   '> Every active entry in this project index is shown in full above (`###` sections). Apply them directly without calling memory_search or memory_get.';
 export const PARTIAL_EXPANDED_NOTE =
   '> Entries shown as `###` sections above are already complete — apply them directly without fetching them again. Use memory_search or memory_get only for one-line summaries or unlisted topics.';
+/** 16 FR-01: fixed layer note under the index title when a one-line entry or category is shown. */
+export const LAYER_NOTE =
+  '> This is the layer 0 memory index. Entries listed as `- id (type): summary` have fuller instructions or details. Before acting, fetch all entries that govern the task and whose bodies you have not yet seen, together in one `memory_get` call using `ids`. Apply complete `###` entries directly. Search for relevant topics missing from the index.';
+/** 16 FR-02: fixed line when active search-only entries exist and nothing is listed as one line. */
+export const SEARCH_ONLY_LINE =
+  '> Some active entries are available only through `memory_search`. Search for relevant topics missing from this index.';
+/** 16 FR-04: fixed layer guidance in the MCP initialize instructions. */
+export const MCP_LAYER_INSTRUCTIONS =
+  'FaberSEP Memory keeps rules in layers. When your instructions include its startup index, entries listed there as one line are summaries of fuller entries; before acting, fetch the full text of every entry that governs the task and that you have not seen, together in one memory_get call. When no startup index is loaded, first call memory_search with the task\'s topics, then fetch the missing bodies of the matches that govern the task in one memory_get call.';
+/** 16 FR-03 (amends 06 FR-09): the fixed tool guidance line in engine instruction files. */
 export const TOOL_GUIDANCE_LINE =
-  'Use the faber-memory MCP tools: memory_search and memory_get for the details behind these lines; when you learn a durable rule, decision, lesson or preference, call memory_propose (the user approves it later; never edit memory files directly). When the user explicitly asks you to remember something, call memory_propose with source "user" and their exact words in user_quote; it is saved at once.';
+  'Use the faber-memory MCP tools: memory_get for the full text of entries the startup index lists as one line, memory_search for topics it does not list; when you learn a durable rule, decision, lesson or preference, call memory_propose (the user approves it later; never edit memory files directly). When the user explicitly asks you to remember something, call memory_propose with source "user" and their exact words in user_quote; it is saved at once.';
 /** 15 FR-02: non-contradictory footer for inline blocks whose compiled index is fully expanded. */
 export const ALL_EXPANDED_TOOL_GUIDANCE_LINE =
   'All active entries in this index are shown in full above — apply them directly; use memory_search or memory_get only for pending proposals. When you learn a durable rule, decision, lesson or preference, call memory_propose (the user approves it later; never edit memory files directly). When the user explicitly asks you to remember something, call memory_propose with source "user" and their exact words in user_quote; it is saved at once.';

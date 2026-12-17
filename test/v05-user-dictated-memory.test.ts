@@ -546,9 +546,10 @@ test('UDM-23: init writes the new guidance line; the rest of the block is unchan
   assert.ok(TOOL_GUIDANCE_LINE.endsWith(
     'When the user explicitly asks you to remember something, call memory_propose with source "user" and their exact words in user_quote; it is saved at once.',
   ));
-  const oldLine =
-    'Use the faber-memory MCP tools: memory_search and memory_get for the details behind these lines; when you learn a durable rule, decision, lesson or preference, call memory_propose (the user approves it later; never edit memory files directly).';
-  assert.ok(TOOL_GUIDANCE_LINE.startsWith(`${oldLine} `));
+  // 16 FR-03 (LIG-11): the first clause changed once more; the propose text is unchanged.
+  const currentLine =
+    'Use the faber-memory MCP tools: memory_get for the full text of entries the startup index lists as one line, memory_search for topics it does not list; when you learn a durable rule, decision, lesson or preference, call memory_propose (the user approves it later; never edit memory files directly).';
+  assert.ok(TOOL_GUIDANCE_LINE.startsWith(`${currentLine} `));
   const expected = `${BLOCK_START}\n@${getCompiledL0Path(homeDir)}\n${TOOL_GUIDANCE_LINE}\n${BLOCK_END}`;
   assert.ok(md.includes(expected), md);
 });

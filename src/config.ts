@@ -107,7 +107,16 @@ export function migrateProjectIds(
 ): { projects: Record<string, ProjectConfig>; changed: boolean } {
   const out: Record<string, ProjectConfig> = {};
   let changed = false;
-  for (const [key, proj] of Object.entries(projects)) {
+  for (const [key, raw] of Object.entries(projects)) {
+    if (!raw || typeof raw !== 'object') {
+      out[key] = raw; // not ours to repair; keep what was written
+      continue;
+    }
+    const proj: ProjectConfig = {
+      ...raw,
+      enabledSpaces: Array.isArray(raw.enabledSpaces) ? raw.enabledSpaces : [],
+      lastFolders: Array.isArray(raw.lastFolders) ? raw.lastFolders : [],
+    };
     const id = proj.isPathBased ? key : canonicalProjectId(key);
     if (id !== key) changed = true;
     const prev = out[id];

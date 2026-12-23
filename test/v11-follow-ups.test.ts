@@ -10,7 +10,7 @@ import {
   loadConfig,
   normalizeRemoteForIdentity,
 } from '../src/index.js';
-import { createBareRemoteWithMain, git, makeTempDir, runCli } from './helpers.js';
+import { commitMarkdownFile, git, makeTempDir, runCli } from './helpers.js';
 
 function importFile(remote: string, projects: Record<string, { enabledSpaces: string[] }> = {}) {
   return {
@@ -21,6 +21,14 @@ function importFile(remote: string, projects: Record<string, { enabledSpaces: st
     spaces: [{ name: 'personal', isDefault: true, remote, everywhere: true }],
     projects,
   };
+}
+
+/** An empty bare remote: reachable, nothing pushed (no push to a default branch is needed). */
+function emptyBareRemote(tmp: string, name: string): string {
+  const dir = path.join(tmp, name, 'remote.git');
+  fs.mkdirSync(dir, { recursive: true });
+  git(['init', '--bare', '-b', 'main', dir]);
+  return dir;
 }
 
 function freshHome(tmp: string) {
@@ -77,8 +85,8 @@ test('SPC-151: enables stored under an old mixed-case project id still apply and
 test('SPC-152: import of the default space refuses an existing repository with another origin', () => {
   const tmp = makeTempDir();
   const { homeDir, userHome } = freshHome(tmp);
-  const remote = createBareRemoteWithMain(path.join(tmp, 'r1')).bareDir;
-  const other = createBareRemoteWithMain(path.join(tmp, 'r2')).bareDir;
+  const remote = emptyBareRemote(tmp, 'r1');
+  const other = emptyBareRemote(tmp, 'r2');
   const folder = path.join(tmp, 'existing');
   gitInitSoloRepo(folder);
   git(['-C', folder, 'remote', 'add', 'origin', other]);
@@ -99,7 +107,7 @@ test('SPC-152: import of the default space refuses an existing repository with a
 test('SPC-153: import of the default space keeps an existing repository with the same origin', () => {
   const tmp = makeTempDir();
   const { homeDir, userHome } = freshHome(tmp);
-  const remote = createBareRemoteWithMain(path.join(tmp, 'r1')).bareDir;
+  const remote = emptyBareRemote(tmp, 'r1');
   const folder = path.join(tmp, 'existing');
   gitInitSoloRepo(folder);
   git(['-C', folder, 'remote', 'add', 'origin', remote]);
@@ -112,6 +120,33 @@ test('SPC-153: import of the default space keeps an existing repository with the
   assert.equal(res.ok, true, res.errors.join('\n'));
   assert.equal(git(['-C', folder, 'remote', 'get-url', 'origin']), remote);
   assert.equal(loadConfig(homeDir).spaces?.[0].path, folder);
+});
+
+test('SPC-152: import refuses a repository with foreign content and adds a missing origin to a memory repository', () => {
+  const tmp = makeTempDir();
+  const { homeDir, userHome } = freshHome(tmp);
+  const remote = emptyBareRemote(tmp, 'r1');
+
+  const foreign = path.join(tmp, 'foreign');
+  gitInitSoloRepo(foreign);
+  commitMarkdownFile(foreign, 'src.ts', 'export const x = 1;\n');
+  const refused = applyImportSettings(loadConfig(homeDir), importFile(remote), {
+    homeDir,
+    userHome,
+    folderOverrides: { personal: foreign },
+  });
+  assert.equal(refused.ok, false);
+  assert.equal((loadConfig(homeDir).spaces ?? []).length, 0);
+
+  const mine = path.join(tmp, 'mine');
+  gitInitSoloRepo(mine);
+  const kept = applyImportSettings(loadConfig(homeDir), importFile(remote), {
+    homeDir,
+    userHome,
+    folderOverrides: { personal: mine },
+  });
+  assert.equal(kept.ok, true, kept.errors.join('\n'));
+  assert.equal(git(['-C', mine, 'remote', 'get-url', 'origin']), remote);
 });
 
 test('SPC-154: an imported project id in another case merges into the canonical id', () => {

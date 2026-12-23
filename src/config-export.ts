@@ -216,13 +216,16 @@ function checkImportFolder(folder: string, remote?: string): { error?: string; c
   if (follows && follows !== 'origin') return { error: `its branch ${branch} follows the remote "${follows}".` };
   if (!remoteHasCommits) return {};
 
+  const tracked = gitLines(folder, ['config', `branch.${branch}.merge`])?.[0];
+  const head = probe!.stdout.split('\n').map((l) => l.split('\t')).find(([, ref]) => ref === tracked)?.[0];
   const connected =
     follows === 'origin' &&
-    (gitSync(['-C', folder, 'merge-base', '--is-ancestor', 'HEAD', '@{upstream}']).ok ||
-      gitSync(['-C', folder, 'merge-base', '--is-ancestor', '@{upstream}', 'HEAD']).ok);
+    Boolean(head) &&
+    (gitSync(['-C', folder, 'merge-base', '--is-ancestor', 'HEAD', head!]).ok ||
+      gitSync(['-C', folder, 'merge-base', '--is-ancestor', head!, 'HEAD']).ok);
   if (!connected) {
     return {
-      error: `its branch ${branch} cannot sync with ${shown} (no upstream on origin, or diverged); fix that or choose another folder.`,
+      error: `its branch ${branch} cannot sync with ${shown} (no upstream on origin, or behind or diverged); run "git pull" there first or choose another folder.`,
     };
   }
   return {};
@@ -301,7 +304,9 @@ export function applyImportSettings(
   }
 
   // 1. Add missing spaces
-  for (const sp of plan.toAdd) {
+  for (const entry of plan.toAdd) {
+    // Validate and use one trimmed value: git would read a leading dash as a command option.
+    const sp = { ...entry, remote: entry.remote?.trim() || undefined };
     if (sp.remote?.startsWith('-')) {
       errors.push(`Space "${sp.name}" was not imported: its remote is not a Git address.`);
       skippedNames.add(sp.name);

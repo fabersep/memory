@@ -167,6 +167,7 @@ test('SPC-154: an imported project id in another case merges into the canonical 
   );
   assert.equal(res.ok, true, res.errors.join('\n'));
   assert.deepEqual(Object.keys(loadConfig(homeDir).projects!), ['github.com/org/app']);
+  assert.deepEqual(loadConfig(homeDir).projects!['github.com/org/app'].enabledSpaces, ['acme', 'beta']);
 });
 
 function importInto(tmp: string, folder: string, remote?: string) {
@@ -241,7 +242,7 @@ test('SPC-158: import keeps an existing repository only when it can already sync
     ].join('\n');
   const refusedUnchanged = (dir: string) => {
     const before = snapshot(dir);
-    const { res, spaces } = importInto(tmp, dir, bareDir);
+    const { res, spaces } = importInto(makeTempDir(), dir, bareDir);
     assert.equal(res.ok, false, dir);
     assert.equal(spaces.length, 0);
     assert.equal(snapshot(dir), before);
@@ -269,6 +270,16 @@ test('SPC-158: import keeps an existing repository only when it can already sync
   assert.equal(res.ok, true, res.errors.join('\n'));
   const synced = runCli(['sync'], { homeDir, userHome });
   assert.equal(synced.status, 0, synced.stderr);
+
+  // The remote moves on: a clone that has not fetched it, and then one whose branch is gone.
+  const behind = clone('behind');
+  const writer = clone('writer');
+  commitMarkdownFile(writer, 'later.md', 'later\n');
+  git(['-C', writer, 'push', 'origin', 'HEAD:main']);
+  refusedUnchanged(behind);
+  git(['-C', writer, 'push', 'origin', 'HEAD:other']);
+  git(['-C', bareDir, 'update-ref', '-d', 'refs/heads/main']);
+  refusedUnchanged(writer);
 });
 
 test('SPC-159: import refuses a named space folder that follows another origin', () => {
@@ -299,6 +310,9 @@ test('SPC-160: settings are backed up once before old project ids are rewritten'
   saveConfig(loadConfig(homeDir), homeDir);
   saveConfig(loadConfig(homeDir), homeDir);
   assert.equal(fs.readFileSync(`${cfgPath}.pre-lowercase.bak`, 'utf8'), old);
+  if (process.platform !== 'win32') {
+    assert.equal(fs.statSync(`${cfgPath}.pre-lowercase.bak`).mode & 0o777, 0o600);
+  }
 });
 
 test('SPC-162: import refuses a bare repository and a remote that looks like a command option', () => {
@@ -312,6 +326,16 @@ test('SPC-162: import refuses a bare repository and a remote that looks like a c
   assert.equal(res.ok, false);
   assert.equal(fs.existsSync(marker), false);
   assert.equal(fs.existsSync(folder), false);
+
+  const { homeDir, userHome } = freshHome(tmp);
+  const here = path.join(tmp, 'here');
+  git(['clone', bare, here]);
+  const file = path.join(tmp, 'named.json');
+  const spaces = [{ name: 'acme', remote: ` --upload-pack=touch ${marker};`, everywhere: false }];
+  fs.writeFileSync(file, JSON.stringify({ ...importFile(''), spaces }));
+  const named = runCli(['config', 'import', file, '--yes'], { homeDir, userHome, cwd: here });
+  assert.notEqual(named.status, 0);
+  assert.equal(fs.existsSync(marker), false);
 });
 
 test('CTI-212: built-in Codex models are ones the installed Codex CLI lists', () => {

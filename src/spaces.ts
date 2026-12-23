@@ -485,7 +485,7 @@ export function addSpace(
   let defaultBranch = 'main';
   if (remote) {
     // Check remote reachability first (SPC-16)
-    const probe = gitSync(['ls-remote', remote]);
+    const probe = gitSync(['ls-remote', '--', remote]);
     if (!probe.ok) {
       return {
         ok: false,
@@ -503,7 +503,7 @@ export function addSpace(
       messages.push(`Reused existing Git repository at ${folder}.`);
     } else if (remoteHasCommits) {
       fs.mkdirSync(path.dirname(folder), { recursive: true });
-      const cloned = gitSync(['clone', remote, folder]);
+      const cloned = gitSync(['clone', '--', remote, folder]);
       if (!cloned.ok) {
         return {
           ok: false,

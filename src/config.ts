@@ -145,7 +145,7 @@ function backupBeforeRekey(cfgPath: string): void {
   if (!migrateProjectIds(projects as Record<string, ProjectConfig>).changed) return;
   try {
     // Exclusive create: a second process never replaces the first copy with re-keyed settings.
-    fs.writeFileSync(bakPath, original, { encoding: 'utf8', flag: 'wx' });
+    fs.writeFileSync(bakPath, original, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
   }

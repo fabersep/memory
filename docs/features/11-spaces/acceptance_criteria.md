@@ -865,9 +865,9 @@ last_updated: 2026-12-24
 - **THEN:** the space is reported and the repository remotes are unchanged
 
 #### Scenario SPC-158: Import keeps an existing repository only when it can already sync
-- **GIVEN:** a remote with commits and existing clones of it: one without `origin`, one without an upstream, one following another remote, and one untouched
+- **GIVEN:** a remote with commits and existing clones of it: one without `origin`, one without an upstream, one following another remote, one behind the remote without having fetched it, one whose tracked branch is gone from the remote, and one up to date
 - **WHEN:** the user imports each
-- **THEN:** only the untouched clone becomes the default space and `sync` succeeds, and the others are refused with their Git configuration and refs unchanged
+- **THEN:** only the up-to-date clone becomes the default space and `sync` succeeds, and the others are refused with their Git configuration and refs unchanged
 
 #### Scenario SPC-159: Import refuses a named space folder with another origin
 - **GIVEN:** a chosen folder for space acme whose `origin` is not the export remote for acme

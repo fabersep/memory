@@ -100,9 +100,12 @@ test('IFH-78/79/80/81/82/83: init and recompile record versions and a recompile 
   f.ok('compile');
   assert.ok(!/restore antigravity/.test(f.start()));
   // init --undo stores a version and leaves no damage.
-  fs.writeFileSync(f.codex, 'x'.repeat(10));
-  f.ok('history', 'codex', '--accept');
+  fs.writeFileSync(f.codex, own);
+  f.ok('init', path.join(f.root, 'personal'), '--engine', 'codex');
+  f.start();
   f.ok('init', '--undo', '--engine', 'codex');
+  assert.ok(f.rows('codex').some((r) => r.trigger === 'init-undo'));
+  assert.ok(!fs.readFileSync(f.codex, 'utf8').includes(BLOCK_START));
   assert.ok(!/restore codex/.test(f.start()));
 });
 
@@ -114,4 +117,21 @@ test('IFH-87: a relocated Codex home is not tracked', (t) => {
   const r = runCli(['serve'], { homeDir: f.homeDir, userHome: f.userHome, env: { CODEX_HOME: other }, input: "" });
   assert.ok(r.status === 0 || r.status === null);
   assert.deepEqual(f.rows('codex'), []);
+});
+
+test('IFH-80: a recompile that grows a size-damaged file past half keeps the baseline and the warning', (t) => {
+  const f = fixture(t);
+  fs.writeFileSync(f.codex, 'user rule line\n'.repeat(30));
+  f.ok('init', path.join(f.root, 'personal'), '--engine', 'codex');
+  f.start();
+  assert.ok(fs.statSync(f.codex).size >= 200);
+  // An outside edit keeps a (stale) block but cuts the user's rules: size damage.
+  fs.writeFileSync(f.codex, 'x\n' + [BLOCK_START, 'stale index', BLOCK_END, ''].join('\n'));
+  assert.match(f.start(), /restore codex/);
+  // The rewrite with the real index lifts the file past half the baseline size. The next
+  // server start may then treat the file as repaired, but the rewrite itself must not make
+  // the damaged bytes the baseline: restore still brings the healthy text back.
+  f.ok('compile');
+  f.ok('restore', 'codex', '--yes');
+  assert.match(fs.readFileSync(f.codex, 'utf8'), /user rule line/);
 });

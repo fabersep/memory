@@ -158,11 +158,11 @@ function writeWithHistory(
   try {
     withHistoryLock(options.homeDir, () => {
       entered = true;
-      const snapshot = (promote: boolean): string | undefined => {
+      const snapshot = (promote: boolean, hold = false): string | undefined => {
         try {
           const history = new InstructionHistory(options.homeDir, historyEngine, options.userHome);
           if (!promote) history.recoverRestore(history.live());
-          return history.snapshot('compile', keep, promote);
+          return history.snapshot('compile', keep, promote, hold);
         } catch {
           // History is best effort here; the write itself decides success.
         }
@@ -170,7 +170,7 @@ function writeWithHistory(
       // 07 FR-04: our own rewrite becomes the baseline, unless the file was already damaged.
       const damaged = snapshot(false);
       writeThroughSymlink(filePath, content);
-      snapshot(!damaged);
+      snapshot(!damaged, Boolean(damaged));
     });
   } catch (e) {
     if (entered) throw e;

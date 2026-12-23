@@ -400,11 +400,12 @@ export class InstructionHistory {
     this.rows = retained;
     this.rebuild = false;
   }
-  snapshot(trigger: Trigger, keep: number, promote = false): string | undefined {
+  /** `hold` keeps the baseline whatever the new bytes look like (a rewrite of an already damaged file). */
+  snapshot(trigger: Trigger, keep: number, promote = false, hold = false): string | undefined {
     const live = this.live();
     const warning = this.warning(live);
     const row = this.record(live, trigger);
-    this.finish(promote || !warning ? row : this.baseline, keep);
+    this.finish(hold ? this.baseline : promote || !warning ? row : this.baseline, keep);
     return warning;
   }
 

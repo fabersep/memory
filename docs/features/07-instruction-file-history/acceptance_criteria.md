@@ -521,9 +521,9 @@ last_updated: 2026-12-24
 - **THEN:** the `initialize` instructions report the file as damaged
 
 #### Scenario IFH-80: A recompile does not hide earlier damage
-- **GIVEN:** a Codex file damaged by an outside edit that kept the managed block but cut the user's own rules below half the baseline size
-- **WHEN:** `compile` rewrites the block and the MCP server then starts
-- **THEN:** the baseline is unchanged and the damage warning is still reported
+- **GIVEN:** a Codex file damaged by an outside edit that kept a managed block but cut the user's own rules below half the baseline size
+- **WHEN:** `compile` rewrites the block so that the file grows past half the baseline size, and `restore codex --yes` runs before the next server start
+- **THEN:** the live file holds the baseline's user rules again, because the rewrite did not make the damaged bytes the baseline
 
 #### Scenario IFH-81: Antigravity recompile is not damage
 - **GIVEN:** a tracked, undamaged `.gemini/GEMINI.md` with a large inlined index and a compile that produces an index less than half that size

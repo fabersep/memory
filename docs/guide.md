@@ -456,7 +456,7 @@ block that was present in the baseline, or a file below half its baseline size
 `doctor` check. Repair, restore, or accept the change to clear it. After accepting
 a deletion, select a numbered content version to restore. Restore preserves
 the replaced bytes and follows the instruction file’s symlink. For unattended
-restore or clear, pass `--yes`. Reset removes both engines’ local histories.
+restore or clear, pass `--yes`. Reset removes every engine’s local history.
 
 Set `"history": {"keep": 10}` in `config.json` to change retention. Valid values
 are integers from 1 to 100. The baseline is kept even when older than that window.

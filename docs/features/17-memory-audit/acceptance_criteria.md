@@ -2,7 +2,7 @@
 id: feature.17-memory-audit.acceptance_criteria
 type: acceptance_criteria
 feature: 17-memory-audit
-status: draft
+status: approved
 last_updated: 2026-12-24
 ---
 
@@ -17,8 +17,10 @@ last_updated: 2026-12-24
 | Scenario ID | Requirement | Group | Summary | Status | Evidence |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `MAU-01` | `FR-01` | Happy Path | Audit changes no file and no Git state and exits `0` with findings | `Pending` | `—` |
-| `MAU-02` | `FR-01` | Error Handling | Missing config and bad options exit `1` | `Pending` | `—` |
-| `MAU-03` | `FR-01` | Edge Case | `--strict` exits `1` only when findings exist | `Pending` | `—` |
+| `MAU-02` | `FR-01` | Error Handling | Missing or corrupt config exits `1` | `Pending` | `—` |
+| `MAU-20` | `FR-01` | Error Handling | Invalid `--stale-days` and unknown options exit `1` | `Pending` | `—` |
+| `MAU-03` | `FR-01` | Edge Case | `--strict` exits `1` when findings exist | `Pending` | `—` |
+| `MAU-21` | `FR-01` | Edge Case | `--strict` exits `0` with no findings | `Pending` | `—` |
 | `MAU-04` | `FR-02` | Happy Path | Near-duplicate entries across two spaces are reported with a score | `Pending` | `—` |
 | `MAU-05` | `FR-02` | Edge Case | Same id in two spaces is reported as `same-id` | `Pending` | `—` |
 | `MAU-06` | `FR-03` | Happy Path | Opposite-polarity entries on one topic are a possible contradiction | `Pending` | `—` |
@@ -34,7 +36,13 @@ last_updated: 2026-12-24
 | `MAU-16` | `FR-07` | Edge Case | Empty store and no-findings text | `Pending` | `—` |
 | `MAU-17` | `FR-08` | Happy Path | `doctor` lists due entries as `PASS` without changing exit code | `Pending` | `—` |
 | `MAU-18` | `FR-08` | Edge Case | No due entries: no doctor check | `Pending` | `—` |
-| `MAU-19` | `FR-01` | Edge Case | Superseded and deprecated entries and uncommitted files are not audited | `Pending` | `—` |
+| `MAU-19` | `FR-01`, `NG-04` | Edge Case | Superseded and deprecated entries are not compared; uncommitted files are not audited | `Pending` | `—` |
+| `MAU-22` | `FR-05`, `FR-06` | Edge Case | Exact boundaries: age equal to the limit is not stale; `review_at` today is due | `Pending` | `—` |
+| `MAU-23` | `FR-04` | Edge Case | Self `superseded_by`, `<id>.md#anchor` links and case differences | `Pending` | `—` |
+| `MAU-24` | `FR-06` | Edge Case | Empty `review_at` is absent; `2026-02-30` is invalid | `Pending` | `—` |
+| `MAU-25` | `FR-07`, `§6` | Edge Case | More than 2,000 active entries: pair checks are cut and `truncated` is `true` | `Pending` | `—` |
+| `MAU-26` | `FR-06` | Compatibility | The web UI save keeps `review_at`; search results do not use it | `Pending` | `—` |
+| `MAU-27` | `FR-08` | Edge Case | `doctor` lists at most five due ids, counts the rest and gives the audit hint | `Pending` | `—` |
 
 ---
 
@@ -84,10 +92,15 @@ last_updated: 2026-12-24
 
 ### Group B: Boundary & Edge Cases
 
-#### Scenario MAU-03: Strict
-- **GIVEN:** a store without findings, and one with findings
-- **WHEN:** `audit --strict` runs on each
-- **THEN:** exit `0` on the first, `1` on the second
+#### Scenario MAU-03: Strict with findings
+- **GIVEN:** a store with at least one finding
+- **WHEN:** `audit --strict` runs
+- **THEN:** exit `1`
+
+#### Scenario MAU-21: Strict without findings
+- **GIVEN:** a store without findings
+- **WHEN:** `audit --strict` runs
+- **THEN:** exit `0`
 
 #### Scenario MAU-05: Same id
 - **GIVEN:** active entries with the same id in two spaces whose text differs
@@ -127,16 +140,51 @@ last_updated: 2026-12-24
 #### Scenario MAU-19: Only active, committed entries
 - **GIVEN:** a duplicate pair where one entry is `superseded`, another pair where one file is uncommitted
 - **WHEN:** `audit --json` runs
-- **THEN:** neither pair is reported
+- **THEN:** neither pair is reported, and the `superseded` entry with a missing `superseded_by` target is still reported as `broken-reference`
 
 ### Group C: Validation & Error Handling
 
-#### Scenario MAU-02: Errors
-- **GIVEN:** no configuration; or a configured store
-- **WHEN:** `audit` runs without configuration; `audit --stale-days 0`; `audit --nope`
+#### Scenario MAU-02: Configuration errors
+- **GIVEN:** no configuration, or a corrupt configuration file
+- **WHEN:** `audit` runs
+- **THEN:** it prints a clear error, exits `1` and changes nothing
+
+#### Scenario MAU-20: Option errors
+- **GIVEN:** a configured store
+- **WHEN:** `audit --stale-days 0` runs, and `audit --nope` runs
 - **THEN:** each prints a clear error, exits `1` and changes nothing
 
 #### Scenario MAU-13: Invalid `review_at`
 - **GIVEN:** an entry with `review_at: 2026-13-45` or `review_at: tomorrow`
 - **WHEN:** the store is loaded by `audit` or `doctor`
 - **THEN:** the entry is not loaded and `doctor`'s schema check names it with the invalid value
+
+#### Scenario MAU-22: Boundaries
+- **GIVEN:** an entry verified exactly the limit's number of days ago and one verified one day earlier than that, and an entry with `review_at` today
+- **WHEN:** `audit --json` runs
+- **THEN:** only the second entry is `stale` and the `review_at` entry is `review-overdue`
+
+#### Scenario MAU-23: Reference edge cases
+- **GIVEN:** an entry whose `superseded_by` is its own id, an entry linking `[x](other.md#part)` where `other` exists, and one linking `[x](Other.md)`
+- **WHEN:** `audit --json` runs
+- **THEN:** the first is `self-superseded-by`, the second is not reported and the third is `missing-link`
+
+#### Scenario MAU-24: Empty and impossible dates
+- **GIVEN:** an entry with `review_at:` empty and one with `review_at: 2026-02-30`
+- **WHEN:** the store is loaded
+- **THEN:** the first loads with no review date and the second is invalid
+
+#### Scenario MAU-25: Pair limit
+- **GIVEN:** more than 2,000 active entries
+- **WHEN:** `audit --json` runs
+- **THEN:** `pairwiseChecked` is `2000`, `pairwiseLimit` is `2000`, `truncated` is `true` and the text report says so
+
+#### Scenario MAU-26: Web save and search
+- **GIVEN:** an entry with `review_at`
+- **WHEN:** the web UI saves it, and a search runs for its date
+- **THEN:** the saved file still has `review_at`, and the search does not match on it
+
+#### Scenario MAU-27: Doctor with many due entries
+- **GIVEN:** seven active entries with past `review_at`
+- **WHEN:** `doctor --json` runs
+- **THEN:** the check `review-due` lists five ids oldest first, says two more, and hints at `faber-memory audit`

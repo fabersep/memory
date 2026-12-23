@@ -37,7 +37,9 @@ import {
   EngineName,
   formatInitSummary,
   formatPlanBeforeAfter,
+  MISSING_GLOBAL_COMMAND_MESSAGE,
   planOrApplyInit,
+  resolveGlobalCommand,
 } from './init.js';
 import { FaberMemoryMcpServer } from './mcp.js';
 import {
@@ -1683,6 +1685,11 @@ async function main(): Promise<number> {
     }
     const apply = !undo && !preview;
     const projectHint = Boolean(flags['project-hint']);
+    // Stop before the personal repo, config or any prompt is touched.
+    if (!undo && !resolveGlobalCommand()) {
+      printErrorWithHelp(MISSING_GLOBAL_COMMAND_MESSAGE);
+      return 1;
+    }
 
     // FR-02: default space in `init` (interactive numbered questions or defaults)
     if (!undo) {

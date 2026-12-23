@@ -108,7 +108,9 @@ export function resolveGlobalCommand(pathEnv: string | undefined = process.env.P
     for (const name of names) {
       const candidate = path.join(dir, name);
       try {
-        if (fs.statSync(candidate).isFile()) return candidate;
+        if (!fs.statSync(candidate).isFile()) continue;
+        if (process.platform !== 'win32') fs.accessSync(candidate, fs.constants.X_OK);
+        return path.resolve(candidate);
       } catch {
         // not here
       }
@@ -248,14 +250,29 @@ function findCodexMainTable(lines: string[]) {
   for (let i = start + 1; i < end; i++) {
     const m = /^\s*(command|args)\s*=\s*(.*?)\s*$/.exec(lines[i]);
     if (!m) continue;
-    try {
-      const value = JSON.parse(m[2].replace(/'/g, '"')) as unknown;
-      if (m[1] === 'command') { commandLine = i; command = value; } else { argsLine = i; args = value; }
-    } catch {
-      // not a plain value: treated as the user's own
-    }
+    const value = parseTomlValue(m[2]);
+    if (m[1] === 'command') { commandLine = i; command = value; } else { argsLine = i; args = value; }
   }
-  return { start, end, commandLine, argsLine, kind: classifyMcpEntry(command, args) };
+  return { start, end, commandLine, argsLine, command, kind: classifyMcpEntry(command, args) };
+}
+
+/** A plain TOML string or array of strings (trailing comment allowed); undefined for anything else. */
+function parseTomlValue(raw: string): unknown {
+  const str = String.raw`"(?:[^"\\]|\\.)*"|'[^']*'`;
+  const m = new RegExp(`^(\\[\\s*(?:(?:${str})\\s*(?:,\\s*(?:${str})\\s*)*,?\\s*)?\\]|${str})\\s*(?:#.*)?$`).exec(raw);
+  if (!m) return undefined;
+  const items = m[1].match(new RegExp(str, 'g')) ?? [];
+  const decoded = items.map((t) => {
+    if (t.startsWith("'")) return t.slice(1, -1);
+    try { return JSON.parse(t) as string; } catch { return undefined; }
+  });
+  return m[1].startsWith('[') ? decoded : decoded[0];
+}
+
+/** The command and kind of an existing Codex `faber-memory` table, or null when there is none. */
+export function codexMcpEntryInfo(raw: string | null): { command: unknown; kind: McpEntryKind } | null {
+  const table = raw ? findCodexMainTable(raw.split('\n')) : null;
+  return table ? { command: table.command, kind: table.kind } : null;
 }
 
 export function upsertMcpToml(existingRaw: string | null, command: string = MCP_COMMAND): string {
@@ -264,10 +281,10 @@ export function upsertMcpToml(existingRaw: string | null, command: string = MCP_
     const table = findCodexMainTable(lines);
     // The user's own table (or one the Codex app rewrote) is kept as-is, and so is a right one.
     if (!table || table.kind === 'other') return existingRaw;
-    const currentCommand = /=\s*["'](.*)["']\s*$/.exec(lines[table.commandLine])?.[1];
-    if (table.kind === 'global' && currentCommand === command) return existingRaw;
-    lines[table.commandLine] = `command = ${JSON.stringify(command)}`;
-    lines[table.argsLine] = `args = [${MCP_ARGS.map((a) => JSON.stringify(a)).join(', ')}]`;
+    if (table.kind === 'global' && table.command === command) return existingRaw;
+    const cr = lines[table.commandLine].endsWith('\r') ? '\r' : '';
+    lines[table.commandLine] = `command = ${JSON.stringify(command)}${cr}`;
+    lines[table.argsLine] = `args = [${MCP_ARGS.map((a) => JSON.stringify(a)).join(', ')}]${cr}`;
     return lines.join('\n');
   }
   const trimmed = (existingRaw ?? '').trimEnd();

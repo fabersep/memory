@@ -149,3 +149,51 @@ test('AC-19k (preview): planOrApplyInit throws the missing-command message in pr
     process.env.PATH = saved;
   }
 });
+
+test('AC-19k: a missing command stops init before any personal repo or config is created', () => {
+  const tmp = makeTempDir();
+  const homeDir = path.join(tmp, 'home');
+  const userHome = path.join(tmp, 'user');
+  const emptyBin = makeTempDir('faber-mem-nobin-');
+  const res = runCli(['init'], { homeDir, userHome, env: { PATH: emptyBin } });
+  assert.notEqual(res.status, 0);
+  assert.match(res.stderr + res.stdout, /npm install -g @fabersep\/memory/);
+  assert.ok(!fs.existsSync(homeDir));
+  assert.ok(!fs.existsSync(path.join(tmp, 'user', '.faber')));
+});
+
+test('AC-19i: a stale absolute path is replaced and env is kept; Codex TOML with a comment and CRLF upgrades', () => {
+  const { homeDir, userHome } = fixture();
+  const file = path.join(userHome, '.cursor', 'mcp.json');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(
+    file,
+    JSON.stringify({ mcpServers: { 'faber-memory': { command: '/gone/faber-memory', args: ['serve'], env: { A: '1' } } } }),
+  );
+  const tomlFile = path.join(userHome, '.codex', 'config.toml');
+  fs.mkdirSync(path.dirname(tomlFile), { recursive: true });
+  fs.writeFileSync(
+    tomlFile,
+    '[mcp_servers.faber-memory]\r\ncommand = "npx" # old\r\nargs = ["-y", "@fabersep/memory", "serve"]\r\n',
+  );
+  assert.equal(runCli(['init', '--engine', 'cursor,codex'], { homeDir, userHome }).status, 0);
+  assert.deepEqual(servers(file)['faber-memory'], { command: GLOBAL_PATH, args: ['serve'], env: { A: '1' } });
+  const toml = fs.readFileSync(tomlFile, 'utf8');
+  assert.ok(toml.includes('command = "faber-memory"\r\nargs = ["serve"]\r\n'), JSON.stringify(toml));
+});
+
+test('AC-22d: doctor also flags an old npx table in Codex and ignores a user-owned entry', () => {
+  const { homeDir, userHome } = fixture();
+  fs.mkdirSync(path.join(userHome, '.codex'), { recursive: true });
+  const tomlFile = path.join(userHome, '.codex', 'config.toml');
+  fs.writeFileSync(tomlFile, '[mcp_servers.faber-memory]\ncommand = "npx"\nargs = ["-y", "@fabersep/memory", "serve"]\n');
+  fs.writeFileSync(
+    path.join(userHome, '.claude.json'),
+    JSON.stringify({ mcpServers: { 'faber-memory': { command: 'node', args: ['/opt/x.js'] } } }),
+  );
+  const run = () =>
+    JSON.parse(runCli(['doctor', '--json'], { homeDir, userHome }).stdout).checks.find((c: any) => c.id === 'engine-wiring');
+  const text = run().details.join('\n');
+  assert.match(text, /codex: the MCP entry still starts Memory through npx/);
+  assert.ok(!text.includes('claude-code: the MCP'));
+});

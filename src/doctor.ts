@@ -6,7 +6,7 @@ import { estimateTokens, isL0ExpandEnabled, renderSpacesIndex } from './compiler
 import { getCompiledL0Path, getConfigPath, getHomeDir, loadConfig } from './config.js';
 import { getDefaultBranch, getHeadSha, getUncommittedFiles, gitSync, hasRemote, isGitRepo, readHeadFile } from './git.js';
 import { scanHygiene } from './hygiene.js';
-import { BLOCK_END, BLOCK_START, classifyMcpEntry, getEngineSpecs, getUserHome, hasCodexTomlEntry, instructionSizeWarning, missingCodexApprovals } from './init.js';
+import { BLOCK_END, BLOCK_START, classifyMcpEntry, codexMcpEntryInfo, getEngineSpecs, getUserHome, hasCodexTomlEntry, instructionSizeWarning, missingCodexApprovals } from './init.js';
 import { engineBlockContext, extractManagedBlockText, inlineIndexEngines } from './engine-blocks.js';
 import { CompileMetricEvent, readMetrics } from './metrics.js';
 import { getAheadInfo, getUnpushedReminder, readPersonalRemoteState } from './personal-remote.js';
@@ -410,28 +410,29 @@ export function runDoctor(options: {
   const extraIndexEngines: string[] = [];
   const legacyNpxEngines: string[] = [];
   const missingCommandEngines: string[] = [];
+  const noteMcpEntry = (engineName: string, command: unknown, kind: string) => {
+    if (kind === 'legacy-npx') {
+      legacyNpxEngines.push(engineName);
+      wiringDetails.push(`${engineName}: the MCP entry still starts Memory through npx.`);
+    } else if (kind === 'global' && typeof command === 'string' && path.isAbsolute(command) && !fs.existsSync(command)) {
+      missingCommandEngines.push(engineName);
+      wiringDetails.push(`${engineName}: the MCP entry points to ${command}, which no longer exists.`);
+    }
+  };
+  const codexFile = getEngineSpecs().codex.mcpConfigFile!(userHome);
+  let codexInfo: ReturnType<typeof codexMcpEntryInfo> = null;
+  try {
+    codexInfo = fs.existsSync(codexFile) ? codexMcpEntryInfo(fs.readFileSync(codexFile, 'utf8')) : null;
+  } catch {
+    // unreadable config: not judged
+  }
+  if (codexInfo) noteMcpEntry('codex', codexInfo.command, codexInfo.kind);
 
   for (const engineName of ['claude-code', 'claude-desktop', 'antigravity', 'cursor'] as const) {
     const spec = specs[engineName];
     const mcpEntry = spec.mcpConfigFile ? readFaberMemoryMcpEntry(spec.mcpConfigFile(userHome)) : undefined;
     const mcpWired = mcpEntry !== undefined;
-    if (mcpEntry) {
-      const kind = classifyMcpEntry(mcpEntry.command, mcpEntry.args);
-      const command = mcpEntry.command;
-      if (kind === 'legacy-npx') {
-        legacyNpxEngines.push(engineName);
-        wiringDetails.push(`${engineName}: the MCP entry still starts Memory through npx.`);
-      } else if (
-        kind === 'global' &&
-        typeof command === 'string' &&
-        path.isAbsolute(command) &&
-        !fs.existsSync(command)
-      ) {
-        missingCommandEngines.push(engineName);
-        wiringDetails.push(`${engineName}: the MCP entry points to ${command}, which no longer exists.`);
-      }
-    }
-
+    if (mcpEntry) noteMcpEntry(engineName, mcpEntry.command, classifyMcpEntry(mcpEntry.command, mcpEntry.args));
     let instrWired = false;
     let instrMismatch = false;
     if (spec.instructionFile && (engineName === 'claude-code' || engineName === 'antigravity')) {

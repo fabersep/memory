@@ -280,7 +280,9 @@ export async function addPersonalRemote(
       }
     } else {
       const entries = remoteEntryFiles(root.path, remoteRef);
-      if (entries.length > 0) {
+      // A root with no entries of its own (a new machine) takes over the remote's history.
+      const ownEntries = remoteEntryFiles(root.path, 'HEAD');
+      if (entries.length > 0 && ownEntries.length > 0) {
         return undo(
           `The remote already holds ${entries.length} memory entr${entries.length === 1 ? 'y' : 'ies'} with an unrelated history. ` +
             `To merge by hand: cd ${root.path} && git remote add origin ${url} && git fetch origin && ` +
@@ -295,7 +297,11 @@ export async function addPersonalRemote(
         gitSync(['-C', root.path, 'merge', '--abort']);
         return undo(`Could not join the remote's history: ${firstLine(merge.stderr)}`);
       }
-      messages.push(`Joined ${remoteRef} (it held no memory entries).`);
+      messages.push(
+        entries.length > 0
+          ? `Joined ${remoteRef}: took over its ${entries.length} memory entr${entries.length === 1 ? 'y' : 'ies'}.`
+          : `Joined ${remoteRef} (it held no memory entries).`,
+      );
     }
   }
 

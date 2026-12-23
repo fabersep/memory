@@ -289,6 +289,11 @@ async function main(): Promise<number> {
   }
 
   if (cmd === 'history' || cmd === 'restore') return runHistoryCommand(cmd, positional, flags, homeDir, promptLine);
+  // Every other command prints the help instead of running when asked for help.
+  if (flags.help || argv.slice(1).includes('-h')) {
+    printHelp();
+    return 0;
+  }
   if (cmd === 'tree') {
     return runTreeCommand(positional, flags, homeDir, promptLine, isInteractive());
   }

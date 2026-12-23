@@ -20,6 +20,8 @@ last_updated: 2026-11-29
 | `PR-02` | `FR-01` | Edge Case | `remote add` joins a remote that holds only a README | `Passed` |
 | `PR-03` | `FR-01` | Error Handling | `remote add` refuses a public GitHub repo without `--allow-public` | `Passed` |
 | `PR-04` | `FR-01` | Error Handling | `remote add` stops on a remote with entries and unrelated history | `Passed` |
+| `PR-15` | `FR-01` | Happy Path | `setup --remote` on a new machine takes over a remote that holds entries | `Passed` |
+| `PR-16` | `FR-01` | Error Handling | `--help` on any command prints help and changes nothing | `Passed` |
 | `PR-05` | `FR-02` | Happy Path | `review` with `ask` on a TTY asks once and pushes on Enter | `Passed` |
 | `PR-06` | `FR-02` | Edge Case | Non-interactive approve with `ask` does not prompt or push and prints the reminder | `Passed` |
 | `PR-07` | `FR-02` | Happy Path | `auto` pushes without asking; `never` neither pushes nor prints | `Passed` |
@@ -56,6 +58,16 @@ last_updated: 2026-11-29
 - **GIVEN:** a remote that holds memory entries in a history unrelated to the local root
 - **WHEN:** the user runs `faber-memory remote add <url>`
 - **THEN:** it exits 1, prints the manual merge steps, and the local branch, its files and its config are unchanged
+
+#### Scenario PR-15: `setup --remote` on a new machine takes over a remote that holds entries
+- **GIVEN:** a remote that holds memory entries and a new machine with no personal root
+- **WHEN:** the user runs `faber-memory setup --remote <url>`
+- **THEN:** it exits 0, the root holds the remote's entries, the branch tracks `origin/<default>` and nothing is left to push; a root that has its own entries still stops as in `PR-04`
+
+#### Scenario PR-16: `--help` on any command prints help and changes nothing
+- **GIVEN:** a fresh home folder
+- **WHEN:** the user runs `faber-memory setup --help` (and `setup -h`, `remote --help`, `init --help`)
+- **THEN:** it exits 0, prints the command list, and no config, personal root or remote exists afterwards
 
 ### GROUP B: Push after approve (`FR-02`)
 

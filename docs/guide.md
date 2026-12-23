@@ -222,6 +222,7 @@ faber-memory remote add git@github.com:<you>/<private-repo>.git
 ```
 
 - `remote add` joins the remote's history (a host-created `README.md` is fine), pushes, and sets the upstream. It refuses a **public** GitHub or GitLab repository unless you pass `--allow-public`, because personal memory often names your machines and projects.
+- **Second machine:** run `faber-memory setup --remote <url>` on the new machine. A new root has no entries, so it takes over the remote's history (a root that already has its own entries is left untouched and the command prints how to merge by hand). Then run `faber-memory init`.
 - After `review` or `approve` commits, the push mode decides what happens: `ask` (default) asks `Push N commit(s) to origin now? [Y/n]` on a terminal, `auto` pushes, `never` does nothing. Change it with `faber-memory config set-push-mode <ask|auto|never>`. Scripts and CI never get a prompt; with `ask` they do not push and print a reminder.
 - `faber-memory push` pushes on demand. When commits are not pushed, `status`, `doctor` and the first MCP answer of a session say so in one line. The line never goes into L0.
 - On two writing machines, approve pulls with rebase before it commits. A rejected push is fetched, rebased once and retried; a conflict leaves your commit in place and tells you how to merge.

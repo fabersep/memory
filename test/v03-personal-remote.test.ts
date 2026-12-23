@@ -334,3 +334,52 @@ test('PR-14: doctor on a read-only host warns on a dirty clone or a pull older t
   assert.ok(old?.details.some((d) => /8 days ago/.test(d)));
   assert.deepEqual(fs.readFileSync(path.join(clone, 'first.md')), before);
 });
+
+test('PR-15: setup --remote on a new machine takes over a remote that holds entries', () => {
+  const tmp = makeTempDir('v03-pr15-');
+  const a = { bare: bareRemote(path.join(tmp, 'remote.git')) };
+  const seed = path.join(tmp, 'seed');
+  git(['clone', a.bare, seed]);
+  commitMarkdownFile(seed, 'first.md', ENTRY('First entry'));
+  git(['-C', seed, 'push', 'origin', 'HEAD:main']);
+
+  const homeDir = path.join(tmp, 'second-home');
+  const personal = path.join(tmp, 'second-personal');
+  const res = runCli(['setup', personal, '--remote', a.bare], { homeDir });
+  assert.equal(res.status, 0, res.stderr);
+  assert.ok(fs.existsSync(path.join(personal, 'first.md')));
+  assert.equal(git(['-C', personal, 'rev-parse', 'HEAD']), git(['--git-dir', a.bare, 'rev-parse', 'main']));
+  assert.equal(git(['-C', personal, 'rev-parse', '--abbrev-ref', '@{u}']), 'origin/main');
+  assert.doesNotMatch(runCli(['status'], { homeDir }).stdout, /not pushed/);
+});
+
+test('PR-15: a root with its own entries is still left untouched by setup --remote', () => {
+  const tmp = makeTempDir('v03-pr15b-');
+  const bare = bareRemote(path.join(tmp, 'remote.git'));
+  const seed = path.join(tmp, 'seed');
+  git(['clone', bare, seed]);
+  commitMarkdownFile(seed, 'first.md', ENTRY('First entry'));
+  git(['-C', seed, 'push', 'origin', 'HEAD:main']);
+
+  const { homeDir, personal } = initPersonal(tmp, 'other');
+  commitMarkdownFile(personal, 'mine.md', ENTRY('Mine'));
+  const headBefore = git(['-C', personal, 'rev-parse', 'HEAD']);
+  const res = runCli(['setup', personal, '--remote', bare], { homeDir });
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /unrelated history/);
+  assert.equal(git(['-C', personal, 'rev-parse', 'HEAD']), headBefore);
+  assert.equal(git(['-C', personal, 'remote']), '');
+});
+
+test('PR-16: --help on any command prints help and changes nothing', () => {
+  const tmp = makeTempDir('v03-pr16-');
+  const homeDir = path.join(tmp, 'home');
+  const personal = path.join(tmp, 'personal');
+  for (const args of [['setup', personal, '--help'], ['setup', '-h'], ['remote', '--help'], ['init', '--help']]) {
+    const res = runCli(args, { homeDir });
+    assert.equal(res.status, 0, res.stderr);
+    assert.match(res.stdout, /Commands:/);
+  }
+  assert.equal(fs.existsSync(personal), false);
+  assert.equal(fs.existsSync(path.join(homeDir, 'config.json')), false);
+});

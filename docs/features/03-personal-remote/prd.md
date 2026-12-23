@@ -3,7 +3,7 @@ id: feature.personal-remote.prd
 type: prd
 feature: personal-remote
 status: approved
-last_updated: 2026-11-29
+last_updated: 2026-12-24
 ---
 
 # FaberSEP Memory v0.3: Personal Remote, Push After Approve, Unpushed Reminder — Product Requirements Document (PRD)
@@ -57,7 +57,9 @@ In `v0.1` the personal root commits locally only ("allows adding a remote later"
   - remote empty: pushes the local branch and sets upstream;
   - remote holds only files the compiler ignores (for example a host-created `README.md`): merges it with `--allow-unrelated-histories`, then pushes;
   - remote holds memory entries and shares history with the local root: fast-forwards or rebases local commits onto it, then pushes;
-  - remote holds memory entries with an unrelated history: stops without changing anything and prints how to merge by hand.
+  - remote holds memory entries with an unrelated history and the local root has no entries of its own (a new machine): takes over the remote's history (merge with `--allow-unrelated-histories`), then pushes;
+  - remote holds memory entries with an unrelated history and the local root has entries of its own: stops without changing anything and prints how to merge by hand.
+- `faber-memory <command> --help` (or `-h`) prints the help and never runs the command, for every command.
 - **Visibility check:** for `github.com` and `gitlab.com` URLs it asks the host's public API without credentials whether the repository is publicly readable. If it is, it refuses with "this repository is public: anyone can read your personal memory" unless `--allow-public` is given. When the host is unknown or the check cannot run (offline, rate limit), it prints one line saying visibility was not checked and goes on.
 - `faber-memory remote remove` drops `origin` from the personal root; files and history stay.
 
@@ -123,7 +125,9 @@ flowchart TD
 | :--- | :--- |
 | **Remote is public** | `remote add` refuses unless `--allow-public`; the warning names the risk in one line. |
 | **Visibility cannot be checked** | One line says it was not checked; linking goes on. |
-| **Remote has entries with unrelated history** | Stops before any change; prints the manual merge steps. |
+| **Remote has entries with unrelated history, local root has entries** | Stops before any change; prints the manual merge steps. |
+| **Remote has entries with unrelated history, local root has none (second machine)** | Joins the remote's history and pushes; the remote's entries become the local entries. |
+| **`setup --help` (any command with `--help`)** | Prints the help; no root, config or remote is created or changed. |
 | **Offline at approve** | Commit lands locally; push step reports the failure; reminder shows until pushed. |
 | **Two machines approved different entries** | Pull `--rebase` before commit or the retry after rejection puts both in one line of history. |
 | **Two machines edited the same entry** | Rebase conflict: aborted, local commit kept, `push_failed` with "conflict in <id>.md", manual steps printed. |

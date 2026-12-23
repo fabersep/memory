@@ -31,7 +31,7 @@ npm test
 `npm test` is safe to run: it does not touch your real AI tools. To try the command line by hand, use a throwaway home folder so your real configuration is left alone:
 
 ```bash
-export HOME="$(mktemp -d)" FABER_USER_HOME="$HOME" FABER_MEMORY_HOME="$HOME/cfg"
+tmp="$(mktemp -d)" && export HOME="$tmp" FABER_USER_HOME="$tmp" FABER_MEMORY_HOME="$tmp/cfg"
 node dist/src/cli.js init --engine claude-code
 ```
 

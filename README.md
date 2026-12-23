@@ -54,7 +54,7 @@ faber-memory init      # add --preview to see the changes first
 faber-memory doctor    # every line should say PASS
 ```
 
-`init` creates your memory (a private Git folder at `~/.faber/memory`) and connects Claude Code, Antigravity, Codex, Cursor and Claude Desktop. It backs up every file it touches, and `faber-memory init --undo` takes it all back out. There is no account and no background service.
+`init` creates your memory (a private Git folder at `~/.faber/memory`) and connects the tools it finds: Claude Code, Antigravity, Codex and Cursor (Claude Desktop with `--engine claude-desktop`). It backs up every file it touches, and `faber-memory init --undo` takes it all back out. There is no account and no background service.
 
 Open a **new** chat and tell your agent something it would otherwise get wrong, for example *"In this project we run the tests with `make test`. Remember that."* Because you asked, it is saved at once, and the agent tells you how to undo it.
 

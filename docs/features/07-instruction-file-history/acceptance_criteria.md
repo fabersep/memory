@@ -2,7 +2,7 @@
 id: feature.instruction-file-history.acceptance_criteria
 type: acceptance_criteria
 feature: instruction-file-history
-status: draft
+status: approved
 last_updated: 2026-12-24
 ---
 
@@ -90,11 +90,20 @@ last_updated: 2026-12-24
 | `IFH-72` | `FR-03` | Error Handling | Abandoned coordination recovers after PID reuse | `Planned` |
 | `IFH-73` | `FR-03` | Error Handling | Aliases coordinate one history | `Planned` |
 | `IFH-74` | `FR-03` | Error Handling | A waiting session cannot displace a live writer | `Planned` |
-| `IFH-75` | `FR-01`, `FR-02` | Happy Path | Server start stores a first version of `~/.codex/AGENTS.md` and `history` lists `codex` | `Planned` |
-| `IFH-76` | `FR-04` | Happy Path | A Codex file overwritten without its managed block warns at start and in `doctor` with `faber-memory restore codex` | `Planned` |
-| `IFH-77` | `FR-04` | Edge Case | A recompile that shrinks the inlined index below half is not damage, and a later outside overwrite still is | `Planned` |
-| `IFH-78` | `FR-02`, `FR-05`, `FR-06` | Happy Path | `init` and `init --undo` for Codex store versions; `restore codex`, `--accept` and `--clear` work | `Planned` |
-| `IFH-79` | `FR-07` | Happy Path | README, how-it-works and guide no longer say Codex is not covered | `Planned` |
+| `IFH-75` | `FR-01`, `FR-02` | Happy Path | Server start stores a first version of `~/.codex/AGENTS.md` and `history` lists `codex` | `Pending` |
+| `IFH-76` | `FR-04` | Happy Path | A Codex file overwritten without its managed block warns in the `initialize` response with `faber-memory restore codex` | `Pending` |
+| `IFH-77` | `FR-04` | Happy Path | `doctor` reports the same damaged Codex file as `FAIL` with the restore command | `Pending` |
+| `IFH-78` | `FR-02`, `FR-04` | Edge Case | A recompile that shrinks the inlined index below half stores `compile` versions before and after and is not damage | `Pending` |
+| `IFH-79` | `FR-04` | Edge Case | A later outside overwrite after a recompile is still reported as damage | `Pending` |
+| `IFH-80` | `FR-04` | Edge Case | A recompile of an already damaged file keeps the baseline and the damage warning | `Pending` |
+| `IFH-81` | `FR-04` | Edge Case | A recompile of an Antigravity file is not damage either | `Pending` |
+| `IFH-82` | `FR-02` | Happy Path | `init --engine codex` stores a version before and after writing the block | `Pending` |
+| `IFH-83` | `FR-02` | Happy Path | `init --undo --engine codex` stores a version and leaves the file undamaged | `Pending` |
+| `IFH-84` | `FR-06` | Happy Path | `restore codex --yes` writes the baseline back to `.codex/AGENTS.md` | `Pending` |
+| `IFH-85` | `FR-05` | Happy Path | `history codex --accept` clears a Codex damage warning without changing the file | `Pending` |
+| `IFH-86` | `FR-05` | Security | `history codex --clear --yes` deletes every Codex version | `Pending` |
+| `IFH-87` | `FR-01` | Edge Case | A file under a `CODEX_HOME` other than `~/.codex` is not tracked | `Pending` |
+| `IFH-88` | `FR-07` | Happy Path | README, how-it-works and guide name `~/.codex/AGENTS.md` and no longer say Codex is not covered | `Pending` |
 
 ---
 
@@ -327,7 +336,7 @@ last_updated: 2026-12-24
 #### Scenario IFH-31: Engine without a tracked file
 - **GIVEN:** any home
 - **WHEN:** `faber-memory history cursor` runs
-- **THEN:** it exits non-zero and lists `claude-code` and `antigravity` as the engines with a tracked file
+- **THEN:** it exits non-zero and lists `claude-code`, `antigravity` and `codex` as the engines with a tracked file
 
 #### Scenario IFH-32: Invalid retention
 - **GIVEN:** `history.keep: 0` in the config
@@ -491,22 +500,67 @@ last_updated: 2026-12-24
 - **WHEN:** the MCP server starts and then `faber-memory history` runs
 - **THEN:** one version of the Codex file is stored and the overview lists `codex` with its path
 
-#### Scenario IFH-76: A damaged Codex file is reported
+#### Scenario IFH-76: A damaged Codex file reaches `initialize`
 - **GIVEN:** a stored baseline of `.codex/AGENTS.md` holding the managed block and a live file overwritten without it
-- **WHEN:** the MCP server starts, and separately `doctor` runs
-- **THEN:** the `initialize` instructions and the `doctor` wiring check name the file and `faber-memory restore codex`, and `doctor` reports `FAIL`
+- **WHEN:** the MCP server starts
+- **THEN:** the `initialize` instructions name the file and `faber-memory restore codex`
 
-#### Scenario IFH-77: A recompile is not damage
-- **GIVEN:** a Codex file whose managed block holds a large inlined index, tracked with a baseline, and a compile that produces an index less than half that size
+#### Scenario IFH-77: `doctor` reports a damaged Codex file
+- **GIVEN:** the same damaged Codex file
+- **WHEN:** `doctor` runs
+- **THEN:** the wiring check is `FAIL` and names the file and `faber-memory restore codex`
+
+#### Scenario IFH-78: A recompile is not damage
+- **GIVEN:** a tracked, undamaged Codex file whose managed block holds a large inlined index, and a compile that produces an index less than half that size
 - **WHEN:** `compile` rewrites the block and the MCP server then starts
-- **THEN:** no damage warning appears, and a later overwrite by another writer that removes the block is reported as damaged
+- **THEN:** history holds the pre-write content and the post-write content as the newest version with trigger `compile`, which is the baseline, and no damage warning appears
 
-#### Scenario IFH-78: Wiring, restore, accept and clear work for Codex
-- **GIVEN:** a Codex file holding the user's own rules
-- **WHEN:** `init --engine codex` runs, then `init --undo --engine codex`, then `restore codex --yes`, `history codex --accept` and `history codex --clear --yes` run in turn
-- **THEN:** versions with triggers `init` and `init-undo` exist, restore writes the baseline back to `.codex/AGENTS.md`, accept clears a warning without changing the file, and clear removes every Codex version
+#### Scenario IFH-79: Damage after a recompile is still reported
+- **GIVEN:** the state after `IFH-78`
+- **WHEN:** another writer overwrites the file without the managed block and the MCP server starts
+- **THEN:** the `initialize` instructions report the file as damaged
 
-#### Scenario IFH-79: Docs cover Codex
+#### Scenario IFH-80: A recompile does not hide earlier damage
+- **GIVEN:** a Codex file damaged by an outside edit that kept the managed block but cut the user's own rules below half the baseline size
+- **WHEN:** `compile` rewrites the block and the MCP server then starts
+- **THEN:** the baseline is unchanged and the damage warning is still reported
+
+#### Scenario IFH-81: Antigravity recompile is not damage
+- **GIVEN:** a tracked, undamaged `.gemini/GEMINI.md` with a large inlined index and a compile that produces an index less than half that size
+- **WHEN:** `compile` rewrites the block and the MCP server then starts
+- **THEN:** no damage warning appears
+
+#### Scenario IFH-82: `init` for Codex stores versions
+- **GIVEN:** a `.codex/AGENTS.md` holding the user's own rules
+- **WHEN:** `init --engine codex` runs
+- **THEN:** history holds the original text with trigger `init` and the wired file as the baseline
+
+#### Scenario IFH-83: `init --undo` for Codex stores a version
+- **GIVEN:** a wired Codex file
+- **WHEN:** `init --undo --engine codex` runs
+- **THEN:** a version with trigger `init-undo` is stored and the file is not reported as damaged
+
+#### Scenario IFH-84: `restore` for Codex
+- **GIVEN:** a Codex baseline holding the managed block and a live file overwritten without it
+- **WHEN:** `restore codex --yes` runs
+- **THEN:** the live file holds the baseline bytes again
+
+#### Scenario IFH-85: `--accept` for Codex
+- **GIVEN:** the same damaged Codex file
+- **WHEN:** `history codex --accept` runs
+- **THEN:** the file is unchanged and later starts report no damage
+
+#### Scenario IFH-86: `--clear` for Codex
+- **GIVEN:** several stored Codex versions
+- **WHEN:** `history codex --clear --yes` runs
+- **THEN:** no Codex version remains and the other engines' versions are intact
+
+#### Scenario IFH-87: A relocated Codex home is not tracked
+- **GIVEN:** `CODEX_HOME` points to a folder with its own `AGENTS.md`, and `~/.codex/AGENTS.md` does not exist
+- **WHEN:** the MCP server starts
+- **THEN:** no Codex version is stored
+
+#### Scenario IFH-88: Docs cover Codex
 - **GIVEN:** `README.md`, `docs/how-it-works.md` and `docs/guide.md`
-- **WHEN:** they are read
-- **THEN:** each tracked-files statement names `~/.codex/AGENTS.md`, and none says Codex is not covered
+- **WHEN:** their tracked-files statements are read
+- **THEN:** each names `~/.codex/AGENTS.md`, and none says Codex is not covered

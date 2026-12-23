@@ -7,7 +7,7 @@ import { getStateDir } from './config.js';
 import { BLOCK_END, BLOCK_START, getEngineSpecs, getUserHome } from './engines.js';
 import type { UserConfig } from './types.js';
 
-export const engines = ['claude-code', 'antigravity'] as const;
+export const engines = ['claude-code', 'antigravity', 'codex'] as const;
 export type HistoryEngine = (typeof engines)[number];
 export type Trigger = 'server-start' | 'restore' | 'accept' | 'init' | 'init-undo' | 'compile';
 const maxBytes = 1024 * 1024;

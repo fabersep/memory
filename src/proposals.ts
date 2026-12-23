@@ -11,6 +11,7 @@ import {
 import { compileGlobalL0 } from './compiler.js';
 import {
   parseMarkdownWithFrontmatter,
+  isCalendarDate,
   serializeEntryMarkdown,
   slugify,
 } from './frontmatter.js';
@@ -328,9 +329,14 @@ export function applyProposalFilesToDir(
 
   // 09 FR-01: an update that names no aliases keeps the entry's current ones.
   let aliases = proposal.aliases;
-  if (aliases === undefined && proposal.action === 'update' && fs.existsSync(absEntryPath)) {
-    const current = parseMarkdownWithFrontmatter(fs.readFileSync(absEntryPath, 'utf8')).rawFrontmatter.aliases;
-    if (Array.isArray(current)) aliases = current.map(String);
+  // 17 FR-06: an update keeps the entry's valid review date.
+  let reviewAt: string | undefined;
+  if (proposal.action === 'update' && fs.existsSync(absEntryPath)) {
+    const currentFm = parseMarkdownWithFrontmatter(fs.readFileSync(absEntryPath, 'utf8')).rawFrontmatter;
+    if (aliases === undefined && Array.isArray(currentFm.aliases)) aliases = currentFm.aliases.map(String);
+    if (typeof currentFm.review_at === 'string' && isCalendarDate(currentFm.review_at.trim())) {
+      reviewAt = currentFm.review_at.trim();
+    }
   }
 
   const markdown = serializeEntryMarkdown(
@@ -339,6 +345,7 @@ export function applyProposalFilesToDir(
       type: proposal.type,
       tags: proposal.tags,
       aliases,
+      ...(reviewAt ? { review_at: reviewAt } : {}),
       status: 'active',
       l0: proposal.l0 || (proposal.scope === 'project' ? 'none' : 'line'),
     },

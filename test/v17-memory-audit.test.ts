@@ -10,8 +10,9 @@ import {
   serializeEntryMarkdown,
   validateFrontmatter,
 } from '../src/frontmatter.js';
-import { BM25Index } from '../src/bm25.js';
-import { MemoryEntry } from '../src/types.js';
+import { computeSimilarity, BM25Index } from '../src/bm25.js';
+import { applyProposalFilesToDir } from '../src/proposals.js';
+import { MemoryEntry, Proposal } from '../src/types.js';
 import { commitMarkdownFile, git, makeTempDir, runCli } from './helpers.js';
 
 const NOW = Date.parse('2026-06-15T12:00:00Z');
@@ -292,4 +293,33 @@ test('MAU-17/MAU-18/MAU-27: doctor lists due entries as PASS', () => {
   assert.match(check.hint, /faber-memory audit/);
   assert.equal(report.overall, none.overall);
   assert.equal(base.status, runCli(['doctor'], { homeDir, userHome, cwd: tmp }).status);
+});
+
+test('MAU-13 (end to end): an entry with an invalid review_at is not loaded and doctor names it', () => {
+  const { tmp, homeDir, userHome, personalDir } = setup();
+  commitMarkdownFile(personalDir, 'bad-date.md', fm('review_at: 2026-02-30\n', 'Bad date'));
+  commitMarkdownFile(personalDir, 'good.md', fm('', 'Good'));
+  const j = JSON.parse(runCli(['audit', '--json'], { homeDir, userHome, cwd: tmp }).stdout);
+  assert.equal(j.entriesChecked, 1);
+  const doctor = runCli(['doctor', '--json'], { homeDir, userHome, cwd: tmp }).stdout;
+  assert.match(doctor, /review_at/);
+});
+
+test('audit rejects non-boolean flag values and its similarity matches the shared score', () => {
+  const { tmp, homeDir, userHome } = setup();
+  assert.equal(runCli(['audit', '--strict=false'], { homeDir, userHome, cwd: tmp }).status, 1);
+  assert.equal(computeSimilarity('alpha beta gamma', 'alpha beta delta') > 0, true);
+  const x = 'Run the migration scripts before every release of the service today.';
+  const r = audit([entry('p', { summary: x, body: x }), entry('q', { summary: x, body: x + ' Extra.' })]);
+  assert.equal(r.findings[0].similarity, Number(computeSimilarity(`${x} ${x}`, `${x} ${x} Extra.`).toFixed(3)));
+});
+
+test('MAU-26: an approved update keeps the entry review_at', () => {
+  const dir = makeTempDir('v17-upd-');
+  fs.writeFileSync(path.join(dir, 'keep.md'), serializeEntryMarkdown({ summary: 'Old', type: 'rule', review_at: '2030-01-02' }, 'Old body.'));
+  applyProposalFilesToDir(dir, '', {
+    id: 'p1', rootUuid: 'r', scope: 'personal', action: 'update', entryId: 'keep', targetId: 'keep',
+    summary: 'New', type: 'rule', tags: [], body: 'New body.',
+  } as unknown as Proposal);
+  assert.match(fs.readFileSync(path.join(dir, 'keep.md'), 'utf8'), /^review_at: 2030-01-02$/m);
 });

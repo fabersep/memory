@@ -30,7 +30,7 @@ last_updated: 2026-12-24
 | `MAU-10` | `FR-05` | Happy Path | Entry verified long ago is stale; `--stale-days` moves the limit | `Verified` | `test/v17-memory-audit.test.ts` |
 | `MAU-11` | `FR-05` | Edge Case | No or invalid `last_verified` is not stale | `Verified` | `test/v17-memory-audit.test.ts` |
 | `MAU-12` | `FR-06` | Happy Path | Overdue `review_at` entries are listed oldest first; future ones are not | `Verified` | `test/v17-memory-audit.test.ts` |
-| `MAU-13` | `FR-06` | Error Handling | Invalid `review_at` makes the entry invalid | `Verified` | `test/v17-memory-audit.test.ts` |
+| `MAU-13` | `FR-06` | Error Handling | Invalid `review_at` makes the entry invalid | `Verified` | `test/v17-memory-audit.test.ts` (unit and end to end) |
 | `MAU-14` | `FR-06` | Compatibility | `review_at` is kept by serialization and absent from L0 | `Verified` | `test/v17-memory-audit.test.ts` |
 | `MAU-15` | `FR-07` | Happy Path | `--json` has the documented shape and a stable order | `Verified` | `test/v17-memory-audit.test.ts` |
 | `MAU-16` | `FR-07` | Edge Case | Empty store and no-findings text | `Verified` | `test/v17-memory-audit.test.ts` |
@@ -41,7 +41,7 @@ last_updated: 2026-12-24
 | `MAU-23` | `FR-04` | Edge Case | Self `superseded_by`, `<id>.md#anchor` links and case differences | `Verified` | `test/v17-memory-audit.test.ts` |
 | `MAU-24` | `FR-06` | Edge Case | Empty `review_at` is absent; `2026-02-30` is invalid | `Verified` | `test/v17-memory-audit.test.ts` |
 | `MAU-25` | `FR-07`, `§6` | Edge Case | More than 2,000 active entries: pair checks are cut and `truncated` is `true` | `Verified` | `test/v17-memory-audit.test.ts` |
-| `MAU-26` | `FR-06` | Compatibility | The web UI save keeps `review_at`; search results do not use it | `Pending` | `partial: test/v17-memory-audit.test.ts` (serialization and search; the web save path is a one-line pass-through, not run) |
+| `MAU-26` | `FR-06` | Compatibility | The web UI save keeps `review_at`; search results do not use it | `Pending` | `partial: test/v17-memory-audit.test.ts` (serialization, approved update, search; the web save path is a one-line pass-through, not run) |
 | `MAU-27` | `FR-08` | Edge Case | `doctor` lists at most five due ids, counts the rest and gives the audit hint | `Verified` | `test/v17-memory-audit.test.ts` |
 
 ---

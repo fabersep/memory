@@ -1,5 +1,5 @@
 import * as fs from 'node:fs';
-import { computeSimilarity, searchTerms } from './bm25.js';
+import { searchTerms, tokenize } from './bm25.js';
 import { getConfigPath, getHomeDir, loadConfig } from './config.js';
 import { isCalendarDate } from './frontmatter.js';
 import { STALE_VERIFIED_DAYS } from './stats.js';
@@ -74,6 +74,15 @@ function topicTerms(summary: string): Set<string> {
   return new Set(searchTerms(summary.toLowerCase().replace(NEGATION_RE, ' ')));
 }
 
+/** Same score as bm25 computeSimilarity, on token sets built once per entry. */
+function similarity(a: Set<string>, b: Set<string>): number {
+  if (a.size === 0 || b.size === 0) return 0;
+  let intersection = 0;
+  for (const t of a) if (b.has(t)) intersection++;
+  const union = a.size + b.size - intersection;
+  return 0.6 * (intersection / union) + 0.4 * (intersection / Math.min(a.size, b.size));
+}
+
 function dayNumber(date: string): number {
   return Date.parse(`${date}T00:00:00Z`) / DAY_MS;
 }
@@ -142,7 +151,7 @@ export function auditEntries(
   // Pair checks, bounded.
   const compared = active.slice(0, AUDIT_PAIRWISE_LIMIT);
   const truncated = active.length > compared.length;
-  const texts = compared.map((e) => `${e.summary} ${e.body}`);
+  const tokenSets = compared.map((e) => new Set(tokenize(`${e.summary} ${e.body}`)));
   const negated = compared.map((e) => hasNegation(e.summary));
   const topics = compared.map((e) => topicTerms(e.summary));
   const dups: { a: MemoryEntry; b: MemoryEntry; f: AuditFinding }[] = [];
@@ -152,7 +161,7 @@ export function auditEntries(
       const a = compared[i];
       const b = compared[j];
       const sameId = a.id === b.id;
-      const sim = computeSimilarity(texts[i], texts[j]);
+      const sim = similarity(tokenSets[i], tokenSets[j]);
       if (sameId || sim >= AUDIT_DUPLICATE_THRESHOLD) {
         const score = Number(sim.toFixed(3));
         dups.push({

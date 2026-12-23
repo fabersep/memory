@@ -93,7 +93,7 @@ Memory grows by many small saves over time. Nothing looks at the whole store at 
 ### FR-06: Optional `review_at`
 - An entry may carry `review_at: YYYY-MM-DD` in its frontmatter. It must be a real calendar date (so `2026-02-30` is invalid); an empty value counts as absent; any other value makes the entry invalid, like other bad frontmatter values, and shows under feature 02's schema check.
 - An active entry whose `review_at` is today or earlier is reported as `review-overdue` (today itself is due), sorted oldest `review_at` first, then by space order and id.
-- The field is kept when the web UI saves an entry and when the entry is written by the shared entry writer. `review_at` never appears in L0, in search, in search ranking or in compiled output.
+- The field is kept when the web UI saves an entry and when an approved update rewrites the entry. `review_at` never appears in L0, in search, in search ranking or in compiled output.
 
 ### FR-07: Output
 - Text output starts with a one-line summary count per kind, then lists findings grouped by kind in this order: `broken-reference`, `duplicate`, `contradiction`, `review-overdue`, `stale`; an empty store or no findings prints one line saying so.

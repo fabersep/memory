@@ -1904,7 +1904,12 @@ async function main(): Promise<number> {
   if (cmd === 'audit') {
     try {
       const unknown = Object.keys(flags).filter((k) => !['json', 'strict', 'stale-days'].includes(k));
-      if (unknown.length > 0 || positional.length > 0) {
+      if (
+        unknown.length > 0 ||
+        positional.length > 0 ||
+        (flags.json !== undefined && flags.json !== true) ||
+        (flags.strict !== undefined && flags.strict !== true)
+      ) {
         throw new Error('Invalid options. Usage: faber-memory audit [--json] [--stale-days <n>] [--strict]');
       }
       let staleDays: number | undefined;

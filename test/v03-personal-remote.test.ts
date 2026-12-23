@@ -6,6 +6,7 @@ import {
   createProposal,
   FaberMemoryMcpServer,
   getCompiledL0Path,
+  getStateDir,
   loadConfig,
   recordSuccessfulPull,
   runDoctor,
@@ -333,4 +334,26 @@ test('PR-14: doctor on a read-only host warns on a dirty clone or a pull older t
   assert.equal(old?.status, 'WARN');
   assert.ok(old?.details.some((d) => /8 days ago/.test(d)));
   assert.deepEqual(fs.readFileSync(path.join(clone, 'first.md')), before);
+});
+
+test('PR-15: a push failure older than every unpushed commit is not reported; a current one is', () => {
+  const tmp = makeTempDir('v03-pr15-');
+  const a = linkedPersonal(tmp);
+  commitMarkdownFile(a.personal, 'old.md', ENTRY('Old entry'));
+  git(['-C', a.personal, 'push']);
+  const stateFile = path.join(getStateDir(a.homeDir), 'personal-remote.json');
+  fs.mkdirSync(getStateDir(a.homeDir), { recursive: true });
+  const setFailure = (at: Date): void =>
+    fs.writeFileSync(stateFile, JSON.stringify({ pushFailed: { reason: 'GH007 private email', at: at.toISOString() } }));
+
+  // The failure predates a new commit; the old commits were pushed with a plain `git push`.
+  setFailure(new Date(Date.now() - 3600_000));
+  commitMarkdownFile(a.personal, 'new.md', ENTRY('New entry'));
+  const stale = runCli(['status'], { homeDir: a.homeDir }).stdout;
+  assert.match(stale, /1 commit\(s\) not pushed to origin/);
+  assert.doesNotMatch(stale, /push failed/);
+
+  // A failure recorded after the commit is still reported.
+  setFailure(new Date(Date.now() + 3600_000));
+  assert.match(runCli(['status'], { homeDir: a.homeDir }).stdout, /push failed \(GH007 private email\)/);
 });

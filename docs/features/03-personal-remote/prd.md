@@ -3,7 +3,7 @@ id: feature.personal-remote.prd
 type: prd
 feature: personal-remote
 status: approved
-last_updated: 2026-11-29
+last_updated: 2026-12-24
 ---
 
 # FaberSEP Memory v0.3: Personal Remote, Push After Approve, Unpushed Reminder — Product Requirements Document (PRD)
@@ -77,7 +77,7 @@ In `v0.1` the personal root commits locally only ("allows adding a remote later"
   - `faber-memory status`;
   - `faber-memory doctor`, as a new `WARN` check "Personal remote" (also `WARN` when a personal root has no remote at all, with the hint `faber-memory remote add <url>`; `PASS` when in step);
   - the first MCP tool response of a session, in its `warnings`, once per server process.
-- A root with a recorded push failure (`FR-04`) shows the failure reason instead of the plain count.
+- A root with a recorded push failure (`FR-04`) shows the failure reason instead of the plain count, unless every unpushed commit is newer than the failure (the failed commits were since pushed, for example with a plain `git push`); then the failure is stale and the plain count shows.
 - The line never appears in compiled L0 and never changes the tool list.
 
 ### FR-04: Many Writing Hosts

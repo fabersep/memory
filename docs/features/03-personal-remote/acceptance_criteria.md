@@ -3,7 +3,7 @@ id: feature.personal-remote.acceptance_criteria
 type: acceptance_criteria
 feature: personal-remote
 status: approved
-last_updated: 2026-11-29
+last_updated: 2026-12-24
 ---
 
 # FaberSEP Memory v0.3: Personal Remote — Acceptance Criteria (BDD)
@@ -30,6 +30,7 @@ last_updated: 2026-11-29
 | `PR-12` | `FR-05` | Happy Path | `setup --read-only` clones; MCP start pulls and compiles | `Passed` |
 | `PR-13` | `FR-05` | Error Handling | A read-only host refuses `memory_propose`, `approve` and `push` | `Passed` |
 | `PR-14` | `FR-05` | Edge Case | `doctor` on a read-only host warns on a dirty clone or a pull older than 7 days | `Passed` |
+| `PR-15` | `FR-03` | Edge Case | A push failure older than every unpushed commit is not reported; a current one still is | `Passed` |
 
 ---
 
@@ -85,6 +86,11 @@ last_updated: 2026-11-29
 - **GIVEN:** a personal root with no `origin`
 - **WHEN:** the user runs `faber-memory doctor`
 - **THEN:** "Personal remote" is `WARN` with the hint `faber-memory remote add <url>`, and the exit code is 0 (1 with `--strict`)
+
+#### Scenario PR-15: A push failure older than every unpushed commit is not reported
+- **GIVEN:** a recorded push failure, and the failed commits were later pushed with a plain `git push`
+- **WHEN:** a new commit is made and the user runs `status`
+- **THEN:** `status` shows the plain `1 commit(s) not pushed` line, not the failure; when a failure is recorded after that commit, `status` shows the failure reason again
 
 ### GROUP D: Many hosts (`FR-04`)
 

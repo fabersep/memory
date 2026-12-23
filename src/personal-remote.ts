@@ -73,6 +73,8 @@ export interface AheadInfo {
   hasRemote: boolean;
   ahead: number;
   oldest?: string;
+  /** Committer time of the oldest unpushed commit, in epoch seconds. */
+  oldestAt?: number;
 }
 
 function upstreamRef(repoDir: string): string | null {
@@ -90,9 +92,9 @@ export function getAheadInfo(repoDir: string): AheadInfo {
   const count = gitSync(['-C', repoDir, 'rev-list', '--count', range]);
   const ahead = count.ok ? Number(count.stdout.trim()) || 0 : 0;
   if (ahead === 0) return { hasRemote: true, ahead: 0 };
-  const dates = gitSync(['-C', repoDir, 'log', '--reverse', '--format=%cs', range]);
-  const oldest = dates.ok ? dates.stdout.split('\n')[0]?.trim() : undefined;
-  return { hasRemote: true, ahead, oldest: oldest || undefined };
+  const dates = gitSync(['-C', repoDir, 'log', '--reverse', '--format=%cs %ct', range]);
+  const [oldest, oldestAt] = dates.ok ? (dates.stdout.split('\n')[0]?.trim() || '').split(' ') : [];
+  return { hasRemote: true, ahead, oldest: oldest || undefined, oldestAt: Number(oldestAt) || undefined };
 }
 
 /** The one-line unpushed reminder (`FR-03`), or null when the personal root is in step. */
@@ -102,7 +104,11 @@ export function getUnpushedReminder(config: UserConfig, homeDir = getHomeDir()):
   const info = getAheadInfo(root.path);
   if (!info.hasRemote) return null;
   const state = readPersonalRemoteState(homeDir);
-  if (state.pushFailed && info.ahead > 0) {
+  // A failure only describes commits that existed when it happened; when every unpushed commit is
+  // newer (the old ones were pushed with a plain `git push`), it is stale and the plain count shows.
+  const failedAt = state.pushFailed ? Date.parse(state.pushFailed.at) : NaN;
+  const stale = info.oldestAt !== undefined && Number.isFinite(failedAt) && info.oldestAt * 1000 > failedAt;
+  if (state.pushFailed && info.ahead > 0 && !stale) {
     return `personal memory: push failed (${state.pushFailed.reason}); ${info.ahead} commit(s) not pushed to origin; resolve it, then run faber-memory push`;
   }
   if (info.ahead === 0) return null;

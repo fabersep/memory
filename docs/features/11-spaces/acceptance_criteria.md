@@ -146,11 +146,12 @@ last_updated: 2026-12-24
 | `SPC-152` | `FR-14` | Error Handling | Import refuses a default-space folder that is a repository with another origin | `Pending` |
 | `SPC-153` | `FR-14` | Happy Path | Import keeps a default-space repository with the same origin | `Pending` |
 | `SPC-155` | `FR-14` | Error Handling | Import refuses a folder inside another repository | `Pending` |
-| `SPC-156` | `FR-14` | Error Handling | Import without a remote refuses a repository holding other content | `Pending` |
+| `SPC-156` | `FR-14` | Error Handling | Import without a remote refuses a repository with other content or a remote | `Pending` |
 | `SPC-157` | `FR-14` | Error Handling | Import refuses a repository that follows another remote or pushes elsewhere | `Pending` |
-| `SPC-158` | `FR-14` | Edge Case | Import into an existing repository leaves it able to sync or refuses it | `Pending` |
+| `SPC-158` | `FR-14` | Edge Case | Import keeps an existing repository only when it can already sync | `Pending` |
 | `SPC-159` | `FR-14` | Error Handling | Import refuses a named space folder with another origin | `Pending` |
-| `SPC-161` | `FR-14` | Edge Case | Import adds a missing origin to a memory repository | `Pending` |
+| `SPC-161` | `FR-14` | Error Handling | Import refuses a repository with other content | `Pending` |
+| `SPC-162` | `FR-14` | Error Handling | Import refuses a bare repository and an option-like remote | `Pending` |
 | `SPC-75` | `FR-15` | Happy Path | The Spaces tab lists spaces with state | `Pending` |
 | `SPC-76` | `FR-15` | Happy Path | Selecting a space shows its entries | `Pending` |
 | `SPC-77` | `FR-15` | Happy Path | Projects page toggles a space | `Pending` |
@@ -853,8 +854,8 @@ last_updated: 2026-12-24
 - **WHEN:** the user imports
 - **THEN:** that space is reported and not configured, and the code repository gets no remote
 
-#### Scenario SPC-156: Import without a remote refuses a repository holding other content
-- **GIVEN:** an export whose default space has no remote and a chosen folder that is a code repository
+#### Scenario SPC-156: Import without a remote refuses a repository with other content or a remote
+- **GIVEN:** an export whose default space has no remote and a chosen folder that is a code repository, or a memory repository with a remote
 - **WHEN:** the user imports
 - **THEN:** the default space is reported and not configured
 
@@ -863,20 +864,25 @@ last_updated: 2026-12-24
 - **WHEN:** the user imports
 - **THEN:** the space is reported and the repository remotes are unchanged
 
-#### Scenario SPC-158: Import into an existing repository leaves it able to sync or refuses it
-- **GIVEN:** a remote with commits and an existing memory repository without `origin`
-- **WHEN:** the user imports
-- **THEN:** a repository whose history connects gets `origin` and the upstream and `sync` succeeds, and one whose history does not connect is refused and left unchanged
+#### Scenario SPC-158: Import keeps an existing repository only when it can already sync
+- **GIVEN:** a remote with commits and existing clones of it: one without `origin`, one without an upstream, one following another remote, and one untouched
+- **WHEN:** the user imports each
+- **THEN:** only the untouched clone becomes the default space and `sync` succeeds, and the others are refused with their Git configuration and refs unchanged
 
 #### Scenario SPC-159: Import refuses a named space folder with another origin
 - **GIVEN:** a chosen folder for space acme whose `origin` is not the export remote for acme
 - **WHEN:** the user imports
 - **THEN:** acme is reported and not configured
 
-#### Scenario SPC-161: Import adds a missing origin to a memory repository
-- **GIVEN:** a chosen default-space folder that is a memory repository without remotes, and an empty export remote
+#### Scenario SPC-161: Import refuses a repository with other content
+- **GIVEN:** a chosen folder that is a repository holding code and no memory entries
 - **WHEN:** the user imports
-- **THEN:** `origin` is set to the export remote and the folder becomes the default space
+- **THEN:** the space is reported and not configured
+
+#### Scenario SPC-162: Import refuses a bare repository and an option-like remote
+- **GIVEN:** a chosen folder that is a bare repository, or an export remote that starts with `-`
+- **WHEN:** the user imports
+- **THEN:** the space is reported, nothing is run or created, and it is not configured
 
 #### Scenario SPC-135: Enables of a skipped space are not applied
 - **GIVEN:** a local acme with remote X and an export naming acme with remote Y and acme enabled in project P

@@ -133,15 +133,21 @@ export function migrateProjectIds(
 /** 11 FR-05: keeps one copy of the settings as they were before project ids are first re-keyed. */
 function backupBeforeRekey(cfgPath: string): void {
   const bakPath = `${cfgPath}.pre-lowercase.bak`;
-  if (!fs.existsSync(cfgPath) || fs.existsSync(bakPath)) return;
+  if (!fs.existsSync(cfgPath)) return;
+  const original = fs.readFileSync(cfgPath, 'utf8');
   let projects: unknown;
   try {
-    projects = (JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as Partial<UserConfig>).projects;
+    projects = (JSON.parse(original) as Partial<UserConfig>).projects;
   } catch {
     return; // unreadable settings cannot hold ids to preserve
   }
-  if (projects && typeof projects === 'object' && migrateProjectIds(projects as Record<string, ProjectConfig>).changed) {
-    fs.copyFileSync(cfgPath, bakPath);
+  if (!projects || typeof projects !== 'object') return;
+  if (!migrateProjectIds(projects as Record<string, ProjectConfig>).changed) return;
+  try {
+    // Exclusive create: a second process never replaces the first copy with re-keyed settings.
+    fs.writeFileSync(bakPath, original, { encoding: 'utf8', flag: 'wx' });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
   }
 }
 

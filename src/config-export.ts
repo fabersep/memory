@@ -154,81 +154,78 @@ function sameRemote(a?: string, b?: string): boolean {
   return stripRemoteCredentials(a) === stripRemoteCredentials(b);
 }
 
-/** Git output lines, or an empty list when the command fails. */
-function gitLines(folder: string, args: string[]): string[] {
+/** Git output lines, or null when the command fails. */
+function gitLines(folder: string, args: string[]): string[] | null {
   const res = gitSync(['-C', folder, ...args]);
-  return res.ok ? res.stdout.split('\n').map((l) => l.trim()).filter(Boolean) : [];
+  return res.ok ? res.stdout.split('\n').map((l) => l.trim()).filter(Boolean) : null;
+}
+
+/** True when `dir` or one of its parents holds a `.git` entry. */
+function hasGitEntry(dir: string): boolean {
+  if (fs.existsSync(path.join(dir, '.git'))) return true;
+  return path.dirname(dir) !== dir && hasGitEntry(path.dirname(dir));
 }
 
 /**
- * 11 FR-14: decides, without changing anything, whether import may use `folder` for a space.
- * Refuses a folder inside another repository (unless it is about to be cloned there), and an
- * existing repository that holds other content, follows another remote, or cannot sync with
- * the export's remote. `link` is the branch whose upstream still has to be set.
+ * 11 FR-14: decides whether import may use `folder` for a space, without changing anything in it.
+ * A folder inside a repository is refused unless it is about to be cloned there (`cloneOnly`),
+ * and an existing repository must hold memory and already be linked to the export's remote.
  */
-function checkImportFolder(folder: string, remote?: string): { error?: string; link?: string } {
+function checkImportFolder(folder: string, remote?: string): { error?: string; cloneOnly?: boolean } {
   let existing = folder;
   while (!fs.existsSync(existing) && path.dirname(existing) !== existing) existing = path.dirname(existing);
-  if (!isGitRepo(existing)) return {};
+  const inside = gitSync(['-C', existing, 'rev-parse', '--is-inside-work-tree']);
+  if (!inside.ok) {
+    return hasGitEntry(existing) ? { error: 'Git cannot read the repository there.' } : {};
+  }
+  if (inside.stdout.trim() !== 'true') return { error: 'it is a bare repository or lies inside Git data.' };
 
-  const probe = remote ? gitSync(['ls-remote', '--heads', remote]) : null;
+  const probe = remote ? gitSync(['ls-remote', '--heads', '--', remote]) : null;
   if (probe && !probe.ok) return { error: `remote "${stripRemoteCredentials(remote!)}" could not be reached.` };
   const remoteHasCommits = Boolean(probe?.stdout.trim());
 
   const prefix = gitSync(['-C', existing, 'rev-parse', '--show-prefix']);
   if (existing !== folder || !prefix.ok || prefix.stdout.trim()) {
     // A new folder that is cloned gets its own repository, wherever it lies.
-    if (!fs.existsSync(folder) && remoteHasCommits) return {};
+    if (!fs.existsSync(folder) && remoteHasCommits) return { cloneOnly: true };
     return { error: 'it lies inside another Git repository; choose another folder.' };
   }
 
   const check = isMemoryRepoOrEmpty(folder);
   if (!check.ok) return { error: check.reason || 'it holds another repository.' };
-  if (!remote) return {};
 
   const remotes = gitLines(folder, ['remote']);
-  if (remotes.includes('origin')) {
-    const urls = [
-      ...gitLines(folder, ['remote', 'get-url', '--all', 'origin']),
-      ...gitLines(folder, ['remote', 'get-url', '--push', '--all', 'origin']),
-    ];
-    const foreign = urls.find((url) => !sameRemote(url, remote));
-    if (foreign) {
-      return {
-        error: `its origin ${stripRemoteCredentials(foreign)} differs from the export remote ${stripRemoteCredentials(remote)}.`,
-      };
-    }
-  } else if (remotes.length > 0) {
-    return { error: `it follows another remote (${remotes.join(', ')}) and has no origin.` };
+  if (!remotes) return { error: 'its remotes could not be read.' };
+  if (!remote) {
+    return remotes.length > 0 ? { error: 'it has a Git remote, but the export names none.' } : {};
   }
+  const shown = stripRemoteCredentials(remote);
+  const fetchUrls = gitLines(folder, ['remote', 'get-url', '--all', 'origin']);
+  const pushUrls = gitLines(folder, ['remote', 'get-url', '--push', '--all', 'origin']);
+  if (!fetchUrls?.length || !pushUrls?.length) {
+    return { error: `it has no origin; add ${shown} as origin yourself or choose another folder.` };
+  }
+  const foreign = [...fetchUrls, ...pushUrls].find((url) => !sameRemote(url, remote));
+  if (foreign) {
+    return { error: `its origin ${stripRemoteCredentials(foreign)} differs from the export remote ${shown}.` };
+  }
+
+  const branch = gitLines(folder, ['symbolic-ref', '--short', '-q', 'HEAD'])?.[0];
+  if (!branch) return { error: 'it has no checked-out branch.' };
+  const follows = gitLines(folder, ['config', `branch.${branch}.remote`])?.[0];
+  if (follows && follows !== 'origin') return { error: `its branch ${branch} follows the remote "${follows}".` };
   if (!remoteHasCommits) return {};
 
-  const branch = gitLines(folder, ['symbolic-ref', '--short', '-q', 'HEAD'])[0];
-  if (!branch) return { error: 'it has no checked-out branch.' };
-  const upstream = gitLines(folder, ['config', `branch.${branch}.remote`])[0];
-  if (upstream === 'origin') return {};
-  if (upstream) return { error: `its branch ${branch} follows the remote "${upstream}".` };
-
   const connected =
-    gitSync(['-C', folder, 'fetch', remote, branch]).ok &&
-    (gitSync(['-C', folder, 'merge-base', '--is-ancestor', 'HEAD', 'FETCH_HEAD']).ok ||
-      gitSync(['-C', folder, 'merge-base', '--is-ancestor', 'FETCH_HEAD', 'HEAD']).ok);
+    follows === 'origin' &&
+    (gitSync(['-C', folder, 'merge-base', '--is-ancestor', 'HEAD', '@{upstream}']).ok ||
+      gitSync(['-C', folder, 'merge-base', '--is-ancestor', '@{upstream}', 'HEAD']).ok);
   if (!connected) {
-    return { error: `its history does not connect to branch ${branch} of the remote; move the folder aside and import again.` };
+    return {
+      error: `its branch ${branch} cannot sync with ${shown} (no upstream on origin, or diverged); fix that or choose another folder.`,
+    };
   }
-  return { link: branch };
-}
-
-/** Adds the missing `origin` and upstream that `checkImportFolder` allowed, so `sync` works. */
-function linkImportFolder(folder: string, remote: string, branch?: string): string | null {
-  const steps: string[][] = [];
-  if (!gitLines(folder, ['remote']).includes('origin')) steps.push(['remote', 'add', 'origin', remote]);
-  if (branch) steps.push(['fetch', 'origin'], ['branch', `--set-upstream-to=origin/${branch}`, branch]);
-  for (const args of steps) {
-    const res = gitSync(['-C', folder, ...args]);
-    if (!res.ok) return res.stderr.trim() || `git ${args[0]} failed`;
-  }
-  return null;
+  return {};
 }
 
 export function planImportSettings(
@@ -305,6 +302,11 @@ export function applyImportSettings(
 
   // 1. Add missing spaces
   for (const sp of plan.toAdd) {
+    if (sp.remote?.startsWith('-')) {
+      errors.push(`Space "${sp.name}" was not imported: its remote is not a Git address.`);
+      skippedNames.add(sp.name);
+      continue;
+    }
     let submitMode = sp.submitMode || 'auto';
     if (!sp.isDefault && submitMode === 'pr' && !sp.remote) {
       submitMode = 'auto';
@@ -327,7 +329,7 @@ export function applyImportSettings(
     if (sp.isDefault || sp.name === 'personal') {
       let branch = 'main';
       if (sp.remote) {
-        const probe = gitSync(['ls-remote', sp.remote]);
+        const probe = gitSync(['ls-remote', '--', sp.remote]);
         if (!probe.ok) {
           errors.push(`Default space remote "${sp.remote}" could not be reached.`);
           skippedNames.add(sp.name);
@@ -335,22 +337,20 @@ export function applyImportSettings(
         }
         if (isGitRepo(folder)) {
           // 11 FR-14: an existing repository that passed the check is kept as it is.
-          const failed = linkImportFolder(folder, sp.remote, use.link);
-          if (failed) {
-            errors.push(`Could not link ${folder} to ${stripRemoteCredentials(sp.remote)}: ${failed}`);
-            skippedNames.add(sp.name);
-            continue;
-          }
           branch = getDefaultBranch(folder);
         } else if (probe.stdout.trim().length > 0) {
           fs.mkdirSync(path.dirname(folder), { recursive: true });
-          const cloned = gitSync(['clone', sp.remote, folder]);
+          const cloned = gitSync(['clone', '--', sp.remote, folder]);
           if (!cloned.ok) {
             errors.push(`Failed to clone default space from "${sp.remote}": ${cloned.stderr.trim()}`);
             skippedNames.add(sp.name);
             continue;
           }
           branch = getDefaultBranch(folder);
+        } else if (use.cloneOnly) {
+          errors.push(`Default space remote changed during import; run it again.`);
+          skippedNames.add(sp.name);
+          continue;
         } else {
           gitInitSoloRepo(folder, 'main');
           gitSync(['-C', folder, 'remote', 'add', 'origin', sp.remote]);
@@ -398,10 +398,6 @@ export function applyImportSettings(
         added.space.treeAutoUpdate = sp.treeAutoUpdate;
       }
       messages.push(...added.messages);
-      if (sp.remote && use.link) {
-        const failed = linkImportFolder(folder, sp.remote, use.link);
-        if (failed) warnings.push(`Space "${sp.name}": sync is not set up for ${folder}: ${failed}`);
-      }
     }
   }
 

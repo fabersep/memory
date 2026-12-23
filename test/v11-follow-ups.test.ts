@@ -130,7 +130,7 @@ test('SPC-153: import of the default space keeps an existing repository with the
   assert.equal(loadConfig(homeDir).spaces?.[0].path, folder);
 });
 
-test('SPC-161: import refuses a repository with other content and adds a missing origin to a memory repository', () => {
+test('SPC-161: import refuses a repository with other content', () => {
   const tmp = makeTempDir();
   const { homeDir, userHome } = freshHome(tmp);
   const remote = emptyBareRemote(tmp, 'r1');
@@ -146,15 +146,6 @@ test('SPC-161: import refuses a repository with other content and adds a missing
   assert.equal(refused.ok, false);
   assert.equal((loadConfig(homeDir).spaces ?? []).length, 0);
 
-  const mine = path.join(tmp, 'mine');
-  gitInitSoloRepo(mine);
-  const kept = applyImportSettings(loadConfig(homeDir), importFile(remote), {
-    homeDir,
-    userHome,
-    folderOverrides: { personal: mine },
-  });
-  assert.equal(kept.ok, true, kept.errors.join('\n'));
-  assert.equal(git(['-C', mine, 'remote', 'get-url', 'origin']), remote);
 });
 
 test('SPC-154: an imported project id in another case merges into the canonical id', () => {
@@ -164,6 +155,7 @@ test('SPC-154: an imported project id in another case merges into the canonical 
   assert.equal(runCli(['setup', personalDir], { homeDir, userHome }).status, 0);
   assert.equal(runCli(['space', 'add', 'acme', '--yes'], { homeDir, userHome }).status, 0);
   const cfg = loadConfig(homeDir);
+  cfg.projects = { 'github.com/org/app': { id: 'github.com/org/app', enabledSpaces: ['beta'], lastFolders: [] } };
   const res = applyImportSettings(
     cfg,
     {
@@ -213,6 +205,11 @@ test('SPC-156: import without a remote refuses a repository holding other conten
   const { res, spaces } = importInto(tmp, codeRepo(path.join(tmp, 'code')));
   assert.equal(res.ok, false);
   assert.equal(spaces.length, 0);
+
+  const linked = path.join(tmp, 'linked');
+  gitInitSoloRepo(linked);
+  git(['-C', linked, 'remote', 'add', 'origin', emptyBareRemote(tmp, 'r1')]);
+  assert.match(importInto(tmp, linked).res.errors.join('\n'), /the export names none/);
 });
 
 test('SPC-157: import refuses a repository that follows another remote or pushes elsewhere', () => {
@@ -233,24 +230,43 @@ test('SPC-157: import refuses a repository that follows another remote or pushes
   assert.equal(importInto(tmp, pushElsewhere, remote).res.ok, false);
 });
 
-test('SPC-158: import into an existing repository either leaves it able to sync or refuses it', () => {
+test('SPC-158: import keeps an existing repository only when it can already sync, and never changes it', () => {
   const tmp = makeTempDir();
   const { bareDir } = createBareRemoteWithMain(tmp);
+  const snapshot = (dir: string) =>
+    [
+      fs.readFileSync(path.join(dir, '.git', 'config'), 'utf8'),
+      git(['-C', dir, 'for-each-ref']),
+      String(fs.existsSync(path.join(dir, '.git', 'FETCH_HEAD'))),
+    ].join('\n');
+  const refusedUnchanged = (dir: string) => {
+    const before = snapshot(dir);
+    const { res, spaces } = importInto(tmp, dir, bareDir);
+    assert.equal(res.ok, false, dir);
+    assert.equal(spaces.length, 0);
+    assert.equal(snapshot(dir), before);
+  };
+  const clone = (name: string) => {
+    const dir = path.join(tmp, name);
+    git(['clone', bareDir, dir]);
+    return dir;
+  };
 
-  const unrelated = path.join(tmp, 'unrelated');
-  gitInitSoloRepo(unrelated);
-  commitMarkdownFile(unrelated, 'README.md', 'mine\n');
-  const refused = importInto(tmp, unrelated, bareDir);
-  assert.equal(refused.res.ok, false);
-  assert.match(refused.res.errors.join('\n'), /does not connect/);
-  assert.equal(git(['-C', unrelated, 'remote']), '');
+  const noOrigin = clone('no-origin');
+  git(['-C', noOrigin, 'remote', 'remove', 'origin']);
+  refusedUnchanged(noOrigin);
 
-  const copy = path.join(tmp, 'copy');
-  git(['clone', bareDir, copy]);
-  git(['-C', copy, 'remote', 'remove', 'origin']);
-  const { res, homeDir, userHome } = importInto(tmp, copy, bareDir);
+  const noUpstream = clone('no-upstream');
+  git(['-C', noUpstream, 'branch', '--unset-upstream']);
+  refusedUnchanged(noUpstream);
+
+  const elsewhere = clone('elsewhere');
+  git(['-C', elsewhere, 'remote', 'add', 'other', emptyBareRemote(tmp, 'r9')]);
+  git(['-C', elsewhere, 'config', 'branch.main.remote', 'other']);
+  refusedUnchanged(elsewhere);
+
+  const { res, homeDir, userHome } = importInto(tmp, clone('linked'), bareDir);
   assert.equal(res.ok, true, res.errors.join('\n'));
-  assert.equal(git(['-C', copy, 'rev-parse', '--abbrev-ref', '@{upstream}']), 'origin/main');
   const synced = runCli(['sync'], { homeDir, userHome });
   assert.equal(synced.status, 0, synced.stderr);
 });
@@ -283,6 +299,19 @@ test('SPC-160: settings are backed up once before old project ids are rewritten'
   saveConfig(loadConfig(homeDir), homeDir);
   saveConfig(loadConfig(homeDir), homeDir);
   assert.equal(fs.readFileSync(`${cfgPath}.pre-lowercase.bak`, 'utf8'), old);
+});
+
+test('SPC-162: import refuses a bare repository and a remote that looks like a command option', () => {
+  const tmp = makeTempDir();
+  const bare = emptyBareRemote(tmp, 'bare');
+  assert.match(importInto(tmp, bare).res.errors.join('\n'), /bare repository/);
+
+  const marker = path.join(tmp, 'ran');
+  const folder = path.join(tmp, 'plain');
+  const { res } = importInto(tmp, folder, `--upload-pack=touch ${marker}`);
+  assert.equal(res.ok, false);
+  assert.equal(fs.existsSync(marker), false);
+  assert.equal(fs.existsSync(folder), false);
 });
 
 test('CTI-212: built-in Codex models are ones the installed Codex CLI lists', () => {

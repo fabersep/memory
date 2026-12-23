@@ -3,7 +3,7 @@ id: feature.spaces.acceptance_criteria
 type: acceptance_criteria
 feature: spaces
 status: approved
-last_updated: 2026-12-07
+last_updated: 2026-12-24
 ---
 
 # FaberSEP Memory: Spaces — Acceptance Criteria (BDD)
@@ -50,6 +50,9 @@ last_updated: 2026-12-07
 | `SPC-97` | `FR-05` | Edge Case | No detected project returns empty with a reason | `Pending` |
 | `SPC-127` | `FR-05` | Edge Case | Roots from two repositories give no project | `Pending` |
 | `SPC-128` | `FR-05` | Happy Path | Credentials are not part of a project identity | `Pending` |
+| `SPC-150` | `FR-05` | Edge Case | Project identity ignores path case on GitHub and GitLab | `Pending` |
+| `SPC-151` | `FR-05` | Edge Case | Enables under an old mixed-case identity still apply | `Pending` |
+| `SPC-154` | `FR-05` | Edge Case | An imported mixed-case project identity merges into the lower-case one | `Pending` |
 | `SPC-26` | `FR-06` | Happy Path | A space is enabled from the numbered list | `Pending` |
 | `SPC-27` | `FR-06` | Happy Path | space enable writes the project index at once | `Pending` |
 | `SPC-28` | `FR-06` | Happy Path | Enables are not written into the project repository | `Pending` |
@@ -139,6 +142,8 @@ last_updated: 2026-12-07
 | `SPC-118` | `FR-14` | Happy Path | Export defaults to the home folder | `Pending` |
 | `SPC-135` | `FR-14` | Error Handling | Enables of a skipped space are not applied | `Pending` |
 | `SPC-136` | `FR-14` | Happy Path | A project with a local-path origin is not exported | `Pending` |
+| `SPC-152` | `FR-14` | Error Handling | Import refuses a default-space folder that is a repository with another origin | `Pending` |
+| `SPC-153` | `FR-14` | Happy Path | Import keeps a default-space repository with the same origin | `Pending` |
 | `SPC-75` | `FR-15` | Happy Path | The Spaces tab lists spaces with state | `Pending` |
 | `SPC-76` | `FR-15` | Happy Path | Selecting a space shows its entries | `Pending` |
 | `SPC-77` | `FR-15` | Happy Path | Projects page toggles a space | `Pending` |
@@ -805,6 +810,31 @@ last_updated: 2026-12-07
 - **GIVEN:** the user inside a project repository
 - **WHEN:** the user runs `faber-memory config export`
 - **THEN:** the file is written to the home folder and the project has no new file
+
+#### Scenario SPC-150: Project identity ignores path case on GitHub and GitLab
+- **GIVEN:** remotes `https://github.com/Org/App.git`, `git@github.com:org/app.git` and `https://git.example.com/Org/App.git`
+- **WHEN:** their project identities are computed
+- **THEN:** the first two are both `github.com/org/app`, and the third keeps its case
+
+#### Scenario SPC-151: Enables under an old mixed-case identity still apply
+- **GIVEN:** a configuration with acme enabled under `github.com/Org/App` and another entry under `github.com/org/app`
+- **WHEN:** the configuration is read and the user runs `faber-memory space` in a clone whose origin is `https://github.com/ORG/App.git`
+- **THEN:** one project `github.com/org/app` holds the enables of both entries, and acme is shown as on
+
+#### Scenario SPC-154: An imported mixed-case project identity merges into the lower-case one
+- **GIVEN:** an export that enables acme in `github.com/Org/App`
+- **WHEN:** the user imports it
+- **THEN:** the enable is stored under `github.com/org/app`
+
+#### Scenario SPC-152: Import refuses a default-space folder that is a repository with another origin
+- **GIVEN:** the default space's folder already is a Git repository whose `origin` differs from the export's remote
+- **WHEN:** the user imports
+- **THEN:** import reports an error for the default space, the repository and its `origin` are untouched, and no default space is configured
+
+#### Scenario SPC-153: Import keeps a default-space repository with the same origin
+- **GIVEN:** the default space's folder already is a Git repository whose `origin` is the export's remote
+- **WHEN:** the user imports
+- **THEN:** the repository is kept as it is and becomes the default space
 
 #### Scenario SPC-135: Enables of a skipped space are not applied
 - **GIVEN:** a local acme with remote X and an export naming acme with remote Y and acme enabled in project P

@@ -57,8 +57,8 @@ export const BUILTIN_CLIENTS: readonly ClientDefinition[] = [
     promptMode: 'stdin',
     outputFormat: 'text',
     models: [
-      { id: 'gpt-5.1-codex-mini', label: 'Codex Mini', cheapest: true },
-      { id: 'gpt-5.1-codex', label: 'Codex' },
+      { id: 'gpt-6-luna', label: 'GPT-6 Luna', cheapest: true },
+      { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol' },
     ],
     builtIn: true,
   },

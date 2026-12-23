@@ -3,7 +3,7 @@ id: feature.spaces.prd
 type: prd
 feature: spaces
 status: approved
-last_updated: 2026-12-07
+last_updated: 2026-12-24
 ---
 
 # FaberSEP Memory: Spaces — Product Requirements Document (PRD)
@@ -102,7 +102,7 @@ last_updated: 2026-12-07
 ### FR-05: Project identity
 - A project is the Git repository that contains the current working directory. For the MCP tools the folder is, in order: the root the engine reports through MCP when all reported roots inside Git repositories belong to one repository, else the server's working directory. When the reported roots belong to more than one repository, no project is detected. DEP-05 records how each engine reports its folders. A `.faber/memory/` folder is not needed to be a project.
 - When no project can be found, the tools behave as outside a Git repository, and a request for the project index (FR-08) returns an empty index with the reason "no project detected".
-- It is identified by the URL of its `origin` remote (or, without `origin`, its first remote), normalised so that the HTTPS and SSH forms and a trailing `.git` give the same identity, with any user name, password or token removed. A remote that is a local path or `file:` URL counts as no remote. So the same project is recognised in another folder and after a fresh clone.
+- It is identified by the URL of its `origin` remote (or, without `origin`, its first remote), normalised so that the HTTPS and SSH forms and a trailing `.git` give the same identity, with any user name, password or token removed. A remote that is a local path or `file:` URL counts as no remote. So the same project is recognised in another folder and after a fresh clone. *Amended 2026-12-24 (pending owner approval):* on hosts whose repository paths are case-insensitive (`github.com`, `gitlab.com`) the path is lower-cased, so `github.com/Org/App` and `github.com/org/app` are one project; other hosts keep the path as written. Enables stored under an older mixed-case identity are re-keyed to the lower-case identity when the configuration is read (entries that collapse onto one identity are merged, path-identified projects are left alone), and an import accepts either form.
 - A repository without any remote is identified by its absolute path; `doctor` notes that its enables will not survive a move or another machine.
 - Outside a Git repository there is no project: only the default space and spaces on everywhere are active.
 - The machine remembers the local folders where each project was last seen, so later commands can refresh that project's index files.
@@ -177,7 +177,7 @@ Placement was checked with the engines' current versions on 2026-12-04 (DEP-01).
 - `faber-memory config export [file]` writes the portable settings to a JSON file (default `faber-memory-settings.json` in the user's home folder, so it does not land inside a project repository by accident): the space list (name, remote, submit mode, read-only, activation), per-project enables keyed by project identity, the budgets, the tree preferences (client, model, auto-update), and the default space's remote.
 - It never writes local folders, credentials, tokens, metrics, locks, history backups, installed engines or proposals. In particular: projects identified by path (FR-05, including those whose remote is a local path) and their enables are left out (they stay on this machine); a remote that is a local path or `file:` URL is left out (the space is exported without a remote and reported); user names, passwords and tokens embedded in a remote URL are removed before writing.
 - `faber-memory config import <file>` shows what it will add or change and asks for confirmation (`--yes` skips it). For each space not yet on this machine it asks the folder (Enter takes the default of FR-03) and clones it; then it applies enables, budgets and preferences, compiles, and refreshes project indexes for projects found under remembered folders (none on a new machine; they are written the first time `space` or `compile` runs inside the project).
-- An existing space with the same name and the same remote is kept; with a different remote, import stops for that space and reports it, and the project enables that name it are not applied. A `pr` space without a remote is imported as `auto` with a warning. A tree client that is not installed is kept as a preference with a warning.
+- An existing space with the same name and the same remote is kept; with a different remote, import stops for that space and reports it, and the project enables that name it are not applied. A `pr` space without a remote is imported as `auto` with a warning. A tree client that is not installed is kept as a preference with a warning. *Amended 2026-12-24 (pending owner approval):* for the default space, when its folder already is a Git repository, import keeps it as it is (it never re-initialises it) and only when it holds nothing but memory (or is empty) and its `origin` is the export's remote, or it has no `origin` (the remote is then added); with a different `origin` or another repository's content, import stops for that space with an error naming the folder and its enables are not applied.
 - The export file may name company repositories; the export command says so.
 
 ### FR-15: Web UI

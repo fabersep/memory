@@ -15,6 +15,7 @@ import {
   MIN_LEAF_BUDGET,
   MIN_TREE_BUDGET,
   MIN_TREE_INPUT_CAP,
+  ProjectConfig,
   UserConfig,
 } from './types.js';
 import { mergeClientDefinitions, validateClientDefinition } from './summary-tree/clients.js';
@@ -85,6 +86,41 @@ export function defaultConfig(): UserConfig {
   };
 }
 
+/** Hosts whose repository paths are case-insensitive (11 FR-05): the project id is lower-cased. */
+export const CASE_INSENSITIVE_HOSTS = new Set(['github.com', 'gitlab.com']);
+
+/** Project id for a normalized `host/path` remote: lower-cases the path on case-insensitive hosts. */
+export function canonicalProjectId(id: string): string {
+  const slash = id.indexOf('/');
+  if (slash <= 0) return id;
+  const host = id.slice(0, slash).toLowerCase();
+  return CASE_INSENSITIVE_HOSTS.has(host) ? `${host}/${id.slice(slash + 1).toLowerCase()}` : id;
+}
+
+/**
+ * 11 FR-05: re-keys remote-based project entries stored under an older, case-sensitive id to the
+ * canonical lower-case id and merges entries that collapse onto the same id. Path-based ids are
+ * left alone. Returns true when a key changed.
+ */
+export function migrateProjectIds(
+  projects: Record<string, ProjectConfig>,
+): { projects: Record<string, ProjectConfig>; changed: boolean } {
+  const out: Record<string, ProjectConfig> = {};
+  let changed = false;
+  for (const [key, proj] of Object.entries(projects)) {
+    const id = proj.isPathBased ? key : canonicalProjectId(key);
+    if (id !== key) changed = true;
+    const prev = out[id];
+    if (!prev) {
+      out[id] = { ...proj, id, enabledSpaces: [...proj.enabledSpaces], lastFolders: [...proj.lastFolders] };
+    } else {
+      prev.enabledSpaces = [...new Set([...prev.enabledSpaces, ...proj.enabledSpaces])].sort();
+      prev.lastFolders = [...new Set([...prev.lastFolders, ...proj.lastFolders])];
+    }
+  }
+  return { projects: out, changed };
+}
+
 export function loadConfig(homeDir = getHomeDir()): UserConfig {
   const cfgPath = getConfigPath(homeDir);
   if (!fs.existsSync(cfgPath)) {
@@ -106,7 +142,9 @@ export function loadConfig(homeDir = getHomeDir()): UserConfig {
     ...(raw.history !== undefined ? { history: raw.history } : {}),
     roots: raw.roots || {},
     ...(Array.isArray(raw.spaces) ? { spaces: raw.spaces } : {}),
-    ...(raw.projects && typeof raw.projects === 'object' ? { projects: raw.projects } : {}),
+    ...(raw.projects && typeof raw.projects === 'object'
+      ? { projects: migrateProjectIds(raw.projects).projects }
+      : {}),
     ...(raw.tree && typeof raw.tree === 'object' ? { tree: raw.tree } : {}),
     ...(raw.treeBudget !== undefined ? { treeBudget: raw.treeBudget as number } : {}),
     ...(raw.leafBudget !== undefined ? { leafBudget: raw.leafBudget as number } : {}),

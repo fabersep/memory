@@ -4,6 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { compileGlobalL0 } from './compiler.js';
 import {
+  canonicalProjectId,
   generateUuid,
   getDefaultPersonalPath,
   getDefaultSpacePath,
@@ -18,6 +19,7 @@ import {
   getSpaces,
   isDefaultSpace,
   isLocalRemoteUrl,
+  isMemoryRepoOrEmpty,
   normalizeRemoteForIdentity,
   stripRemoteCredentials,
 } from './spaces.js';
@@ -247,7 +249,32 @@ export function applyImportSettings(
           skippedNames.add(sp.name);
           continue;
         }
-        if (probe.stdout.trim().length > 0 && !isGitRepo(folder)) {
+        if (isGitRepo(folder)) {
+          // 11 FR-14: an existing repository is kept as it is, and only when it is this space's own.
+          const check = isMemoryRepoOrEmpty(folder);
+          if (!check.ok) {
+            errors.push(`Default space folder ${folder}: ${check.reason || 'it holds another repository.'}`);
+            skippedNames.add(sp.name);
+            continue;
+          }
+          const origin = getRemoteUrl(folder, 'origin');
+          if (origin && !sameRemote(origin, sp.remote)) {
+            errors.push(
+              `Default space folder ${folder} already is a repository with origin ${stripRemoteCredentials(origin)}, which differs from the export remote ${stripRemoteCredentials(sp.remote)}.`,
+            );
+            skippedNames.add(sp.name);
+            continue;
+          }
+          if (!origin) {
+            const added = gitSync(['-C', folder, 'remote', 'add', 'origin', sp.remote]);
+            if (!added.ok) {
+              errors.push(`Could not set origin of ${folder} to ${stripRemoteCredentials(sp.remote)}: ${added.stderr.trim()}`);
+              skippedNames.add(sp.name);
+              continue;
+            }
+          }
+          branch = getDefaultBranch(folder);
+        } else if (probe.stdout.trim().length > 0) {
           fs.mkdirSync(path.dirname(folder), { recursive: true });
           const cloned = gitSync(['clone', sp.remote, folder]);
           if (!cloned.ok) {
@@ -343,7 +370,8 @@ export function applyImportSettings(
 
   // 4. Apply project enables (excluding skipped spaces — SPC-135)
   if (!config.projects) config.projects = {};
-  for (const [projId, proj] of Object.entries(incoming.projects || {})) {
+  for (const [rawProjId, proj] of Object.entries(incoming.projects || {})) {
+    const projId = canonicalProjectId(rawProjId);
     const validSpaces = proj.enabledSpaces.filter((s) => !skippedNames.has(s));
     if (validSpaces.length === 0) continue;
     const existingProj = config.projects[projId];

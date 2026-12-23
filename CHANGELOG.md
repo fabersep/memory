@@ -2,6 +2,13 @@
 
 All notable changes to `@fabersep/memory`. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.13.0](https://github.com/fabersep/memory/compare/v0.12.0...v0.13.0) (2026-12-17)
+
+
+### Features
+
+* layered index guidance in the startup index and MCP instructions ([#76](https://github.com/fabersep/memory/issues/76)) ([19308d8](https://github.com/fabersep/memory/commit/19308d8d4eb961553895dd89f0c28e9274c8f9a5))
+
 ## [0.12.0](https://github.com/fabersep/memory/compare/v0.11.0...v0.12.0) (2026-12-08)
 
 

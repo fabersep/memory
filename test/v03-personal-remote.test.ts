@@ -547,3 +547,23 @@ test('PR-04: the manual steps quote a branch name a shell would interpret', () =
   assert.match(res.stderr, /git merge --allow-unrelated-histories 'origin\/x;\$\(id\)'/);
   assert.match(res.stderr, /git push -u origin 'HEAD:x;\$\(id\)'/);
 });
+
+test('PR-04: interactive init refuses a nested folder when the remote comes from the prompt', () => {
+  const tmp = makeTempDir('v03-pr04h-');
+  const bare = seededRemote(tmp);
+  const project = path.join(tmp, 'project');
+  git(['init', '-q', '-b', 'main', project]);
+  fs.writeFileSync(path.join(project, 'staged.txt'), 'staged\n');
+  git(['-C', project, 'add', 'staged.txt']);
+  const notes = path.join(project, 'notes');
+
+  const res = runCli(['init'], {
+    homeDir: path.join(tmp, 'home'),
+    input: `${notes}\n${bare}\n`,
+    env: { FABER_MEMORY_ASSUME_TTY: '1' },
+  });
+  assert.equal(res.status, 1, res.stdout);
+  assert.match(res.stderr, /inside another Git repository/);
+  assert.equal(git(['-C', project, 'for-each-ref']), '');
+  assert.equal(fs.existsSync(notes), false);
+});

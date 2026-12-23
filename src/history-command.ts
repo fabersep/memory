@@ -64,7 +64,7 @@ export async function runHistoryCommand(
   home: string,
   prompt: (question: string) => Promise<string>,
 ): Promise<number> {
-  if (flags.help) {
+  if (flags.help || args.includes('-h')) {
     console.log(
       'faber-memory history [engine] [--show <n> | --diff <n> | --accept | --clear [--yes]] [--json]\n' +
         'faber-memory restore <engine> [--version <n>] [--yes]\n' +

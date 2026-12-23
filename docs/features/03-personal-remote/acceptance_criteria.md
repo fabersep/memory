@@ -3,7 +3,7 @@ id: feature.personal-remote.acceptance_criteria
 type: acceptance_criteria
 feature: personal-remote
 status: approved
-last_updated: 2026-11-29
+last_updated: 2026-12-24
 ---
 
 # FaberSEP Memory v0.3: Personal Remote — Acceptance Criteria (BDD)

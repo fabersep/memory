@@ -375,10 +375,10 @@ test('PR-16: --help on any command prints help and changes nothing', () => {
   const tmp = makeTempDir('v03-pr16-');
   const homeDir = path.join(tmp, 'home');
   const personal = path.join(tmp, 'personal');
-  for (const args of [['setup', personal, '--help'], ['setup', '-h'], ['remote', '--help'], ['init', '--help']]) {
+  for (const args of [['setup', personal, '--help'], ['setup', '-h'], ['remote', '--help'], ['init', '--help'], ['history', '-h'], ['restore', '-h']]) {
     const res = runCli(args, { homeDir });
     assert.equal(res.status, 0, res.stderr);
-    assert.match(res.stdout, /Commands:/);
+    assert.match(res.stdout, /Commands:|faber-memory history/);
   }
   assert.equal(fs.existsSync(personal), false);
   assert.equal(fs.existsSync(path.join(homeDir, 'config.json')), false);

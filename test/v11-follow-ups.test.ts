@@ -338,6 +338,22 @@ test('SPC-162: import refuses a bare repository and a remote that looks like a c
   assert.equal(fs.existsSync(marker), false);
 });
 
+test('SPC-162: adding a space never hands an option-like remote to Git as an option', () => {
+  const tmp = makeTempDir();
+  const { homeDir, userHome } = freshHome(tmp);
+  const here = path.join(tmp, 'here');
+  git(['clone', emptyBareRemote(tmp, 'r1'), here]);
+  const marker = path.join(tmp, 'ran');
+  // git takes --upload-pack only if it reads the address as an option and then uses the folder's origin
+  const added = runCli(['space', 'add', 'acme', `--remote=--upload-pack=touch ${marker};`, '--yes'], {
+    homeDir,
+    userHome,
+    cwd: here,
+  });
+  assert.notEqual(added.status, 0);
+  assert.equal(fs.existsSync(marker), false);
+});
+
 test('CTI-212: built-in Codex models are ones the installed Codex CLI lists', () => {
   const codex = BUILTIN_CLIENTS.find((c) => c.name === 'codex')!;
   const ids = codex.models!.map((m) => m.id);

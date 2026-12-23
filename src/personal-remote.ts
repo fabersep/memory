@@ -232,9 +232,36 @@ function entryFiles(repoDir: string, ref: string): string[] | null {
 // A new root never held a file (a README aside). One that did, even if deleted since, is not
 // taken over, so its history is never pushed by the takeover. Unreadable history counts as content.
 function hasOwnContent(repoDir: string): boolean {
-  const res = gitSync(['-C', repoDir, 'log', '-m', '-z', '--format=', '--name-only', 'HEAD']);
+  // Explicit flags: user settings such as log.showRoot=false must not hide a commit's files.
+  const res = gitSync([
+    '-C', repoDir, 'log', '--root', '--diff-merges=separate', '--no-renames', '-z', '--format=', '--name-only', 'HEAD',
+  ]);
   if (!res.ok) return true;
   return res.stdout.split(/[\0\n]+/).some((f) => f !== '' && !isReadme(f));
+}
+
+// True when `dir` (which may not exist yet) lies inside another repository instead of being its own.
+export function isInsideOtherRepo(dir: string): boolean {
+  let existing = path.resolve(dir);
+  while (!fs.existsSync(existing) && path.dirname(existing) !== existing) existing = path.dirname(existing);
+  const res = gitSync(['-C', existing, 'rev-parse', '--show-prefix']);
+  if (!res.ok) return false;
+  return existing !== path.resolve(dir) || res.stdout.trim() !== '';
+}
+
+export const nestedRootError = (dir: string) =>
+  `${dir} is inside another Git repository; use a folder of its own for personal memory (or run git init in it first).`;
+
+// Git overwrites ignored files on merge and rebase without asking. Null when this cannot be checked.
+function ignoredInTheWay(repoDir: string, ref: string): string[] | null {
+  const ignored = gitSync(['-C', repoDir, 'ls-files', '-z', '--others', '--ignored', '--exclude-standard']);
+  const incoming = gitSync(['-C', repoDir, 'ls-tree', '-r', '-z', '--name-only', ref]);
+  if (!ignored.ok || !incoming.ok) return null;
+  const theirs = incoming.stdout.toLowerCase().split('\0').filter(Boolean);
+  return ignored.stdout.split('\0').filter((mine) => {
+    const m = mine.toLowerCase();
+    return m !== '' && theirs.some((t) => t === m || t.startsWith(`${m}/`) || m.startsWith(`${t}/`));
+  });
 }
 
 export async function addPersonalRemote(
@@ -251,9 +278,7 @@ export async function addPersonalRemote(
     return { ok: false, messages, errors: ['The personal root already has an origin; run faber-memory remote remove first.'] };
   }
   // Inside another repository, linking would push that whole repository to the memory remote.
-  if (gitSync(['-C', root.path, 'rev-parse', '--show-prefix']).stdout.trim()) {
-    return { ok: false, messages, errors: [`${root.path} is inside another Git repository; use a folder of its own for personal memory.`] };
-  }
+  if (isInsideOtherRepo(root.path)) return { ok: false, messages, errors: [nestedRootError(root.path)] };
   if (isDirty(root.path)) {
     return { ok: false, messages, errors: [`The personal root has uncommitted edits in ${root.path}; commit or remove them first.`] };
   }
@@ -289,8 +314,10 @@ export async function addPersonalRemote(
 
   // The remote's memory may live on another branch than the local one (for example `master`).
   let branch = localBranch;
-  const remoteBranches = gitSync(['-C', root.path, 'for-each-ref', '--format=%(refname)', 'refs/remotes/origin/'])
-    .stdout.split('\n')
+  const listed = gitSync(['-C', root.path, 'for-each-ref', '--format=%(refname)', 'refs/remotes/origin/']);
+  if (!listed.ok) return undo(`Could not list the remote's branches: ${firstLine(listed.stderr)}`);
+  const remoteBranches = listed.stdout
+    .split('\n')
     .map((r) => r.trim().replace('refs/remotes/origin/', ''))
     .filter((r) => r && r !== 'HEAD');
   if (remoteBranches.length > 0) {
@@ -311,6 +338,8 @@ export async function addPersonalRemote(
           'Set the default branch on the Git host, then run faber-memory remote add again.',
       );
     }
+    // The name is printed inside a shell command in the manual steps.
+    if (!/^[\p{L}\p{N}._/-]+$/u.test(theirs)) return undo(`Unsupported characters in the remote branch name ${JSON.stringify(theirs)}.`);
     if (theirs !== localBranch) {
       if (!ownContent) {
         const rename = gitSync(['-C', root.path, 'branch', '-m', theirs]);
@@ -328,6 +357,11 @@ export async function addPersonalRemote(
   const remoteHasBranch = gitSync(['-C', root.path, 'rev-parse', '--verify', '--quiet', remoteRef]).ok;
 
   if (remoteHasBranch) {
+    const blocked = ignoredInTheWay(root.path, remoteRef);
+    if (!blocked) return undo('Could not check for ignored files.');
+    if (blocked.length > 0) {
+      return undo(`Ignored files in ${root.path} would be overwritten: ${blocked.join(', ')}. Move them, then run again.`);
+    }
     const base = gitSync(['-C', root.path, 'merge-base', 'HEAD', remoteRef]);
     if (base.ok && base.stdout.trim()) {
       const rebase = gitSync(['-C', root.path, 'rebase', remoteRef]);

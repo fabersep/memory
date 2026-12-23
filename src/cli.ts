@@ -103,6 +103,8 @@ import { loadAllScopes, loadSpaceFromHead, resolveProjectRoot } from './store.js
 import { syncAllRoots } from './sync.js';
 import {
   addPersonalRemote,
+  isInsideOtherRepo,
+  nestedRootError,
   checkRepoVisibility,
   DEFAULT_READ_ONLY_PATH,
   getAheadInfo,
@@ -278,6 +280,13 @@ async function main(): Promise<number> {
   const { positional, flags } = parseFlags(argv.slice(1));
   const homeDir = getHomeDir();
 
+  if (argv.slice(1).includes('-h')) flags.help = true; // also when -h was read as an option's value
+  // Every command prints help instead of running when asked for it; history and restore print their own.
+  if (flags.help && cmd !== 'history' && cmd !== 'restore') {
+    printHelp();
+    return 0;
+  }
+
   if (cmd === '--version' || cmd === '-v' || cmd === 'version') {
     console.log(getPackageVersion());
     return 0;
@@ -289,11 +298,6 @@ async function main(): Promise<number> {
   }
 
   if (cmd === 'history' || cmd === 'restore') return runHistoryCommand(cmd, positional, flags, homeDir, promptLine);
-  // Every other command prints the help instead of running when asked for help.
-  if (flags.help || argv.slice(1).includes('-h')) {
-    printHelp();
-    return 0;
-  }
   if (cmd === 'tree') {
     return runTreeCommand(positional, flags, homeDir, promptLine, isInteractive());
   }
@@ -400,6 +404,11 @@ async function main(): Promise<number> {
         : positional[0]
           ? path.resolve(positional[0])
           : configuredPath || getDefaultPersonalPath();
+    // Refuse before anything is created or committed in the surrounding repository.
+    if (typeof flags.remote === 'string' && isInsideOtherRepo(personalPath)) {
+      printErrorWithHelp(nestedRootError(personalPath));
+      return 1;
+    }
     createPersonalRoot(config, personalPath, homeDir);
     console.log(
       c.green(

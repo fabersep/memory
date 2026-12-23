@@ -375,7 +375,7 @@ test('PR-16: --help on any command prints help and changes nothing', () => {
   const tmp = makeTempDir('v03-pr16-');
   const homeDir = path.join(tmp, 'home');
   const personal = path.join(tmp, 'personal');
-  for (const args of [['setup', personal, '--help'], ['setup', '-h'], ['remote', '--help'], ['init', '--help'], ['history', '-h'], ['restore', '-h']]) {
+  for (const args of [['setup', personal, '--help'], ['setup', '-h'], ['version', '--help'], ['history', '--show', '-h'], ['remote', '--help'], ['init', '--help'], ['history', '-h'], ['restore', '-h']]) {
     const res = runCli(args, { homeDir });
     assert.equal(res.status, 0, res.stderr);
     assert.match(res.stdout, /Commands:|faber-memory history/);
@@ -472,4 +472,54 @@ test('PR-04: a folder inside another repository is not taken over', () => {
   assert.match(res.stderr, /inside another Git repository/);
   assert.equal(refs(bare), before);
   assert.equal(git(['-C', project, 'remote']), '');
+});
+
+test('PR-04: log.showRoot=false does not make a root with entries look new', () => {
+  const tmp = makeTempDir('v03-pr04d-');
+  const bare = seededRemote(tmp);
+  const personal = path.join(tmp, 'personal');
+  git(['init', '-q', '-b', 'main', personal]);
+  commitMarkdownFile(personal, 'mine.md', ENTRY('Mine'));
+  const gitConfig = path.join(tmp, 'gitconfig');
+  fs.writeFileSync(gitConfig, '[log]\n\tshowRoot = false\n');
+  const before = refs(bare);
+
+  const res = runCli(['setup', personal, '--remote', bare], {
+    homeDir: path.join(tmp, 'home'),
+    env: { GIT_CONFIG_GLOBAL: gitConfig },
+  });
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /unrelated history/);
+  assert.equal(refs(bare), before);
+});
+
+test('PR-04: nothing is committed in a surrounding repository that has no commit yet', () => {
+  const tmp = makeTempDir('v03-pr04e-');
+  const bare = seededRemote(tmp);
+  const project = path.join(tmp, 'project');
+  git(['init', '-q', '-b', 'main', project]);
+  fs.writeFileSync(path.join(project, 'staged.txt'), 'staged\n');
+  git(['-C', project, 'add', 'staged.txt']);
+
+  const res = runCli(['setup', path.join(project, 'notes'), '--remote', bare], { homeDir: path.join(tmp, 'home') });
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /inside another Git repository/);
+  assert.equal(git(['-C', project, 'for-each-ref']), '');
+  assert.equal(fs.existsSync(path.join(project, 'notes')), false);
+});
+
+test('PR-04: an ignored file that the join would overwrite stops it', () => {
+  const tmp = makeTempDir('v03-pr04f-');
+  const bare = seededRemote(tmp);
+  const { homeDir, personal } = initPersonal(tmp);
+  fs.appendFileSync(path.join(personal, '.git', 'info', 'exclude'), 'first.md\n');
+  fs.writeFileSync(path.join(personal, 'first.md'), 'my bytes\n');
+  const before = refs(bare);
+
+  const res = runCli(['remote', 'add', bare], { homeDir });
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /would be overwritten: first\.md/);
+  assert.equal(fs.readFileSync(path.join(personal, 'first.md'), 'utf8'), 'my bytes\n');
+  assert.equal(refs(bare), before);
+  assert.equal(git(['-C', personal, 'remote']), '');
 });

@@ -63,6 +63,7 @@ In `v0.1` the personal root commits locally only ("allows adding a remote later"
   - remote holds memory entries with an unrelated history and the local root is not new, even if its entries were deleted since: stops without changing the root and prints how to merge by hand.
 - When the remote's default branch is not the local branch: a new root switches to the remote's default branch; a root that is not new stops with the manual steps if the remote lacks its branch and the default branch holds entries. A remote with several branches, none of them the default or the local one, stops.
 - A personal root that is a subfolder of another Git repository is not linked: that would push the whole repository.
+- Linking stops, naming the files, when it would overwrite a file that Git ignores in the root.
 - `setup --remote <url>` without a path links the already configured personal root, or the default path when none is configured.
 - `faber-memory <command> --help` (or `-h`) prints the help and never runs the command, for every command.
 - **Visibility check:** for `github.com` and `gitlab.com` URLs it asks the host's public API without credentials whether the repository is publicly readable. If it is, it refuses with "this repository is public: anyone can read your personal memory" unless `--allow-public` is given. When the host is unknown or the check cannot run (offline, rate limit), it prints one line saying visibility was not checked and goes on.

@@ -2,8 +2,8 @@
 id: feature.instruction-file-history.acceptance_criteria
 type: acceptance_criteria
 feature: instruction-file-history
-status: approved
-last_updated: 2026-12-04
+status: draft
+last_updated: 2026-12-24
 ---
 
 # FaberSEP Memory: Instruction-File History — Acceptance Criteria (BDD)
@@ -90,6 +90,11 @@ last_updated: 2026-12-04
 | `IFH-72` | `FR-03` | Error Handling | Abandoned coordination recovers after PID reuse | `Planned` |
 | `IFH-73` | `FR-03` | Error Handling | Aliases coordinate one history | `Planned` |
 | `IFH-74` | `FR-03` | Error Handling | A waiting session cannot displace a live writer | `Planned` |
+| `IFH-75` | `FR-01`, `FR-02` | Happy Path | Server start stores a first version of `~/.codex/AGENTS.md` and `history` lists `codex` | `Planned` |
+| `IFH-76` | `FR-04` | Happy Path | A Codex file overwritten without its managed block warns at start and in `doctor` with `faber-memory restore codex` | `Planned` |
+| `IFH-77` | `FR-04` | Edge Case | A recompile that shrinks the inlined index below half is not damage, and a later outside overwrite still is | `Planned` |
+| `IFH-78` | `FR-02`, `FR-05`, `FR-06` | Happy Path | `init` and `init --undo` for Codex store versions; `restore codex`, `--accept` and `--clear` work | `Planned` |
+| `IFH-79` | `FR-07` | Happy Path | README, how-it-works and guide no longer say Codex is not covered | `Planned` |
 
 ---
 
@@ -478,3 +483,30 @@ last_updated: 2026-12-04
 - **GIVEN:** a live writer is paused after reading the instruction file and the user then saves distinct bytes B
 - **WHEN:** a second server starts and its wait limit expires while the first writer is still paused
 - **THEN:** before the first writer resumes, no version containing B has appeared in history
+
+### Group D: Codex instruction file (amendment 2026-12-24)
+
+#### Scenario IFH-75: Server start stores a Codex version
+- **GIVEN:** a home with `.codex/AGENTS.md` and no history
+- **WHEN:** the MCP server starts and then `faber-memory history` runs
+- **THEN:** one version of the Codex file is stored and the overview lists `codex` with its path
+
+#### Scenario IFH-76: A damaged Codex file is reported
+- **GIVEN:** a stored baseline of `.codex/AGENTS.md` holding the managed block and a live file overwritten without it
+- **WHEN:** the MCP server starts, and separately `doctor` runs
+- **THEN:** the `initialize` instructions and the `doctor` wiring check name the file and `faber-memory restore codex`, and `doctor` reports `FAIL`
+
+#### Scenario IFH-77: A recompile is not damage
+- **GIVEN:** a Codex file whose managed block holds a large inlined index, tracked with a baseline, and a compile that produces an index less than half that size
+- **WHEN:** `compile` rewrites the block and the MCP server then starts
+- **THEN:** no damage warning appears, and a later overwrite by another writer that removes the block is reported as damaged
+
+#### Scenario IFH-78: Wiring, restore, accept and clear work for Codex
+- **GIVEN:** a Codex file holding the user's own rules
+- **WHEN:** `init --engine codex` runs, then `init --undo --engine codex`, then `restore codex --yes`, `history codex --accept` and `history codex --clear --yes` run in turn
+- **THEN:** versions with triggers `init` and `init-undo` exist, restore writes the baseline back to `.codex/AGENTS.md`, accept clears a warning without changing the file, and clear removes every Codex version
+
+#### Scenario IFH-79: Docs cover Codex
+- **GIVEN:** `README.md`, `docs/how-it-works.md` and `docs/guide.md`
+- **WHEN:** they are read
+- **THEN:** each tracked-files statement names `~/.codex/AGENTS.md`, and none says Codex is not covered

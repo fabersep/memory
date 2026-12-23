@@ -2,13 +2,13 @@
 id: feature.instruction-file-history.prd
 type: prd
 feature: instruction-file-history
-status: approved
-last_updated: 2026-12-17
+status: draft
+last_updated: 2026-12-24
 ---
 
 # FaberSEP Memory: Instruction-File History — Product Requirements Document (PRD)
 
-> **Approved 2026-12-04.** **Purpose:** Keeps the last versions of every global instruction file FaberSEP Memory wires into an engine (`~/.claude/CLAUDE.md`, `~/.gemini/GEMINI.md`), warns when such a file is damaged, and restores any kept version with one command (**WHAT** and **WHY**). Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md) (`IFH-` prefix).
+> **Approved 2026-12-04.** **Purpose:** Keeps the last versions of every global instruction file FaberSEP Memory wires into an engine (`~/.claude/CLAUDE.md`, `~/.gemini/GEMINI.md`, `~/.codex/AGENTS.md`), warns when such a file is damaged, and restores any kept version with one command (**WHAT** and **WHY**). Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md) (`IFH-` prefix).
 >
 > This feature amends `01-core-memory` (MCP server start and `initialize` response), `02-metrics-and-stats` (`doctor` wiring check), and `init` / `init --undo` / `reset`. Where this document and those specs differ, this document wins for the cases it names.
 
@@ -55,7 +55,7 @@ last_updated: 2026-12-17
 ## 4. Functional Requirements
 
 ### FR-01: Which files are tracked
-- Tracked files are the user-level instruction files of the engines whose `init` wiring writes one: today `claude-code` (`~/.claude/CLAUDE.md`) and `antigravity` (`~/.gemini/GEMINI.md`), under the user home (`FABER_USER_HOME` respected). Engines that are wired through MCP only (`claude-desktop`, `cursor`) have no tracked file. Codex wiring is supported by init, but its instruction file is outside this feature’s approved scope.
+- Tracked files are the user-level instruction files of the engines whose `init` wiring writes one: today `claude-code` (`~/.claude/CLAUDE.md`), `antigravity` (`~/.gemini/GEMINI.md`) and `codex` (`~/.codex/AGENTS.md`), under the user home (`FABER_USER_HOME` respected). Engines that are wired through MCP only (`claude-desktop`, `cursor`) have no tracked file. The Codex path is the one `init` writes (`~/.codex/AGENTS.md` under the user home); the tool does not read `CODEX_HOME`, so a relocated Codex home is not tracked (amendment 2026-12-24; earlier text left Codex out of scope).
 - A file is tracked whether or not it holds the managed block today. A file that has never existed is not tracked until it appears.
 - `history` and `restore` on an engine without a tracked file exit non-zero with a message that lists the engines that have one.
 
@@ -68,7 +68,7 @@ last_updated: 2026-12-17
 - A delayed init must preserve any user edit made after it prepared its changes, including when history coordination fails.
 
 ### FR-03: Where and how many
-- Versions live in the state directory under `state/history/<engine>/`, one file per version, with filenames that preserve monotonic order and distinguish deletion markers from existing empty files, alongside a small per-engine list of time, size, content hash, managed-block present yes/no, trigger (`server-start`, `init`, `init-undo`, `restore`, `accept`), and a separate small baseline marker recording which version is the active baseline (so baseline identity — including an accepted deletion — survives an unreadable list).
+- Versions live in the state directory under `state/history/<engine>/`, one file per version, with filenames that preserve monotonic order and distinguish deletion markers from existing empty files, alongside a small per-engine list of time, size, content hash, managed-block present yes/no, trigger (`server-start`, `init`, `init-undo`, `restore`, `accept`, `compile`), and a separate small baseline marker recording which version is the active baseline (so baseline identity — including an accepted deletion — survives an unreadable list).
 - The newest 10 versions per file are kept by default; `history.keep` in the config sets 1–100, and any other value is rejected with a message and the default is used. The active baseline is never deleted by pruning, even when older than the newest `history.keep` versions (including `history.keep: 1`).
 - When the list is unreadable it is rebuilt from the version files present: order, deletion-vs-empty status, time and hash from the files, trigger `unknown`, and the baseline from the baseline marker if readable and present (otherwise by the `FR-04` rebuild fallback). Read-only commands (`history`, `--show`, `--diff`, `--json`, `doctor`) rebuild in memory without writing to disk.
 - Concurrent writers never lose a version or corrupt the list: all history mutations (`server-start`, `init`, `init --undo`, `restore`, `accept`, `--clear`, and `reset`) are serialized per engine, and pruning a file that is already gone is not an error. Coordinating `reset` with in-flight mutations ensures a snapshot that read bytes before `reset` cannot repopulate history after `reset` completes; a later, independently started session captures normally.
@@ -80,6 +80,7 @@ last_updated: 2026-12-17
 - Each tracked file has one pinned **baseline** version. When the first non-deletion version is stored, it becomes the baseline. `restore` and `history <engine> --accept` make the state they leave on disk the baseline; `init` and `init --undo` do so **only** for a tracked file that the command actually rewired or unwired and whose resulting state it recorded (never for other engines, preview/dry-run runs, or unchanged files), so intended wiring, unwiring, and accepted deletions never count as damage without silently clearing unrelated damage.
 - On `server-start` (and in `doctor`), the live file is compared against the existing baseline **before** updating the baseline. A file is **damaged** when: (a) the baseline holds the managed block and the current file does not; or (b) the current file is less than half the baseline's size in bytes and the baseline is at least 200 bytes; or (c) the file was deleted while the baseline is not itself a deletion record.
 - On `server-start`, if the file is **not** damaged and changed, the new version becomes the baseline; if the file **is** damaged, the baseline does not change (and stays protected from pruning under `FR-03`).
+- **A recompile is not damage (amendment 2026-12-24).** Codex and Antigravity hold the compiled startup index inside the managed block, so it changes whenever the index is recompiled or a project space is enabled or disabled. These rewrites by the tool itself (`compile`, MCP server start, web UI) are recorded with trigger `compile`: the file is stored before and after the write and the new state becomes the baseline, as for `init`. A recompile therefore never produces a damage warning, even when the new index is less than half the size of the old one. Only a change made by something else is compared with the baseline.
 - Damage is sticky across further broken edits: editing a damaged file in a way that still violates any damage rule does not clear the warning. If the user manually repairs the file so it no longer violates any damage rule against the baseline, damage clears on the next `server-start` (which updates the baseline) and in `doctor` (`OQ-10`).
 - When rebuilding an unreadable version list without a readable baseline marker (`FR-03`), the fallback baseline is chosen in order: (1) the newest non-deletion version holding the managed block that is not less than half the size of an earlier version of at least 200 bytes; (2) if all block-holding versions fail that size test, the newest non-deletion version holding the managed block; (3) without any block-holding version, the oldest non-deletion version; (4) if only deletion records exist, the newest deletion record.
 - When one or more files are damaged at server start, the `initialize` response carries server instructions that name every damaged file, what happened (block missing / size drop / deleted) and its `faber-memory restore <engine>` command, and ask the agent to tell the user in one line. Without damage the `initialize` response is unchanged. The same text is also returned once with the **first tool response** of the session — including tool error responses (such as invalid arguments) — and is not repeated on later tool calls.
@@ -106,6 +107,7 @@ last_updated: 2026-12-17
 
 ### FR-07: README and guide
 - `README.md` gains a short plain-language story: an agent overwrote your global instruction file; FaberSEP Memory kept the earlier versions, told you at the next session, and one command brought the file back. The comparison table gets a row for recovering an overwritten instruction file.
+- `README.md`, `docs/how-it-works.md` and `docs/guide.md` name all three tracked files and no longer say Codex is not covered.
 - `docs/guide.md` gets the technical section: tracked files, when versions are taken, damage rules, `history` and `restore` options, `history.keep`, and the coverage limit (`FR-08`).
 
 ### FR-08: Coverage limit stated

@@ -692,6 +692,8 @@ test('SPC-150, SPC-151, SPC-152: an empty space remote is a known state; a broke
 
   // SPC-150: doctor says WARN with a one-line hint, no FAIL for the space
   const doc = runCli(['doctor'], { homeDir, userHome });
+  assert.match(doc.stdout, /\[WARN\] Spaces/);
+  assert.ok(!/\[FAIL\] Spaces/.test(doc.stdout));
   assert.match(doc.stdout, /Space "acme" remote is empty/);
   assert.match(doc.stdout, /Push a first commit to that remote/);
   assert.ok(!/Space "acme".*(missing|not a Git)/.test(doc.stdout));
@@ -740,6 +742,9 @@ test('SPC-150: a legacy team root with an empty remote is a doctor WARN, not a F
   cfg.roots.team = { scope: 'team', uuid: 'u-team', path: clonePath, remote: emptyBare } as never;
   saveConfig(cfg, homeDir);
   const doc = runCli(['doctor'], { homeDir, userHome });
+  assert.match(doc.stdout, /\[WARN\] Config & Git roots/);
   assert.match(doc.stdout, /team root remote is empty/);
+  assert.match(doc.stdout, /Push a first commit to the team remote/);
+  assert.ok(!/Space "team" remote is empty/.test(doc.stdout));
   assert.ok(!/no valid HEAD commit/.test(doc.stdout));
 });

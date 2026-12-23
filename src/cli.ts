@@ -20,6 +20,7 @@ import {
   isDirectUserSaveOn,
   undoDirectSave,
 } from './direct-save.js';
+import { formatAuditReport, runAudit } from './audit.js';
 import { formatDoctorReport, runDoctor } from './doctor.js';
 import {
   findGitRoot,
@@ -1900,6 +1901,29 @@ async function main(): Promise<number> {
     return 0;
   }
 
+  if (cmd === 'audit') {
+    try {
+      const unknown = Object.keys(flags).filter((k) => !['json', 'strict', 'stale-days'].includes(k));
+      if (unknown.length > 0 || positional.length > 0) {
+        throw new Error('Invalid options. Usage: faber-memory audit [--json] [--stale-days <n>] [--strict]');
+      }
+      let staleDays: number | undefined;
+      if (flags['stale-days'] !== undefined) {
+        const raw = flags['stale-days'];
+        if (typeof raw !== 'string' || !/^[1-9]\d{0,8}$/.test(raw)) {
+          throw new Error('--stale-days must be a positive whole number.');
+        }
+        staleDays = Number(raw);
+      }
+      const report = runAudit({ homeDir, cwd: process.cwd(), staleDays });
+      console.log(flags.json ? JSON.stringify(report, null, 2) : formatAuditReport(report));
+      return flags.strict && report.findings.length > 0 ? 1 : 0;
+    } catch (err: unknown) {
+      printErrorWithHelp(err instanceof Error ? err.message : String(err));
+      return 1;
+    }
+  }
+
   if (cmd === 'doctor') {
     const report = runDoctor({
       strict: Boolean(flags.strict),
@@ -1944,6 +1968,7 @@ Commands:
   status
   stats [--days 1..90] [--json] [--cache] [--engine claude-code|antigravity|all] [--log-dir <path>] [--share]
   doctor [--json] [--strict]
+  audit [--json] [--stale-days <n>] [--strict]   (read-only: contradictions, duplicates, broken references, stale and due entries)
   review [--approve-all] [--yes] [--web [--port <n>] [--no-open] [--idle-timeout <min>] [--read-only]]
   web [--port <n>] [--no-open] [--idle-timeout <min>] [--read-only]
   approve <proposal-id> [...] [--mode auto|pr] [--yes]

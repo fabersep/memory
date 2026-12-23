@@ -16,33 +16,33 @@ last_updated: 2026-12-24
 
 | Scenario ID | Requirement | Group | Summary | Status | Evidence |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `MAU-01` | `FR-01` | Happy Path | Audit changes no file and no Git state and exits `0` with findings | `Pending` | `—` |
-| `MAU-02` | `FR-01` | Error Handling | Missing or corrupt config exits `1` | `Pending` | `—` |
-| `MAU-20` | `FR-01` | Error Handling | Invalid `--stale-days` and unknown options exit `1` | `Pending` | `—` |
-| `MAU-03` | `FR-01` | Edge Case | `--strict` exits `1` when findings exist | `Pending` | `—` |
-| `MAU-21` | `FR-01` | Edge Case | `--strict` exits `0` with no findings | `Pending` | `—` |
-| `MAU-04` | `FR-02` | Happy Path | Near-duplicate entries across two spaces are reported with a score | `Pending` | `—` |
-| `MAU-05` | `FR-02` | Edge Case | Same id in two spaces is reported as `same-id` | `Pending` | `—` |
-| `MAU-06` | `FR-03` | Happy Path | Opposite-polarity entries on one topic are a possible contradiction | `Pending` | `—` |
-| `MAU-07` | `FR-03` | Edge Case | Same polarity, unrelated topics and duplicates are not contradictions | `Pending` | `—` |
-| `MAU-08` | `FR-04` | Happy Path | Missing `superseded_by` target, empty superseded link and missing bare link are reported | `Pending` | `—` |
-| `MAU-09` | `FR-04` | Edge Case | Web links, anchors, folder paths and existing targets are not reported | `Pending` | `—` |
-| `MAU-10` | `FR-05` | Happy Path | Entry verified long ago is stale; `--stale-days` moves the limit | `Pending` | `—` |
-| `MAU-11` | `FR-05` | Edge Case | No or invalid `last_verified` is not stale | `Pending` | `—` |
-| `MAU-12` | `FR-06` | Happy Path | Overdue `review_at` entries are listed oldest first; future ones are not | `Pending` | `—` |
-| `MAU-13` | `FR-06` | Error Handling | Invalid `review_at` makes the entry invalid | `Pending` | `—` |
-| `MAU-14` | `FR-06` | Compatibility | `review_at` is kept by serialization and absent from L0 | `Pending` | `—` |
-| `MAU-15` | `FR-07` | Happy Path | `--json` has the documented shape and a stable order | `Pending` | `—` |
-| `MAU-16` | `FR-07` | Edge Case | Empty store and no-findings text | `Pending` | `—` |
-| `MAU-17` | `FR-08` | Happy Path | `doctor` lists due entries as `PASS` without changing exit code | `Pending` | `—` |
-| `MAU-18` | `FR-08` | Edge Case | No due entries: no doctor check | `Pending` | `—` |
-| `MAU-19` | `FR-01`, `NG-04` | Edge Case | Superseded and deprecated entries are not compared; uncommitted files are not audited | `Pending` | `—` |
-| `MAU-22` | `FR-05`, `FR-06` | Edge Case | Exact boundaries: age equal to the limit is not stale; `review_at` today is due | `Pending` | `—` |
-| `MAU-23` | `FR-04` | Edge Case | Self `superseded_by`, `<id>.md#anchor` links and case differences | `Pending` | `—` |
-| `MAU-24` | `FR-06` | Edge Case | Empty `review_at` is absent; `2026-02-30` is invalid | `Pending` | `—` |
-| `MAU-25` | `FR-07`, `§6` | Edge Case | More than 2,000 active entries: pair checks are cut and `truncated` is `true` | `Pending` | `—` |
-| `MAU-26` | `FR-06` | Compatibility | The web UI save keeps `review_at`; search results do not use it | `Pending` | `—` |
-| `MAU-27` | `FR-08` | Edge Case | `doctor` lists at most five due ids, counts the rest and gives the audit hint | `Pending` | `—` |
+| `MAU-01` | `FR-01` | Happy Path | Audit changes no file and no Git state and exits `0` with findings | `Verified` | `test/v17-memory-audit.test.ts` |
+| `MAU-02` | `FR-01` | Error Handling | Missing or corrupt config exits `1` | `Verified` | `test/v17-memory-audit.test.ts` |
+| `MAU-20` | `FR-01` | Error Handling | Invalid `--stale-days` and unknown options exit `1` | `Verified` | `test/v17-memory-audit.test.ts` |
+| `MAU-03` | `FR-01` | Edge Case | `--strict` exits `1` when findings exist | `Verified` | `test/v17-memory-audit.test.ts` |
+| `MAU-21` | `FR-01` | Edge Case | `--strict` exits `0` with no findings | `Verified` | `test/v17-memory-audit.test.ts` |
+| `MAU-04` | `FR-02` | Happy Path | Near-duplicate entries across two spaces are reported with a score | `Verified` | `test/v17-memory-audit.test.ts` |
+| `MAU-05` | `FR-02` | Edge Case | Same id in two spaces is reported as `same-id` | `Verified` | `test/v17-memory-audit.test.ts` |
+| `MAU-06` | `FR-03` | Happy Path | Opposite-polarity entries on one topic are a possible contradiction | `Verified` | `test/v17-memory-audit.test.ts` |
+| `MAU-07` | `FR-03` | Edge Case | Same polarity, unrelated topics and duplicates are not contradictions | `Verified` | `test/v17-memory-audit.test.ts` |
+| `MAU-08` | `FR-04` | Happy Path | Missing `superseded_by` target, empty superseded link and missing bare link are reported | `Verified` | `test/v17-memory-audit.test.ts` |
+| `MAU-09` | `FR-04` | Edge Case | Web links, anchors, folder paths and existing targets are not reported | `Verified` | `test/v17-memory-audit.test.ts` |
+| `MAU-10` | `FR-05` | Happy Path | Entry verified long ago is stale; `--stale-days` moves the limit | `Verified` | `test/v17-memory-audit.test.ts` |
+| `MAU-11` | `FR-05` | Edge Case | No or invalid `last_verified` is not stale | `Verified` | `test/v17-memory-audit.test.ts` |
+| `MAU-12` | `FR-06` | Happy Path | Overdue `review_at` entries are listed oldest first; future ones are not | `Verified` | `test/v17-memory-audit.test.ts` |
+| `MAU-13` | `FR-06` | Error Handling | Invalid `review_at` makes the entry invalid | `Verified` | `test/v17-memory-audit.test.ts` |
+| `MAU-14` | `FR-06` | Compatibility | `review_at` is kept by serialization and absent from L0 | `Verified` | `test/v17-memory-audit.test.ts` |
+| `MAU-15` | `FR-07` | Happy Path | `--json` has the documented shape and a stable order | `Verified` | `test/v17-memory-audit.test.ts` |
+| `MAU-16` | `FR-07` | Edge Case | Empty store and no-findings text | `Verified` | `test/v17-memory-audit.test.ts` |
+| `MAU-17` | `FR-08` | Happy Path | `doctor` lists due entries as `PASS` without changing exit code | `Verified` | `test/v17-memory-audit.test.ts` |
+| `MAU-18` | `FR-08` | Edge Case | No due entries: no doctor check | `Verified` | `test/v17-memory-audit.test.ts` |
+| `MAU-19` | `FR-01`, `NG-04` | Edge Case | Superseded and deprecated entries are not compared; uncommitted files are not audited | `Verified` | `test/v17-memory-audit.test.ts` |
+| `MAU-22` | `FR-05`, `FR-06` | Edge Case | Exact boundaries: age equal to the limit is not stale; `review_at` today is due | `Verified` | `test/v17-memory-audit.test.ts` |
+| `MAU-23` | `FR-04` | Edge Case | Self `superseded_by`, `<id>.md#anchor` links and case differences | `Verified` | `test/v17-memory-audit.test.ts` |
+| `MAU-24` | `FR-06` | Edge Case | Empty `review_at` is absent; `2026-02-30` is invalid | `Verified` | `test/v17-memory-audit.test.ts` |
+| `MAU-25` | `FR-07`, `§6` | Edge Case | More than 2,000 active entries: pair checks are cut and `truncated` is `true` | `Verified` | `test/v17-memory-audit.test.ts` |
+| `MAU-26` | `FR-06` | Compatibility | The web UI save keeps `review_at`; search results do not use it | `Pending` | `partial: test/v17-memory-audit.test.ts` (serialization and search; the web save path is a one-line pass-through, not run) |
+| `MAU-27` | `FR-08` | Edge Case | `doctor` lists at most five due ids, counts the rest and gives the audit hint | `Verified` | `test/v17-memory-audit.test.ts` |
 
 ---
 

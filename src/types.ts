@@ -154,6 +154,8 @@ export interface EntryFrontmatter {
   superseded_by?: string;
   l0: L0Mode;
   last_verified?: string;
+  /** 17 FR-06: optional YYYY-MM-DD date to revisit the entry. */
+  review_at?: string;
   /** 09 FR-01: alternative phrasings a user might search with. */
   aliases?: string[];
 }

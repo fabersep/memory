@@ -1,3 +1,4 @@
+import { dueForReview } from './audit.js';
 import { engines, InstructionHistory } from './instruction-history.js';
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
@@ -243,6 +244,29 @@ export function runDoctor(options: {
     projRes.source !== 'none' && projRes.projectRoot && projRes.memoryDir && isGitRepo(projRes.projectRoot)
       ? loadScopeFromHead(projRes.projectRoot, 'project', PROJECT_MEMORY_REL_DIR)
       : undefined;
+
+  // Entries due for review (17 FR-08): information only, never changes the overall status.
+  {
+    const due = dueForReview(
+      [
+        ...loadedSpaces.flatMap((s) => s.loaded.entries),
+        ...(projectScope ? projectScope.entries : []),
+      ],
+      nowMs,
+    );
+    if (due.length > 0) {
+      const shown = due.slice(0, 5).map((e) => `${e.space ?? e.scope}:${e.id} (review_at ${e.review_at})`);
+      const details = [`${due.length} entr${due.length === 1 ? 'y is' : 'ies are'} due for review: ${shown.join(', ')}.`];
+      if (due.length > 5) details.push(`${due.length - 5} more not shown.`);
+      checks.push({
+        id: 'review-due',
+        name: 'Entries due for review',
+        status: 'PASS',
+        details,
+        hint: 'Run "faber-memory audit" for the full list.',
+      });
+    }
+  }
 
   // 2. Compiled L0 health
   const l0Path = getCompiledL0Path(homeDir);

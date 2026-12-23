@@ -285,6 +285,16 @@ aliases:
 
 **`doctor`** is a read-only checklist (`PASS` / `WARN` / `FAIL`, each with a fix hint) of: config and Git roots, the compiled L0 (missing, stale or over budget), schema, IDs and hygiene, engine wiring, the `pre-memory` queue (stale or failed proposals), and L0 stability (how often it changed in the last 7 days). It exits `1` on any `FAIL`, or on any `WARN` with `--strict`. `--json` prints the report as JSON.
 
+**`audit`** is a separate, read-only report on the memory itself: `faber-memory audit [--json] [--stale-days <n>] [--strict]`. It reads the committed active entries (global spaces and the project's own) and lists, without changing any file or Git state and without calling a model:
+
+- `broken-reference`: a `superseded_by` that names no entry (or the entry itself), a `superseded` entry with no `superseded_by`, or a body link to a bare `<id>.md` that matches no entry;
+- `duplicate`: two active entries with near-identical text (similarity 0.7 or more), or the same id in two spaces;
+- `contradiction`: two active entries on the same topic where exactly one summary is negated ("never", "not", "avoid", ...). It is a keyword heuristic, so read it as "possibly";
+- `review-overdue`: entries whose optional `review_at: YYYY-MM-DD` frontmatter date is today or earlier, oldest first;
+- `stale`: entries whose `last_verified` is more than `--stale-days` (default 90) old.
+
+The exit code is `0` unless `--strict` is given and there are findings. `doctor` adds an information-only line when entries are due for review. `review_at` never reaches the startup index.
+
 **`stats`** reads a local, private metrics ledger (it never leaves your machine) and reports:
 
 - context size: L0 tokens, MCP tool schema tokens, corpus size;
@@ -359,6 +369,7 @@ npm link
 | `sync [--timeout <ms>]` | Fast-forward pull remote changes and recompile L0. |
 | `status` | Show the compiled L0, configured roots, warnings and pending or stale proposals. |
 | `doctor [--json] [--strict]` | Read-only health checklist with fix hints. |
+| `audit [--json] [--stale-days <n>] [--strict]` | Read-only report of contradictions, duplicates, broken references, stale and due entries. |
 | `stats [--days 1..90] [--json] [--cache] [--engine ...] [--log-dir <path>] [--share]` | Local usage, retrieval and prompt-cache metrics. |
 | `review [--approve-all] [--yes]` | Review `pre-memory` proposals interactively; `--yes` skips the push question. |
 | `approve <id...> [--mode auto\|pr] [--yes]` | Approve proposals by ID in one batch commit. |

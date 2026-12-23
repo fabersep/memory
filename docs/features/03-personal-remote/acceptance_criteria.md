@@ -3,7 +3,7 @@ id: feature.personal-remote.acceptance_criteria
 type: acceptance_criteria
 feature: personal-remote
 status: approved
-last_updated: 2026-12-24
+last_updated: 2026-12-23
 ---
 
 # FaberSEP Memory v0.3: Personal Remote — Acceptance Criteria (BDD)
@@ -55,14 +55,15 @@ last_updated: 2026-12-24
 - **THEN:** it exits 1 with a one-line public-repo warning and the personal root has no `origin`; with `--allow-public` it links as in `PR-01`
 
 #### Scenario PR-04: `remote add` stops on a remote with entries and unrelated history
-- **GIVEN:** a remote that holds memory entries in a history unrelated to the local root
+- **GIVEN:** a remote that holds memory entries in a history unrelated to the local root, and a local root that is not new (its history holds or held a file other than a README)
 - **WHEN:** the user runs `faber-memory remote add <url>`
 - **THEN:** it exits 1, prints the manual merge steps, and the local branch, its files and its config are unchanged
 
 #### Scenario PR-15: `setup --remote` on a new machine takes over a remote that holds entries
 - **GIVEN:** a remote that holds memory entries and a new machine with no personal root
 - **WHEN:** the user runs `faber-memory setup --remote <url>`
-- **THEN:** it exits 0, the root holds the remote's entries, the branch tracks `origin/<default>` and nothing is left to push; a root that has its own entries still stops as in `PR-04`
+- **THEN:** it exits 0, the root holds the remote's entries, the branch tracks `origin/<default>` (the remote's default branch, also when it is not `main`), no new branch appears on the remote and nothing is left to push; a root that is not new still stops as in `PR-04`
+- **AND:** without a path, the already configured personal root is linked, not the default path
 
 #### Scenario PR-16: `--help` on any command prints help and changes nothing
 - **GIVEN:** a fresh home folder

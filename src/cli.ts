@@ -392,12 +392,14 @@ async function main(): Promise<number> {
       return 0;
     }
 
+    // Linking a remote without a path keeps the configured root instead of switching to the default one.
+    const configuredPath = typeof flags.remote === 'string' ? config.roots.personal?.path : undefined;
     const personalPath =
       typeof flags.path === 'string'
         ? path.resolve(flags.path)
         : positional[0]
           ? path.resolve(positional[0])
-          : getDefaultPersonalPath();
+          : configuredPath || getDefaultPersonalPath();
     createPersonalRoot(config, personalPath, homeDir);
     console.log(
       c.green(

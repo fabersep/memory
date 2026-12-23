@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { getStateDir, getHomeDir } from './config.js';
-import { getDefaultBranch, gitAsync, gitSync, hasRemote, isDirty } from './git.js';
+import { gitAsync, gitSync, hasRemote, isDirty } from './git.js';
 import { PushMode, RootConfig, UserConfig } from './types.js';
 
 // Feature 03: personal remote, push after approve, unpushed reminder, many hosts, read-only hosts.
@@ -220,13 +220,21 @@ export interface RemoteAddResult {
   errors: string[];
 }
 
-function remoteEntryFiles(repoDir: string, ref: string): string[] {
-  const res = gitSync(['-C', repoDir, 'ls-tree', '-r', '--name-only', ref]);
-  if (!res.ok) return [];
-  return res.stdout
-    .split('\n')
-    .map((s) => s.trim())
-    .filter((f) => f.toLowerCase().endsWith('.md') && path.basename(f).toLowerCase() !== 'readme.md');
+const isReadme = (file: string) => path.posix.basename(file).toLowerCase() === 'readme.md';
+
+// `-z` keeps non-ASCII names unquoted. Null when the tree cannot be read.
+function entryFiles(repoDir: string, ref: string): string[] | null {
+  const res = gitSync(['-C', repoDir, 'ls-tree', '-r', '-z', '--name-only', ref]);
+  if (!res.ok) return null;
+  return res.stdout.split('\0').filter((f) => f.toLowerCase().endsWith('.md') && !isReadme(f));
+}
+
+// A new root never held a file (a README aside). One that did, even if deleted since, is not
+// taken over, so its history is never pushed by the takeover. Unreadable history counts as content.
+function hasOwnContent(repoDir: string): boolean {
+  const res = gitSync(['-C', repoDir, 'log', '-m', '-z', '--format=', '--name-only', 'HEAD']);
+  if (!res.ok) return true;
+  return res.stdout.split(/[\0\n]+/).some((f) => f !== '' && !isReadme(f));
 }
 
 export async function addPersonalRemote(
@@ -241,6 +249,10 @@ export async function addPersonalRemote(
   if (isReadOnlyRoot(root)) return { ok: false, messages, errors: [READ_ONLY_MESSAGE] };
   if (hasRemote(root.path)) {
     return { ok: false, messages, errors: ['The personal root already has an origin; run faber-memory remote remove first.'] };
+  }
+  // Inside another repository, linking would push that whole repository to the memory remote.
+  if (gitSync(['-C', root.path, 'rev-parse', '--show-prefix']).stdout.trim()) {
+    return { ok: false, messages, errors: [`${root.path} is inside another Git repository; use a folder of its own for personal memory.`] };
   }
   if (isDirty(root.path)) {
     return { ok: false, messages, errors: [`The personal root has uncommitted edits in ${root.path}; commit or remove them first.`] };
@@ -258,7 +270,9 @@ export async function addPersonalRemote(
 
   const add = gitSync(['-C', root.path, 'remote', 'add', 'origin', url]);
   if (!add.ok) return { ok: false, messages, errors: [`git remote add failed: ${firstLine(add.stderr)}`] };
+  let renamedFrom: string | undefined;
   const undo = (error: string): RemoteAddResult => {
+    if (renamedFrom) gitSync(['-C', root.path, 'branch', '-m', renamedFrom]);
     gitSync(['-C', root.path, 'remote', 'remove', 'origin']);
     return { ok: false, messages, errors: [error] };
   };
@@ -266,7 +280,50 @@ export async function addPersonalRemote(
   const fetch = await gitAsync(['-C', root.path, 'fetch', 'origin'], undefined, PUSH_TIMEOUT_MS);
   if (!fetch.ok) return undo(`git fetch failed: ${fetch.timedOut ? 'timed out' : firstLine(fetch.stderr)}`);
 
-  const branch = gitSync(['-C', root.path, 'rev-parse', '--abbrev-ref', 'HEAD']).stdout.trim() || 'main';
+  const localBranch = gitSync(['-C', root.path, 'rev-parse', '--abbrev-ref', 'HEAD']).stdout.trim() || 'main';
+  const ownContent = hasOwnContent(root.path);
+  const manualSteps = (theirs: string, count: number) =>
+    `The remote already holds ${count} memory entr${count === 1 ? 'y' : 'ies'} with an unrelated history. ` +
+    `To merge by hand: cd ${root.path} && git remote add origin ${url} && git fetch origin && ` +
+    `git merge --allow-unrelated-histories origin/${theirs}, resolve any conflicts, then git push -u origin HEAD:${theirs}.`;
+
+  // The remote's memory may live on another branch than the local one (for example `master`).
+  let branch = localBranch;
+  const remoteBranches = gitSync(['-C', root.path, 'for-each-ref', '--format=%(refname)', 'refs/remotes/origin/'])
+    .stdout.split('\n')
+    .map((r) => r.trim().replace('refs/remotes/origin/', ''))
+    .filter((r) => r && r !== 'HEAD');
+  if (remoteBranches.length > 0) {
+    const symref = await gitAsync(['-C', root.path, 'ls-remote', '--symref', 'origin', 'HEAD'], undefined, PUSH_TIMEOUT_MS);
+    if (!symref.ok) return undo(`git ls-remote failed: ${symref.timedOut ? 'timed out' : firstLine(symref.stderr)}`);
+    const head = /^ref: refs\/heads\/(\S+)\s+HEAD$/m.exec(symref.stdout)?.[1];
+    const theirs =
+      head && remoteBranches.includes(head)
+        ? head
+        : remoteBranches.includes(localBranch)
+          ? localBranch
+          : remoteBranches.length === 1
+            ? remoteBranches[0]
+            : undefined;
+    if (!theirs) {
+      return undo(
+        `The remote has several branches (${remoteBranches.join(', ')}) and no default branch. ` +
+          'Set the default branch on the Git host, then run faber-memory remote add again.',
+      );
+    }
+    if (theirs !== localBranch) {
+      if (!ownContent) {
+        const rename = gitSync(['-C', root.path, 'branch', '-m', theirs]);
+        if (!rename.ok) return undo(`Could not switch to branch ${theirs}: ${firstLine(rename.stderr)}`);
+        renamedFrom = localBranch;
+        branch = theirs;
+      } else if (!remoteBranches.includes(localBranch)) {
+        const held = entryFiles(root.path, `origin/${theirs}`);
+        if (!held) return undo(`Could not read origin/${theirs}.`);
+        if (held.length > 0) return undo(manualSteps(theirs, held.length));
+      }
+    }
+  }
   const remoteRef = `origin/${branch}`;
   const remoteHasBranch = gitSync(['-C', root.path, 'rev-parse', '--verify', '--quiet', remoteRef]).ok;
 
@@ -279,18 +336,12 @@ export async function addPersonalRemote(
         return undo(`Your history and ${remoteRef} conflict; merge them by hand, then run faber-memory remote add again.`);
       }
     } else {
-      const entries = remoteEntryFiles(root.path, remoteRef);
-      // A root with no entries of its own (a new machine) takes over the remote's history.
-      const ownEntries = remoteEntryFiles(root.path, 'HEAD');
-      if (entries.length > 0 && ownEntries.length > 0) {
-        return undo(
-          `The remote already holds ${entries.length} memory entr${entries.length === 1 ? 'y' : 'ies'} with an unrelated history. ` +
-            `To merge by hand: cd ${root.path} && git remote add origin ${url} && git fetch origin && ` +
-            `git merge --allow-unrelated-histories ${remoteRef}, resolve any conflicts, then git push -u origin ${branch}.`,
-        );
-      }
+      const entries = entryFiles(root.path, remoteRef);
+      if (!entries) return undo(`Could not read ${remoteRef}.`);
+      // A new root (a second machine) takes over the remote's history.
+      if (entries.length > 0 && ownContent) return undo(manualSteps(branch, entries.length));
       const merge = gitSync([
-        '-C', root.path, 'merge', '--allow-unrelated-histories', '--no-edit',
+        '-C', root.path, 'merge', '--no-ff', '--allow-unrelated-histories', '--no-edit',
         '-m', `chore: join the personal root with ${remoteRef}`, remoteRef,
       ]);
       if (!merge.ok) {
@@ -305,6 +356,10 @@ export async function addPersonalRemote(
     }
   }
 
+  root.defaultBranch = branch;
+  const space = config.spaces?.find((s) => s.isDefault || s.name === 'personal');
+  if (space) space.defaultBranch = branch;
+
   const push = await gitAsync(['-C', root.path, 'push', '-u', 'origin', `HEAD:${branch}`], undefined, PUSH_TIMEOUT_MS);
   if (!push.ok) {
     gitSync(['-C', root.path, 'config', `branch.${branch}.remote`, 'origin']);
@@ -314,7 +369,6 @@ export async function addPersonalRemote(
     return { ok: true, messages, errors: [] };
   }
   clearPushFailure(homeDir);
-  root.defaultBranch = getDefaultBranch(root.path);
   messages.push(`Linked the personal root to ${url} and pushed ${branch}.`);
   return { ok: true, messages, errors: [] };
 }

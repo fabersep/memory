@@ -3,12 +3,14 @@ id: feature.personal-remote.prd
 type: prd
 feature: personal-remote
 status: approved
-last_updated: 2026-12-24
+last_updated: 2026-12-23
 ---
 
 # FaberSEP Memory v0.3: Personal Remote, Push After Approve, Unpushed Reminder — Product Requirements Document (PRD)
 
-> **Approved 2026-11-29.** Builds on `01-core-memory` (`FR-01`, `FR-05`, `FR-06`) and `02-metrics-and-stats` (`FR-06` doctor). Verification scenarios: [acceptance_criteria.md](acceptance_criteria.md) (`PR-` prefix).
+> **Approved 2026-11-29.** The 2026-12-23 revision (`FR-01` second-machine takeover and `--help`, their edge cases, `PR-04`, `PR-15`, `PR-16`) is **pending owner approval**.
+>
+> Builds on `01-core-memory` (`FR-01`, `FR-05`, `FR-06`) and `02-metrics-and-stats` (`FR-06` doctor). Verification scenarios: [acceptance_criteria.md](acceptance_criteria.md) (`PR-` prefix).
 >
 > **User need:** a solo user wants the personal memory folder on a Git host too, not only a team. After approving a change the tool should offer to send it, because otherwise approved changes stay on one machine and are forgotten. A second machine, such as a server that runs agents, then reads the latest from the remote.
 
@@ -57,8 +59,11 @@ In `v0.1` the personal root commits locally only ("allows adding a remote later"
   - remote empty: pushes the local branch and sets upstream;
   - remote holds only files the compiler ignores (for example a host-created `README.md`): merges it with `--allow-unrelated-histories`, then pushes;
   - remote holds memory entries and shares history with the local root: fast-forwards or rebases local commits onto it, then pushes;
-  - remote holds memory entries with an unrelated history and the local root has no entries of its own (a new machine): takes over the remote's history (merge with `--allow-unrelated-histories`), then pushes;
-  - remote holds memory entries with an unrelated history and the local root has entries of its own: stops without changing anything and prints how to merge by hand.
+  - remote holds memory entries with an unrelated history and the local root is new, meaning its history never held a file other than a README (a second machine): takes over the remote's history (merge with `--allow-unrelated-histories`), then pushes;
+  - remote holds memory entries with an unrelated history and the local root is not new, even if its entries were deleted since: stops without changing the root and prints how to merge by hand.
+- When the remote's default branch is not the local branch: a new root switches to the remote's default branch; a root that is not new stops with the manual steps if the remote lacks its branch and the default branch holds entries. A remote with several branches, none of them the default or the local one, stops.
+- A personal root that is a subfolder of another Git repository is not linked: that would push the whole repository.
+- `setup --remote <url>` without a path links the already configured personal root, or the default path when none is configured.
 - `faber-memory <command> --help` (or `-h`) prints the help and never runs the command, for every command.
 - **Visibility check:** for `github.com` and `gitlab.com` URLs it asks the host's public API without credentials whether the repository is publicly readable. If it is, it refuses with "this repository is public: anyone can read your personal memory" unless `--allow-public` is given. When the host is unknown or the check cannot run (offline, rate limit), it prints one line saying visibility was not checked and goes on.
 - `faber-memory remote remove` drops `origin` from the personal root; files and history stay.
@@ -125,8 +130,9 @@ flowchart TD
 | :--- | :--- |
 | **Remote is public** | `remote add` refuses unless `--allow-public`; the warning names the risk in one line. |
 | **Visibility cannot be checked** | One line says it was not checked; linking goes on. |
-| **Remote has entries with unrelated history, local root has entries** | Stops before any change; prints the manual merge steps. |
-| **Remote has entries with unrelated history, local root has none (second machine)** | Joins the remote's history and pushes; the remote's entries become the local entries. |
+| **Remote has entries with unrelated history, local root is not new** | Stops without changing the root; prints the manual merge steps. |
+| **Remote has entries with unrelated history, local root is new (second machine)** | Joins the remote's history and pushes; the remote's entries become the local entries. |
+| **Remote's default branch is not `main` (for example `master`)** | A new root switches to it; no second branch is created on the remote. |
 | **`setup --help` (any command with `--help`)** | Prints the help; no root, config or remote is created or changed. |
 | **Offline at approve** | Commit lands locally; push step reports the failure; reminder shows until pushed. |
 | **Two machines approved different entries** | Pull `--rebase` before commit or the retry after rejection puts both in one line of history. |

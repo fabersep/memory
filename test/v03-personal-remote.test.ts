@@ -383,3 +383,93 @@ test('PR-16: --help on any command prints help and changes nothing', () => {
   assert.equal(fs.existsSync(personal), false);
   assert.equal(fs.existsSync(path.join(homeDir, 'config.json')), false);
 });
+
+function seededRemote(tmp: string, branch = 'main', file = 'first.md'): string {
+  const bare = path.join(tmp, 'remote.git');
+  git(['init', '--bare', '-b', branch, bare]);
+  const seed = path.join(tmp, 'seed');
+  git(['clone', bare, seed]);
+  commitMarkdownFile(seed, file, ENTRY('First entry'));
+  git(['-C', seed, 'push', 'origin', `HEAD:${branch}`]);
+  return bare;
+}
+
+const refs = (bare: string) => git(['--git-dir', bare, 'for-each-ref', '--format=%(refname) %(objectname)']);
+
+test('PR-15: a new machine follows a remote whose default branch is master', () => {
+  const tmp = makeTempDir('v03-pr15c-');
+  const bare = seededRemote(tmp, 'master');
+  const homeDir = path.join(tmp, 'home');
+  const userHome = path.join(tmp, 'user');
+
+  const res = runCli(['setup', '--remote', bare], { homeDir, userHome });
+  assert.equal(res.status, 0, res.stderr);
+  const personal = path.join(userHome, '.faber', 'memory');
+  assert.ok(fs.existsSync(path.join(personal, 'first.md')));
+  assert.equal(git(['-C', personal, 'rev-parse', '--abbrev-ref', '@{u}']), 'origin/master');
+  assert.equal(git(['--git-dir', bare, 'for-each-ref', '--format=%(refname)']), 'refs/heads/master');
+  assert.equal(loadConfig(homeDir).roots.personal?.defaultBranch, 'master');
+});
+
+test('PR-15: a global merge.ff=only does not block the takeover', () => {
+  const tmp = makeTempDir('v03-pr15d-');
+  const bare = seededRemote(tmp);
+  const gitConfig = path.join(tmp, 'gitconfig');
+  fs.writeFileSync(gitConfig, '[merge]\n\tff = only\n');
+
+  const personal = path.join(tmp, 'personal');
+  const res = runCli(['setup', personal, '--remote', bare], {
+    homeDir: path.join(tmp, 'home'),
+    env: { GIT_CONFIG_GLOBAL: gitConfig },
+  });
+  assert.equal(res.status, 0, res.stderr);
+  assert.ok(fs.existsSync(path.join(personal, 'first.md')));
+});
+
+test('PR-04: a root that is not new stops and nothing changes', () => {
+  // [name, remote branch, remote file, prepare the local root]
+  const cases: [string, string, string, (dir: string) => void][] = [
+    ['deleted entry', 'main', 'first.md', (dir) => {
+      commitMarkdownFile(dir, 'secret.md', ENTRY('Secret'));
+      git(['-C', dir, 'rm', '-q', 'secret.md']);
+      git(['-C', dir, 'commit', '-qm', 'drop']);
+    }],
+    ['non-ASCII entry name', 'main', 'first.md', (dir) => commitMarkdownFile(dir, '\u00f6zel.md', ENTRY('Mine'))],
+    ['other default branch', 'master', 'first.md', (dir) => commitMarkdownFile(dir, 'mine.md', ENTRY('Mine'))],
+  ];
+  for (const [name, branch, file, prepare] of cases) {
+    const tmp = makeTempDir('v03-pr04b-');
+    const bare = seededRemote(tmp, branch, file);
+    const { homeDir, personal } = initPersonal(tmp, 'other');
+    prepare(personal);
+    const snapshot = () => [
+      git(['-C', personal, 'for-each-ref', '--format=%(refname) %(objectname)']),
+      git(['-C', personal, 'config', '--local', '--list']),
+      fs.readFileSync(path.join(homeDir, 'config.json'), 'utf8'),
+      refs(bare),
+    ];
+    const before = snapshot();
+    const res = runCli(['setup', '--remote', bare], { homeDir });
+    assert.equal(res.status, 1, name);
+    assert.match(res.stderr, /unrelated history/, name);
+    assert.deepEqual(snapshot(), before, name);
+  }
+});
+
+test('PR-04: a folder inside another repository is not taken over', () => {
+  const tmp = makeTempDir('v03-pr04c-');
+  const bare = seededRemote(tmp);
+  const project = path.join(tmp, 'project');
+  git(['init', '-q', '-b', 'main', project]);
+  git(['-C', project, 'config', 'user.name', 'Test User']);
+  git(['-C', project, 'config', 'user.email', 'test@example.com']);
+  commitMarkdownFile(project, 'code.txt', 'code\n');
+  fs.mkdirSync(path.join(project, 'notes'));
+  const before = refs(bare);
+
+  const res = runCli(['setup', path.join(project, 'notes'), '--remote', bare], { homeDir: path.join(tmp, 'home') });
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /inside another Git repository/);
+  assert.equal(refs(bare), before);
+  assert.equal(git(['-C', project, 'remote']), '');
+});

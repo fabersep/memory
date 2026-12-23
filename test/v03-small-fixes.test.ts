@@ -112,8 +112,8 @@ test('02/AC-22d: doctor lists Codex in the wired engines only when it is wired',
   fs.writeFileSync(toml, '[other]\nx = 1\n');
   assert.match(wired(), /codex \(L0\)/);
   fs.writeFileSync(toml, tomlBefore);
-  const agentsBefore = fs.readFileSync(agents);
   fs.writeFileSync(agents, 'no block here\n');
   assert.match(wired(), /codex \(MCP\)/);
   assert.deepEqual(fs.readFileSync(toml), tomlBefore);
+  assert.equal(fs.readFileSync(agents, 'utf8'), 'no block here\n');
 });

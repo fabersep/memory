@@ -51,6 +51,7 @@ last_updated: 2026-12-23
 | `AC-22a` | `FR-06` | Edge Case | `faber-memory doctor` reports `WARN` with hints for dirty root, stale L0, stale proposal, and L0 churn and exits 0 | `Passed` |
 | `AC-22b` | `FR-06` | Edge Case | `faber-memory doctor` reports `WARN` and exits 0 on a team-only setup with no personal root | `Passed` |
 | `AC-22c` | `FR-06` | Edge Case | `doctor` warns when an engine instruction file loads a second memory index | `Passed` |
+| `AC-22d` | `FR-06` | Edge Case | `doctor` lists Codex in the wired engines when it is wired | `Passed` |
 | `AC-23a` | `FR-06` | Error Handling | `faber-memory doctor` reports `FAIL` for missing L0 and hygiene violation, exits 1, and modifies nothing on disk | `Passed` |
 | `AC-23b` | `FR-06` | Error Handling | `faber-memory doctor` catches corrupt `config.json`, reports `FAIL`, exits 1, and modifies nothing on disk | `Passed` |
 | `AC-24a` | `FR-06` | Happy Path | `faber-memory doctor --json` outputs structured check results and exits 0 when only warnings exist | `Passed` |

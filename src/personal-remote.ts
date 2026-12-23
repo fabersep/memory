@@ -240,6 +240,11 @@ function hasOwnContent(repoDir: string): boolean {
   return res.stdout.split(/[\0\n]+/).some((f) => f !== '' && !isReadme(f));
 }
 
+// The remote chooses the branch name, and the manual steps are meant to be pasted into a shell.
+function shellWord(value: string): string {
+  return /^[\p{L}\p{N}._\/:+-]+$/u.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
+}
+
 // True when `dir` (which may not exist yet) lies inside another repository instead of being its own.
 export function isInsideOtherRepo(dir: string): boolean {
   let existing = path.resolve(dir);
@@ -310,7 +315,7 @@ export async function addPersonalRemote(
   const manualSteps = (theirs: string, count: number) =>
     `The remote already holds ${count} memory entr${count === 1 ? 'y' : 'ies'} with an unrelated history. ` +
     `To merge by hand: cd ${root.path} && git remote add origin ${url} && git fetch origin && ` +
-    `git merge --allow-unrelated-histories origin/${theirs}, resolve any conflicts, then git push -u origin HEAD:${theirs}.`;
+    `git merge --allow-unrelated-histories ${shellWord(`origin/${theirs}`)}, resolve any conflicts, then git push -u origin ${shellWord(`HEAD:${theirs}`)}.`;
 
   // The remote's memory may live on another branch than the local one (for example `master`).
   let branch = localBranch;
@@ -338,8 +343,6 @@ export async function addPersonalRemote(
           'Set the default branch on the Git host, then run faber-memory remote add again.',
       );
     }
-    // The name is printed inside a shell command in the manual steps.
-    if (!/^[\p{L}\p{N}._/-]+$/u.test(theirs)) return undo(`Unsupported characters in the remote branch name ${JSON.stringify(theirs)}.`);
     if (theirs !== localBranch) {
       if (!ownContent) {
         const rename = gitSync(['-C', root.path, 'branch', '-m', theirs]);

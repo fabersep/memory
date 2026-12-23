@@ -501,11 +501,13 @@ test('PR-04: nothing is committed in a surrounding repository that has no commit
   fs.writeFileSync(path.join(project, 'staged.txt'), 'staged\n');
   git(['-C', project, 'add', 'staged.txt']);
 
-  const res = runCli(['setup', path.join(project, 'notes'), '--remote', bare], { homeDir: path.join(tmp, 'home') });
-  assert.equal(res.status, 1);
-  assert.match(res.stderr, /inside another Git repository/);
-  assert.equal(git(['-C', project, 'for-each-ref']), '');
-  assert.equal(fs.existsSync(path.join(project, 'notes')), false);
+  for (const command of ['setup', 'init']) {
+    const res = runCli([command, path.join(project, 'notes'), '--remote', bare], { homeDir: path.join(tmp, `home-${command}`) });
+    assert.equal(res.status, 1, command);
+    assert.match(res.stderr, /inside another Git repository/, command);
+    assert.equal(git(['-C', project, 'for-each-ref']), '', command);
+    assert.equal(fs.existsSync(path.join(project, 'notes')), false, command);
+  }
 });
 
 test('PR-04: an ignored file that the join would overwrite stops it', () => {
@@ -522,4 +524,26 @@ test('PR-04: an ignored file that the join would overwrite stops it', () => {
   assert.equal(fs.readFileSync(path.join(personal, 'first.md'), 'utf8'), 'my bytes\n');
   assert.equal(refs(bare), before);
   assert.equal(git(['-C', personal, 'remote']), '');
+});
+
+test('PR-15: a valid default branch name such as release+stable is followed', () => {
+  const tmp = makeTempDir('v03-pr15e-');
+  const bare = seededRemote(tmp, 'release+stable');
+  const personal = path.join(tmp, 'personal');
+
+  const res = runCli(['setup', personal, '--remote', bare], { homeDir: path.join(tmp, 'home') });
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(git(['-C', personal, 'rev-parse', '--abbrev-ref', '@{u}']), 'origin/release+stable');
+});
+
+test('PR-04: the manual steps quote a branch name a shell would interpret', () => {
+  const tmp = makeTempDir('v03-pr04g-');
+  const bare = seededRemote(tmp, 'x;$(id)');
+  const { homeDir, personal } = initPersonal(tmp);
+  commitMarkdownFile(personal, 'mine.md', ENTRY('Mine'));
+
+  const res = runCli(['remote', 'add', bare], { homeDir });
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /git merge --allow-unrelated-histories 'origin\/x;\$\(id\)'/);
+  assert.match(res.stderr, /git push -u origin 'HEAD:x;\$\(id\)'/);
 });

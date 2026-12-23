@@ -1744,6 +1744,12 @@ async function main(): Promise<number> {
           chosenRemote = requestedRemote;
         }
 
+        // As in setup: refuse before anything is created or committed in a surrounding repository.
+        if (chosenRemote && chosenRemote !== currentRemote && !preview && chosenFolder && isInsideOtherRepo(chosenFolder)) {
+          printErrorWithHelp(nestedRootError(chosenFolder));
+          return 1;
+        }
+
         if (chosenFolder && (!current || path.resolve(current) !== chosenFolder)) {
           if (preview) {
             console.log(c.cyan(`Would create your personal memory folder at ${chosenFolder}.`));

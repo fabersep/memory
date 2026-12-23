@@ -53,6 +53,7 @@ last_updated: 2026-12-24
 | `SPC-150` | `FR-05` | Edge Case | Project identity ignores path case on GitHub and GitLab | `Pending` |
 | `SPC-151` | `FR-05` | Edge Case | Enables under an old mixed-case identity still apply | `Pending` |
 | `SPC-154` | `FR-05` | Edge Case | An imported mixed-case project identity merges into the lower-case one | `Pending` |
+| `SPC-160` | `FR-05` | Edge Case | Settings are backed up before project identities are rewritten | `Pending` |
 | `SPC-26` | `FR-06` | Happy Path | A space is enabled from the numbered list | `Pending` |
 | `SPC-27` | `FR-06` | Happy Path | space enable writes the project index at once | `Pending` |
 | `SPC-28` | `FR-06` | Happy Path | Enables are not written into the project repository | `Pending` |
@@ -144,6 +145,12 @@ last_updated: 2026-12-24
 | `SPC-136` | `FR-14` | Happy Path | A project with a local-path origin is not exported | `Pending` |
 | `SPC-152` | `FR-14` | Error Handling | Import refuses a default-space folder that is a repository with another origin | `Pending` |
 | `SPC-153` | `FR-14` | Happy Path | Import keeps a default-space repository with the same origin | `Pending` |
+| `SPC-155` | `FR-14` | Error Handling | Import refuses a folder inside another repository | `Pending` |
+| `SPC-156` | `FR-14` | Error Handling | Import without a remote refuses a repository holding other content | `Pending` |
+| `SPC-157` | `FR-14` | Error Handling | Import refuses a repository that follows another remote or pushes elsewhere | `Pending` |
+| `SPC-158` | `FR-14` | Edge Case | Import into an existing repository leaves it able to sync or refuses it | `Pending` |
+| `SPC-159` | `FR-14` | Error Handling | Import refuses a named space folder with another origin | `Pending` |
+| `SPC-161` | `FR-14` | Edge Case | Import adds a missing origin to a memory repository | `Pending` |
 | `SPC-75` | `FR-15` | Happy Path | The Spaces tab lists spaces with state | `Pending` |
 | `SPC-76` | `FR-15` | Happy Path | Selecting a space shows its entries | `Pending` |
 | `SPC-77` | `FR-15` | Happy Path | Projects page toggles a space | `Pending` |
@@ -381,6 +388,11 @@ last_updated: 2026-12-24
 - **THEN:** acme is enabled in the second and the stored identity does not contain `secret`
 
 ### FR-06
+
+#### Scenario SPC-160: Settings are backed up before project identities are rewritten
+- **GIVEN:** a configuration with an enable under `github.com/Org/App`
+- **WHEN:** the configuration is saved twice
+- **THEN:** `config.json.pre-lowercase.bak` holds the file as it was before the first save
 
 #### Scenario SPC-26: A space is enabled from the numbered list
 - **GIVEN:** an interactive terminal inside a project and a space acme
@@ -835,6 +847,36 @@ last_updated: 2026-12-24
 - **GIVEN:** the default space's folder already is a Git repository whose `origin` is the export's remote
 - **WHEN:** the user imports
 - **THEN:** the repository is kept as it is and becomes the default space
+
+#### Scenario SPC-155: Import refuses a folder inside another repository
+- **GIVEN:** a chosen folder that is a subfolder of a code repository
+- **WHEN:** the user imports
+- **THEN:** that space is reported and not configured, and the code repository gets no remote
+
+#### Scenario SPC-156: Import without a remote refuses a repository holding other content
+- **GIVEN:** an export whose default space has no remote and a chosen folder that is a code repository
+- **WHEN:** the user imports
+- **THEN:** the default space is reported and not configured
+
+#### Scenario SPC-157: Import refuses a repository that follows another remote or pushes elsewhere
+- **GIVEN:** an existing memory repository with another remote and no `origin`, or with an `origin` push address of another repository
+- **WHEN:** the user imports
+- **THEN:** the space is reported and the repository remotes are unchanged
+
+#### Scenario SPC-158: Import into an existing repository leaves it able to sync or refuses it
+- **GIVEN:** a remote with commits and an existing memory repository without `origin`
+- **WHEN:** the user imports
+- **THEN:** a repository whose history connects gets `origin` and the upstream and `sync` succeeds, and one whose history does not connect is refused and left unchanged
+
+#### Scenario SPC-159: Import refuses a named space folder with another origin
+- **GIVEN:** a chosen folder for space acme whose `origin` is not the export remote for acme
+- **WHEN:** the user imports
+- **THEN:** acme is reported and not configured
+
+#### Scenario SPC-161: Import adds a missing origin to a memory repository
+- **GIVEN:** a chosen default-space folder that is a memory repository without remotes, and an empty export remote
+- **WHEN:** the user imports
+- **THEN:** `origin` is set to the export remote and the folder becomes the default space
 
 #### Scenario SPC-135: Enables of a skipped space are not applied
 - **GIVEN:** a local acme with remote X and an export naming acme with remote Y and acme enabled in project P

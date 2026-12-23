@@ -130,6 +130,21 @@ export function migrateProjectIds(
   return { projects: out, changed };
 }
 
+/** 11 FR-05: keeps one copy of the settings as they were before project ids are first re-keyed. */
+function backupBeforeRekey(cfgPath: string): void {
+  const bakPath = `${cfgPath}.pre-lowercase.bak`;
+  if (!fs.existsSync(cfgPath) || fs.existsSync(bakPath)) return;
+  let projects: unknown;
+  try {
+    projects = (JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as Partial<UserConfig>).projects;
+  } catch {
+    return; // unreadable settings cannot hold ids to preserve
+  }
+  if (projects && typeof projects === 'object' && migrateProjectIds(projects as Record<string, ProjectConfig>).changed) {
+    fs.copyFileSync(cfgPath, bakPath);
+  }
+}
+
 export function loadConfig(homeDir = getHomeDir()): UserConfig {
   const cfgPath = getConfigPath(homeDir);
   if (!fs.existsSync(cfgPath)) {
@@ -288,6 +303,7 @@ export function saveConfig(config: UserConfig, homeDir = getHomeDir()): void {
   syncLegacyRootsFromSpaces(config);
   fs.mkdirSync(homeDir, { recursive: true });
   const cfgPath = getConfigPath(homeDir);
+  backupBeforeRekey(cfgPath);
   const tmpPath = `${cfgPath}.tmp.${process.pid}.${crypto.randomBytes(4).toString('hex')}`;
   fs.writeFileSync(tmpPath, JSON.stringify(config, null, 2) + '\n', 'utf8');
   fs.renameSync(tmpPath, cfgPath);

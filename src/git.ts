@@ -159,6 +159,20 @@ export function hasRemote(repoDir: string, remote = 'origin'): boolean {
   return res.ok && Boolean(res.stdout.trim());
 }
 
+/**
+ * 11 FR-12: a clone of a remote that held no commit yet has a remote but no HEAD commit and no
+ * remote-tracking ref. That is a known state, not a damaged repository.
+ */
+export function isEmptyRemoteClone(repoDir: string): boolean {
+  if (!fs.existsSync(repoDir) || !hasRemote(repoDir) || getHeadSha(repoDir)) return false;
+  const refs = gitSync(['-C', repoDir, 'for-each-ref', '--count=1', 'refs/remotes']);
+  return refs.ok && !refs.stdout.trim();
+}
+
+function remoteHeadsEmpty(res: { ok: boolean; stdout: string }): boolean {
+  return res.ok && !res.stdout.trim();
+}
+
 export function getRemoteUrl(repoDir: string, remote = 'origin'): string | null {
   const res = gitSync(['-C', repoDir, 'remote', 'get-url', remote]);
   return res.ok ? res.stdout.trim() : null;
@@ -391,6 +405,12 @@ export async function gitPullFfOnly(
     return { ok: false, error: `Not a git repository: ${repoDir}` };
   }
 
+  // 11 FR-12: while the remote is still empty there is nothing to pull and nothing to warn about.
+  if (isEmptyRemoteClone(repoDir)) {
+    const heads = await gitAsync(['-C', repoDir, 'ls-remote', '--heads', 'origin'], undefined, timeoutMs);
+    if (remoteHeadsEmpty(heads)) return { ok: true };
+  }
+
   const lockDir = path.join(gitDir, PULL_LOCK_NAME);
   const lastPullPath = path.join(gitDir, PULL_LAST_NAME);
   const coalesce = Boolean(options.coalesce);
@@ -544,6 +564,11 @@ export function gitPullFfOnlySync(repoDir: string, timeoutMs = 5000): GitPullRes
       };
     }
     return { ok: true };
+  }
+
+  if (isEmptyRemoteClone(repoDir)) {
+    const heads = gitSync(['-C', repoDir, 'ls-remote', '--heads', 'origin']);
+    if (remoteHeadsEmpty(heads)) return { ok: true };
   }
 
   return withPullLockSync<GitPullResult>(

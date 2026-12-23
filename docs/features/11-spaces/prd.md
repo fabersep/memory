@@ -3,7 +3,7 @@ id: feature.spaces.prd
 type: prd
 feature: spaces
 status: approved
-last_updated: 2026-12-07
+last_updated: 2026-12-24
 ---
 
 # FaberSEP Memory: Spaces — Product Requirements Document (PRD)
@@ -160,7 +160,7 @@ Placement was checked with the engines' current versions on 2026-12-04 (DEP-01).
 ### FR-12: Review, approve, sync per space
 - `faber-memory review` groups pending proposals by target space.
 - Approving writes to the target space by its submit mode: the default space by the personal push mode; a named space by `auto` or `pr`. A read-only space refuses approvals with a message.
-- `faber-memory sync` pulls every configured space, whether or not it is active in the current folder, then recompiles the global index and refreshes the remembered project indexes. Concurrent pulls for the same space folder are serialized with a per-repository lock (parallel syncs coalesce with an in-flight pull) so simultaneous MCP server startups never race on Git refs.
+- `faber-memory sync` pulls every configured space, whether or not it is active in the current folder, then recompiles the global index and refreshes the remembered project indexes. Concurrent pulls for the same space folder are serialized with a per-repository lock (parallel syncs coalesce with an in-flight pull) so simultaneous MCP server startups never race on Git refs. *Amended 2026-12-24 (owner-requested fix, discussion waived):* a space whose remote holds no commit yet is a known state: `sync` and the MCP startup sync skip it without a pull warning, and the next sync after the remote gets its first commit pulls it.
 - `faber-memory push` pushes unpushed commits of every `auto` space and of the default space that have a remote, and names the space of any failure. It never pushes a `pr` space's default branch and never pushes a read-only space.
 
 ### FR-13: Moving an entry between spaces
@@ -202,7 +202,7 @@ Placement was checked with the engines' current versions on 2026-12-04 (DEP-01).
 - Migration runs once, is recorded in the configuration, and prints a short note naming `faber-memory space list` and the guide.
 
 ### FR-17: Status and health
-- `doctor` adds a spaces check: unreachable remotes, unpushed commits per space, stale project blocks for the current project (FR-08), duplicate identifiers across active spaces (FR-10), pending moves (FR-13), and a project identified by path only (FR-05).
+- `doctor` adds a spaces check: unreachable remotes, unpushed commits per space, stale project blocks for the current project (FR-08), duplicate identifiers across active spaces (FR-10), pending moves (FR-13), and a project identified by path only (FR-05). *Amended 2026-12-24:* a space whose remote is empty (no HEAD commit, no remote-tracking ref) is a WARN with a one-line hint to push a first commit, not a FAIL; a missing folder or a folder that is not a Git repository still FAILs.
 - `faber-memory space list` and the web UI show the same state.
 - `stats` counts lookups per space.
 

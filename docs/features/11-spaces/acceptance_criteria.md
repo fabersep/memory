@@ -3,7 +3,7 @@ id: feature.spaces.acceptance_criteria
 type: acceptance_criteria
 feature: spaces
 status: approved
-last_updated: 2026-12-07
+last_updated: 2026-12-24
 ---
 
 # FaberSEP Memory: Spaces — Acceptance Criteria (BDD)
@@ -110,6 +110,9 @@ last_updated: 2026-12-07
 | `SPC-110` | `FR-12` | Happy Path | push leaves pr and read-only spaces alone | `Pending` |
 | `SPC-139` | `FR-12` | Edge Case | A plain Git remote gets the branch name | `Pending` |
 | `SPC-147` | `FR-12` | Edge Case | Concurrent pulls on the same space do not race | `Pending` |
+| `SPC-150` | `FR-17` | Edge Case | An empty space remote gives a doctor WARN with a hint | `Pending` |
+| `SPC-151` | `FR-12` | Edge Case | An empty space remote gives no sync or search warning | `Pending` |
+| `SPC-152` | `FR-17` | Error Handling | A space folder that is not a Git repository still FAILs | `Pending` |
 | `SPC-64` | `FR-13` | Happy Path | A move to a direct space completes at once | `Pending` |
 | `SPC-65` | `FR-13` | Edge Case | A move to a pr space stays pending until merge | `Pending` |
 | `SPC-66` | `FR-13` | Happy Path | sync completes a merged move | `Pending` |
@@ -692,6 +695,11 @@ last_updated: 2026-12-07
 - **WHEN:** two or more `faber-memory serve` startups or `sync` runs pull the same space folder at the same time
 - **THEN:** pulls are serialized per repository without Git `FETCH_HEAD` or ref-lock errors, every caller finishes with no pull warning, and the space clone is at the new upstream commit
 
+#### Scenario SPC-151: An empty space remote gives no sync or search warning *(amended 2026-12-24)*
+- **GIVEN:** a space whose remote is empty, and an MCP server started with it
+- **WHEN:** the server's startup sync runs, or the agent calls `memory_search`
+- **THEN:** no pull warning ("no such ref was fetched" or a space-named pull failure) is returned, `sync` exits 0, and the other spaces are searched as usual; once the remote gets its first commit the next sync pulls it
+
 ### FR-13
 
 #### Scenario SPC-64: A move to a direct space completes at once
@@ -936,6 +944,16 @@ last_updated: 2026-12-07
 - **GIVEN:** lookups in two spaces
 - **WHEN:** the user runs `faber-memory stats`
 - **THEN:** lookups are shown per space
+
+#### Scenario SPC-150: An empty space remote gives a doctor WARN with a hint *(amended 2026-12-24, owner-requested fix, discussion waived)*
+- **GIVEN:** a configured space (a named space, or the team root of an older setup) whose remote holds no commit yet, so its clone has no HEAD commit
+- **WHEN:** the user runs `faber-memory doctor`
+- **THEN:** the check reports WARN, not FAIL, with one line saying the space remote is empty and a hint to push a first commit and run `faber-memory sync`; the state is reported once per space
+
+#### Scenario SPC-152: A space folder that is not a Git repository still FAILs *(amended 2026-12-24)*
+- **GIVEN:** a configured space whose folder is missing or is not a Git repository
+- **WHEN:** the user runs `faber-memory doctor`
+- **THEN:** the spaces check reports FAIL; only the empty-remote state of SPC-150 is downgraded to WARN
 
 
 ### FR-18

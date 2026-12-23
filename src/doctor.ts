@@ -3,7 +3,7 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import { estimateTokens, isL0ExpandEnabled, renderSpacesIndex } from './compiler.js';
 import { getCompiledL0Path, getConfigPath, getHomeDir, loadConfig } from './config.js';
-import { getDefaultBranch, getHeadSha, getUncommittedFiles, gitSync, hasRemote, isGitRepo, readHeadFile } from './git.js';
+import { getDefaultBranch, getHeadSha, getUncommittedFiles, gitSync, hasRemote, isEmptyRemoteClone, isGitRepo, readHeadFile } from './git.js';
 import { scanHygiene } from './hygiene.js';
 import { BLOCK_END, BLOCK_START, getEngineSpecs, getUserHome, hasCodexTomlEntry, instructionSizeWarning, missingCodexApprovals } from './init.js';
 import { engineBlockContext, extractManagedBlockText, inlineIndexEngines } from './engine-blocks.js';
@@ -168,6 +168,13 @@ export function runDoctor(options: {
           continue;
         }
         const sha = getHeadSha(root.path);
+        if (!sha && isEmptyRemoteClone(root.path)) {
+          // 11 FR-17: an empty remote is a known state, not a broken root.
+          if (configStatus !== 'FAIL') configStatus = 'WARN';
+          configDetails.push(`${root.scope} root remote is empty; no commit to read yet: ${root.path}`);
+          if (!configHint) configHint = `Push a first commit to the ${root.scope} remote, then run "faber-memory sync".`;
+          continue;
+        }
         if (!sha) {
           configStatus = 'FAIL';
           configDetails.push(`${root.scope} root has no valid HEAD commit: ${root.path}`);
@@ -716,10 +723,20 @@ export function runDoctor(options: {
     let spaceStatus: DoctorStatus = 'PASS';
     let spaceHint: string | undefined;
 
+    const rootPaths = new Set([config.roots.personal?.path, config.roots.team?.path].filter(Boolean));
     for (const sp of allSpaces) {
       if (!isGitRepo(sp.path)) {
         spaceStatus = 'FAIL';
         spaceDetails.push(`Space "${sp.name}" folder is missing or not a Git repo: ${sp.path}`);
+        continue;
+      }
+      if (isEmptyRemoteClone(sp.path)) {
+        // 11 FR-17: reported once, by the roots check, when the space is a configured root.
+        if (!rootPaths.has(sp.path)) {
+          if (spaceStatus !== 'FAIL') spaceStatus = 'WARN';
+          spaceDetails.push(`Space "${sp.name}" remote is empty; no commit to read yet.`);
+          spaceHint = spaceHint || 'Push a first commit to that remote, then run "faber-memory sync".';
+        }
         continue;
       }
       const ahead = getAheadInfo(sp.path);

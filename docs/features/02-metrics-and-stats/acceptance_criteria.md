@@ -3,7 +3,7 @@ id: feature.metrics-and-stats.acceptance_criteria
 type: acceptance_criteria
 feature: metrics-and-stats
 status: verified
-last_updated: 2026-11-27
+last_updated: 2026-12-23
 ---
 
 # FaberSEP Memory v0.2: Metrics, Stats & Doctor — Acceptance Criteria (BDD)
@@ -245,6 +245,11 @@ last_updated: 2026-11-27
 - **GIVEN:** `~/.claude/CLAUDE.md` under `FABER_USER_HOME` holds the managed block and, outside it, `@~/.other-memory/memory/MEMORY.md`; `~/.gemini/GEMINI.md` holds the managed block and, outside it, a line naming `~/.other-memory/memory/MEMORY.md`
 - **WHEN:** the user runs `faber-memory doctor`
 - **THEN:** "Engine wiring" is `WARN`, its details name both extra paths per engine, the hint says to remove them, and neither file changes
+
+#### Scenario AC-22d: `doctor` lists Codex in the wired engines when it is wired
+- **GIVEN:** `FABER_USER_HOME` holds `~/.codex/AGENTS.md` with the managed block and `~/.codex/config.toml` with a `[mcp_servers.faber-memory]` table (or neither, or only one of them)
+- **WHEN:** the user runs `faber-memory doctor`
+- **THEN:** "Engine wiring" details list `codex (L0+MCP)` when both are present, `codex (MCP)` or `codex (L0)` when only one is, and no `codex` entry when neither is; no file changes
 
 #### Scenario AC-23a: Missing L0 and hygiene violation report `FAIL` without modifying disk
 - **GIVEN:** A configured setup whose compiled `MEMORY.md` is missing and whose personal root contains an entry with a secret hygiene violation.

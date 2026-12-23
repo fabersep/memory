@@ -11,7 +11,7 @@ This page explains the warnings, guards, and edge cases you may encounter when u
 - [Uncommitted Changes & `awaiting_commit`](#uncommitted-changes)
 - [Dirty Serving Clone / `sync` Refused](#dirty-serving-clone)
 - [Team Push Failed (`push_failed`)](#push-failed)
-- [`npx @fabersep/memory` Fails Inside the Source Repo](#npx-inside-repo)
+- [`init` Says the `faber-memory` Command Is Missing](#command-missing)
 
 ---
 
@@ -24,12 +24,12 @@ This page explains the warnings, guards, and edge cases you may encounter when u
 1. **Automatic normalization during import (easiest):**
    Re-run `import` with `--normalize-paths`. This leaves your original files untouched and replaces `/Users/<name>/` and `/home/<name>/` with `~/` in the staged `pre-memory` copy:
    ```bash
-   npx @fabersep/memory import --from markdown-dir ./path/to/notes --normalize-paths
+   faber-memory import --from markdown-dir ./path/to/notes --normalize-paths
    ```
 2. **Manual edit:**
    Replace `/Users/<name>/...` with `~/...` (or a repo-relative path) in the file, then re-import that single file:
    ```bash
-   npx @fabersep/memory import --from markdown-dir ./path/to/notes/file.md
+   faber-memory import --from markdown-dir ./path/to/notes/file.md
    ```
 3. **Many files to clean up with an AI agent:**
    Paste this prompt into your coding agent:
@@ -89,7 +89,7 @@ The compiled global L0 `MEMORY.md` has a hard cap of **1,500 estimated tokens** 
 Entry IDs come from filenames (slugified). Having the same ID in both `team` and `personal` makes global L0 ambiguous, so compilation stops and names the collision.
 
 **How to fix:**
-- Rename one of the Markdown files so each entry has a distinct ID, commit the rename, and run `npx @fabersep/memory compile --check`.
+- Rename one of the Markdown files so each entry has a distinct ID, commit the rename, and run `faber-memory compile --check`.
 - If a `project` entry collides with a `team` entry, global L0 still compiles, but `memory_search` marks the project entry as shadowed until renamed.
 
 ---
@@ -100,7 +100,7 @@ Entry IDs come from filenames (slugified). Having the same ID in both `team` and
 `faber-memory` reads **only committed Git `HEAD`** as the source of truth. Uncommitted edits are ignored and flagged in `status` so half-finished drafts never affect agent behavior.
 
 **How to fix:**
-- Commit your changes in the memory repository (`git add ... && git commit`), then run `npx @fabersep/memory compile`.
+- Commit your changes in the memory repository (`git add ... && git commit`), then run `faber-memory compile`.
 - For `project` scope approvals (`awaiting_commit`), run the exact `git add <file> && git commit` command printed by `status`.
 
 ---
@@ -111,7 +111,7 @@ Entry IDs come from filenames (slugified). Having the same ID in both `team` and
 The local clone of your `team` repository has uncommitted local changes. `faber-memory sync` uses `git pull --ff-only` and refuses to overwrite or reset dirty files.
 
 **How to fix:**
-Inspect the team clone path shown by `npx @fabersep/memory status`, discard or stash any unintended local edits (`git status` inside that clone), and run `npx @fabersep/memory sync` again.
+Inspect the team clone path shown by `faber-memory status`, discard or stash any unintended local edits (`git status` inside that clone), and run `faber-memory sync` again.
 
 ---
 
@@ -122,15 +122,15 @@ When approving a `team` proposal, pushing to the remote failed (network offline,
 
 **How to fix:**
 1. Verify your Git authentication (`gh auth status` or `ssh -T git@github.com`).
-2. Run `npx @fabersep/memory sync` to pull any new remote commits.
-3. Re-run `npx @fabersep/memory approve <proposal-id>`.
+2. Run `faber-memory sync` to pull any new remote commits.
+3. Re-run `faber-memory approve <proposal-id>`.
 
 ---
 
-## `npx @fabersep/memory` Fails Inside the Source Repo {#npx-inside-repo}
+## `init` Says the `faber-memory` Command Is Missing {#command-missing}
 
 **Why it happened:**
-If your terminal's current working directory is the cloned `fabersep/memory` source repository itself, `npx` sees the local `package.json` named `@fabersep/memory` and looks for `node_modules/.bin/faber-memory` instead of fetching the published package from npm.
+Memory starts through the globally installed `faber-memory` command, so `init` stops (and changes nothing) when that command is not on your `PATH`. `doctor` also warns when a GUI app's entry points to a command path that no longer exists.
 
 **How to fix:**
-Run `npx @fabersep/memory ...` from another directory (such as `cd ~`), or run `npm run faber-memory -- <command>` / `npm link` when developing inside the source repo.
+Run `npm install -g @fabersep/memory`, open a new terminal so the `PATH` is refreshed, check `faber-memory --version`, then run `faber-memory init` again. It replaces an old `npx` entry or a stale path in place.

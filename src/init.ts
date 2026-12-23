@@ -83,8 +83,52 @@ function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-const MCP_COMMAND = 'npx';
-const MCP_ARGS = ['-y', '@fabersep/memory', 'serve'];
+const MCP_COMMAND = 'faber-memory';
+const MCP_ARGS = ['serve'];
+const LEGACY_MCP_COMMAND = 'npx';
+const LEGACY_MCP_ARGS = ['-y', '@fabersep/memory', 'serve'];
+
+/** How an existing `faber-memory` MCP entry relates to this tool (decided by command text only). */
+export type McpEntryKind = 'global' | 'legacy-npx' | 'other';
+
+export function classifyMcpEntry(command: unknown, args: unknown): McpEntryKind {
+  if (typeof command !== 'string' || !Array.isArray(args)) return 'other';
+  const same = (a: string[]) => JSON.stringify(args) === JSON.stringify(a);
+  if (command === LEGACY_MCP_COMMAND && same(LEGACY_MCP_ARGS)) return 'legacy-npx';
+  const base = command.split(/[\\/]/).pop() ?? '';
+  if (/^faber-memory(\.cmd|\.exe)?$/i.test(base) && same(MCP_ARGS)) return 'global';
+  return 'other';
+}
+
+/** Absolute path of the global `faber-memory` command on PATH, or null when it is not installed. */
+export function resolveGlobalCommand(pathEnv: string | undefined = process.env.PATH): string | null {
+  const names = process.platform === 'win32' ? ['faber-memory.cmd', 'faber-memory.exe'] : ['faber-memory'];
+  for (const dir of (pathEnv ?? '').split(path.delimiter)) {
+    if (!dir) continue;
+    for (const name of names) {
+      const candidate = path.join(dir, name);
+      try {
+        if (fs.statSync(candidate).isFile()) return candidate;
+      } catch {
+        // not here
+      }
+    }
+  }
+  return null;
+}
+
+export const MISSING_GLOBAL_COMMAND_MESSAGE =
+  'The global "faber-memory" command was not found on your PATH, so nothing was changed. ' +
+  'Install it with "npm install -g @fabersep/memory", open a new terminal, and run "faber-memory init" again.';
+
+/**
+ * The command an engine's MCP entry should start. Assistants started from a
+ * terminal find "faber-memory" on PATH; GUI apps (Claude Desktop, Cursor) may
+ * have a different PATH, so they get the absolute path.
+ */
+function wantedCommand(engine: EngineName, globalPath: string): string {
+  return engine === 'claude-desktop' || engine === 'cursor' ? globalPath : MCP_COMMAND;
+}
 
 function parseJsonObject(raw: string | null): Record<string, unknown> | null {
   if (!raw || !raw.trim()) return null;
@@ -105,37 +149,30 @@ function getJsonMcpEntry(raw: string | null): unknown {
   return (servers as Record<string, unknown>)['faber-memory'];
 }
 
-function isWantedMcpEntry(entry: unknown): boolean {
-  if (!entry || typeof entry !== 'object') return false;
-  const e = entry as Record<string, unknown>;
-  return (
-    e.command === MCP_COMMAND &&
-    Array.isArray(e.args) &&
-    JSON.stringify(e.args) === JSON.stringify(MCP_ARGS)
-  );
-}
-
-function upsertMcpJson(existingRaw: string | null): string {
-  // Leave the file byte-for-byte alone when the entry is already right, so a
-  // second init never rewrites (and reformats) a file the assistant owns.
-  if (existingRaw !== null && isWantedMcpEntry(getJsonMcpEntry(existingRaw))) {
-    return existingRaw;
-  }
+function upsertMcpJson(existingRaw: string | null, command: string): string {
+  const existing = getJsonMcpEntry(existingRaw);
+  const e = existing && typeof existing === 'object' ? (existing as Record<string, unknown>) : undefined;
+  const kind = e ? classifyMcpEntry(e.command, e.args) : undefined;
+  // A user's own entry stays. An entry that is already right leaves the file
+  // byte-for-byte alone, so a second init never reformats a file the assistant owns.
+  if (e && (kind === 'other' || (kind === 'global' && e.command === command))) return existingRaw as string;
   const obj: Record<string, unknown> = parseJsonObject(existingRaw) ?? {};
   const servers =
     obj.mcpServers && typeof obj.mcpServers === 'object'
       ? { ...(obj.mcpServers as Record<string, unknown>) }
       : {};
-  servers['faber-memory'] = {
-    command: MCP_COMMAND,
-    args: [...MCP_ARGS],
-  };
+  // Replacing our own older entry keeps any other keys (such as env) the user added.
+  servers['faber-memory'] = { ...(e ?? {}), command, args: [...MCP_ARGS] };
   obj.mcpServers = servers;
   return JSON.stringify(obj, null, 2) + '\n';
 }
 
 function removeMcpJson(existingRaw: string): string {
-  if (getJsonMcpEntry(existingRaw) === undefined) return existingRaw;
+  const entry = getJsonMcpEntry(existingRaw);
+  if (entry === undefined) return existingRaw;
+  const e = entry && typeof entry === 'object' ? (entry as Record<string, unknown>) : {};
+  // Only an entry this tool wrote is removed; a user's own "faber-memory" entry stays.
+  if (classifyMcpEntry(e.command, e.args) === 'other') return existingRaw;
   let obj: Record<string, unknown> = {};
   try {
     obj = JSON.parse(existingRaw) as Record<string, unknown>;
@@ -165,10 +202,10 @@ export function renderCodexApprovalLines(): string {
   ).join('\n\n');
 }
 
-export function renderCodexTomlTable(): string {
+export function renderCodexTomlTable(command: string = MCP_COMMAND): string {
   return [
     '[mcp_servers.faber-memory]',
-    `command = ${JSON.stringify(MCP_COMMAND)}`,
+    `command = ${JSON.stringify(command)}`,
     `args = [${MCP_ARGS.map((a) => JSON.stringify(a)).join(', ')}]`,
     '',
     renderCodexApprovalLines(),
@@ -196,15 +233,53 @@ export function hasCodexTomlEntry(raw: string | null): boolean {
   return Boolean(raw) && raw!.split('\n').some((l) => TOML_FABER_TABLE.test(l));
 }
 
-export function upsertMcpToml(existingRaw: string | null): string {
-  // An existing faber-memory table (ours, or edited by the user or the app) is kept as-is.
-  if (existingRaw !== null && hasCodexTomlEntry(existingRaw)) return existingRaw;
+const TOML_MAIN_TABLE = /^\s*\[\s*mcp_servers\s*\.\s*(?:faber-memory|"faber-memory"|'faber-memory')\s*\]/;
+
+/** Line range and parsed command/args of the main `[mcp_servers.faber-memory]` table, if present. */
+function findCodexMainTable(lines: string[]) {
+  const start = lines.findIndex((l) => TOML_MAIN_TABLE.test(l));
+  if (start === -1) return null;
+  let end = start + 1;
+  while (end < lines.length && !TOML_ANY_TABLE.test(lines[end])) end++;
+  let commandLine = -1;
+  let argsLine = -1;
+  let command: unknown;
+  let args: unknown;
+  for (let i = start + 1; i < end; i++) {
+    const m = /^\s*(command|args)\s*=\s*(.*?)\s*$/.exec(lines[i]);
+    if (!m) continue;
+    try {
+      const value = JSON.parse(m[2].replace(/'/g, '"')) as unknown;
+      if (m[1] === 'command') { commandLine = i; command = value; } else { argsLine = i; args = value; }
+    } catch {
+      // not a plain value: treated as the user's own
+    }
+  }
+  return { start, end, commandLine, argsLine, kind: classifyMcpEntry(command, args) };
+}
+
+export function upsertMcpToml(existingRaw: string | null, command: string = MCP_COMMAND): string {
+  if (existingRaw !== null && hasCodexTomlEntry(existingRaw)) {
+    const lines = existingRaw.split('\n');
+    const table = findCodexMainTable(lines);
+    // The user's own table (or one the Codex app rewrote) is kept as-is, and so is a right one.
+    if (!table || table.kind === 'other') return existingRaw;
+    const currentCommand = /=\s*["'](.*)["']\s*$/.exec(lines[table.commandLine])?.[1];
+    if (table.kind === 'global' && currentCommand === command) return existingRaw;
+    lines[table.commandLine] = `command = ${JSON.stringify(command)}`;
+    lines[table.argsLine] = `args = [${MCP_ARGS.map((a) => JSON.stringify(a)).join(', ')}]`;
+    return lines.join('\n');
+  }
   const trimmed = (existingRaw ?? '').trimEnd();
-  return trimmed ? `${trimmed}\n\n${renderCodexTomlTable()}\n` : `${renderCodexTomlTable()}\n`;
+  const table = renderCodexTomlTable(command);
+  return trimmed ? `${trimmed}\n\n${table}\n` : `${table}\n`;
 }
 
 export function removeMcpToml(existingRaw: string): string {
   if (!hasCodexTomlEntry(existingRaw)) return existingRaw;
+  const table = findCodexMainTable(existingRaw.split('\n'));
+  // Only a table this tool wrote is removed; a user's own faber-memory table stays.
+  if (!table || table.kind === 'other') return existingRaw;
   const out: string[] = [];
   let skipping = false;
   for (const line of existingRaw.split('\n')) {
@@ -249,6 +324,10 @@ export function planOrApplyInit(
   const userHome = options.userHome || getUserHome();
   const specs = getEngineSpecs();
   const engines = detectTargetEngines(userHome, options.engines);
+  // Wiring starts the global command, so stop before writing anything when it is missing.
+  // Undo needs no command: it only removes what an earlier init wrote.
+  const globalPath = options.undo ? null : resolveGlobalCommand();
+  if (!options.undo && !globalPath) throw new Error(MISSING_GLOBAL_COMMAND_MESSAGE);
   const compiledL0Path = getCompiledL0Path(homeDir);
   const notes: string[] = [];
   const warnings: string[] = [];
@@ -326,8 +405,8 @@ export function planOrApplyInit(
             : removeMcpJson(before)
           : ''
         : toml
-          ? upsertMcpToml(before)
-          : upsertMcpJson(before);
+          ? upsertMcpToml(before, wantedCommand(engineName, globalPath!))
+          : upsertMcpJson(before, wantedCommand(engineName, globalPath!));
       const changed = (before ?? '') !== after;
       const hadEntry = toml ? hasCodexTomlEntry(before) : getJsonMcpEntry(before) !== undefined;
       if (!options.undo && spec.perToolApproval && toml && !hadEntry) {

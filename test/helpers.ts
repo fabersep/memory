@@ -7,6 +7,11 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const CLI_BIN = path.resolve(__dirname, '../src/cli.js');
 
+// A fake global "faber-memory" command on PATH, so init finds it without installing anything.
+export const FAKE_BIN_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'faber-mem-bin-'));
+fs.writeFileSync(path.join(FAKE_BIN_DIR, 'faber-memory'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+process.env.PATH = `${FAKE_BIN_DIR}${path.delimiter}${process.env.PATH ?? ''}`;
+
 export function makeTempDir(prefix = 'faber-mem-test-'): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 }

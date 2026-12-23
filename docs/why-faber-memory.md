@@ -70,7 +70,7 @@ For engineering memory (short, structured Markdown rules, decisions, lessons, an
 
 It is designed to have **near-zero friction** during work:
 - While coding, agents never block waiting for you — `memory_propose` stages suggestions quietly into `pre-memory`.
-- Whenever you have 30 seconds (for example, at the end of a session), run `npx @fabersep/memory review`. You can approve, edit, reject, skip, go back (`b`), or quit & save (`q`) — and all approvals land in **one Git commit**.
+- Whenever you have 30 seconds (for example, at the end of a session), run `faber-memory review`. You can approve, edit, reject, skip, go back (`b`), or quit & save (`q`) — and all approvals land in **one Git commit**.
 - Good memory is small, sharp, and trusted. Spending 30 seconds reviewing prevents hours of debugging why an agent silently followed a hallucinated rule it wrote last week.
 
 ---
@@ -85,5 +85,5 @@ Yes:
 
 ## 8. Does it work from mobile apps (like Claude Mobile)?
 
-- **Today:** Runs as a local `stdio` MCP server (`npx @fabersep/memory serve`) alongside your local Git repos — so it works natively on your laptop/desktop/server (**Claude Code, Antigravity, Claude Desktop, Cursor, Codex**). If you connect from Claude Mobile to a **Remote Control** session running on your own machine or Linux server, that session automatically has full access to `@fabersep/memory`.
+- **Today:** Runs as a local `stdio` MCP server (`faber-memory serve`) alongside your local Git repos — so it works natively on your laptop/desktop/server (**Claude Code, Antigravity, Claude Desktop, Cursor, Codex**). If you connect from Claude Mobile to a **Remote Control** session running on your own machine or Linux server, that session automatically has full access to `@fabersep/memory`.
 - **Roadmap:** A thin Remote MCP transport (Streamable HTTP + token auth) so mobile and web chat clients (such as Claude Mobile / `claude.ai` Custom Connectors) can connect directly to your self-hosted memory server.

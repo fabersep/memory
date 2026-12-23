@@ -3,7 +3,7 @@ id: feature.metrics-and-stats.acceptance_criteria
 type: acceptance_criteria
 feature: metrics-and-stats
 status: verified
-last_updated: 2026-11-27
+last_updated: 2026-12-24
 ---
 
 # FaberSEP Memory v0.2: Metrics, Stats & Doctor — Acceptance Criteria (BDD)
@@ -51,6 +51,7 @@ last_updated: 2026-11-27
 | `AC-22a` | `FR-06` | Edge Case | `faber-memory doctor` reports `WARN` with hints for dirty root, stale L0, stale proposal, and L0 churn and exits 0 | `Passed` |
 | `AC-22b` | `FR-06` | Edge Case | `faber-memory doctor` reports `WARN` and exits 0 on a team-only setup with no personal root | `Passed` |
 | `AC-22c` | `FR-06` | Edge Case | `doctor` warns when an engine instruction file loads a second memory index | `Passed` |
+| `AC-22d` | `FR-06` | Edge Case | `doctor` warns when an MCP entry still uses `npx` or points to a global command path that no longer exists | `Passed` |
 | `AC-23a` | `FR-06` | Error Handling | `faber-memory doctor` reports `FAIL` for missing L0 and hygiene violation, exits 1, and modifies nothing on disk | `Passed` |
 | `AC-23b` | `FR-06` | Error Handling | `faber-memory doctor` catches corrupt `config.json`, reports `FAIL`, exits 1, and modifies nothing on disk | `Passed` |
 | `AC-24a` | `FR-06` | Happy Path | `faber-memory doctor --json` outputs structured check results and exits 0 when only warnings exist | `Passed` |
@@ -245,6 +246,11 @@ last_updated: 2026-11-27
 - **GIVEN:** `~/.claude/CLAUDE.md` under `FABER_USER_HOME` holds the managed block and, outside it, `@~/.other-memory/memory/MEMORY.md`; `~/.gemini/GEMINI.md` holds the managed block and, outside it, a line naming `~/.other-memory/memory/MEMORY.md`
 - **WHEN:** the user runs `faber-memory doctor`
 - **THEN:** "Engine wiring" is `WARN`, its details name both extra paths per engine, the hint says to remove them, and neither file changes
+
+#### Scenario AC-22d: `doctor` flags an old `npx` entry or a missing command path
+- **GIVEN:** One engine's MCP entry is the old `npx -y @fabersep/memory serve`, and another's holds an absolute path to `faber-memory` that does not exist.
+- **WHEN:** The user runs `faber-memory doctor`.
+- **THEN:** The engine-wiring check is `WARN`, names both engines, and the hint says to run `faber-memory init`. Exit code stays 0.
 
 #### Scenario AC-23a: Missing L0 and hygiene violation report `FAIL` without modifying disk
 - **GIVEN:** A configured setup whose compiled `MEMORY.md` is missing and whose personal root contains an entry with a secret hygiene violation.

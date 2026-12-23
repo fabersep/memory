@@ -7,7 +7,7 @@ Thanks for helping. Bug reports, doc fixes and pull requests are all welcome.
 [Open an issue](https://github.com/fabersep/memory/issues) with:
 
 - what you ran and what you expected;
-- the output of `npx @fabersep/memory --version` and `npx @fabersep/memory doctor --json` (check it for anything private before you paste it);
+- the output of `faber-memory --version` and `faber-memory doctor --json` (check it for anything private before you paste it);
 - your OS and Node.js version.
 
 ## Make a change

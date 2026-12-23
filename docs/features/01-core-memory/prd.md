@@ -3,7 +3,7 @@ id: feature.faber-memory.prd
 type: prd
 feature: faber-memory
 status: verified
-last_updated: 2026-12-03
+last_updated: 2026-12-24
 ---
 
 # FaberSEP Memory (`@fabersep/memory`) — Product Requirements Document (PRD)
@@ -39,7 +39,7 @@ AI coding agents lose architectural decisions, coding rules, and past lessons be
 - **Ad-hoc static Markdown files** protect prompt caching but break down when scaling across projects, multiple team members, or multiple engines without a clean read-only sync, search, and approval flow.
 
 ### 2.2 Expected Outcome
-Solo developers and teams get one lightweight, engine-agnostic, Apache-2.0 CLI and MCP server (`npx @fabersep/memory`) where:
+Solo developers and teams get one lightweight, engine-agnostic, Apache-2.0 CLI and MCP server (`faber-memory`, installed with `npm install -g @fabersep/memory`) where:
 - Committed plain Markdown files in Git (`HEAD` tree) are the sole source of truth.
 - Active memory is strictly read-only for agents; every agent change lands in `pre-memory` for human approval.
 - Global and team invariants compile deterministically into a compact, generated `MEMORY.md` prefix (never committed) that stays stable across sessions to maximize prompt-cache reuse.
@@ -104,7 +104,7 @@ Solo developers and teams get one lightweight, engine-agnostic, Apache-2.0 CLI a
 - **CI gate:** `faber-memory compile --check` validates frontmatter schema, duplicate IDs (global scopes plus project scope when run inside a project repo), L0 token budget, and the hygiene scan (`FR-09`), exiting non-zero on any violation without writing generated artifacts into the repository.
 
 ### FR-04: Pure-JS In-Memory Index & Minimal 3-Tool MCP Server
-- Runs as a local stdio MCP server (`npx @fabersep/memory serve`) implemented in TypeScript/Node with an in-memory search index (zero native addons, zero on-disk index files to manage or gitignore).
+- Runs as a local stdio MCP server (`faber-memory serve`) implemented in TypeScript/Node with an in-memory search index (zero native addons, zero on-disk index files to manage or gitignore).
 - Checks each configured memory root's `HEAD` commit on every tool call (cheap metadata check, no timer) and rebuilds the in-memory index automatically whenever any root's `HEAD` changes.
 - Exposes **exactly 3 lean MCP tools** (combined schema target under 500 estimated tokens; tool list never mutates mid-session):
   1. `memory_search`: Queries entries by keyword, optional `scope` (`team`, `personal`, `project`, or all), optional `type`, and optional `include_pending` (default `false`). An empty query lists entries as L0/L1 summaries (`id`, `scope`, `type`, `summary`). Active entries only by default. Includes the resolved project root source in response metadata.
@@ -165,7 +165,9 @@ Solo developers and teams get one lightweight, engine-agnostic, Apache-2.0 CLI a
   - `faber-memory init --undo` removes **only** the managed blocks and the MCP entries added by `init`; it preserves any user edits outside the managed blocks and prints the `.bak` path without auto-restoring it.
   - An MCP entry that already matches what `init` writes is left byte-for-byte alone, so a repeated `init` never rewrites or reformats an assistant's config file (decided 2026-12-03).
   - **Output (decided 2026-12-03):** `init`, `init --preview` and `init --undo` print one plain line per assistant (connected / updated / already connected / disconnected) and a closing hint; the per-file Before/After view is shown only with `--details`, and the default output ends with the command that shows it.
-  - Any optional hint committed to a project repository is a single pathless line (`Project memory: run npx @fabersep/memory init`).
+  - **Global command, no `npx` (amendment proposed 2026-12-24, awaiting owner approval):** every MCP entry starts the globally installed command, `faber-memory serve`, never `npx`. Assistants started from a terminal (Claude Code, Antigravity, Codex) get the bare command name; GUI apps (Claude Desktop, Cursor) may have a different `PATH`, so they get the absolute path of the command found on `PATH` when `init` runs. When the command is not on `PATH`, `init` (also `--preview`) stops before writing anything and says to run `npm install -g @fabersep/memory`; `--undo` needs no command.
+  - **Ownership by command text (amendment proposed 2026-12-24):** an entry is this tool's own when it is the old `npx -y @fabersep/memory serve` or `faber-memory serve` (bare or with a path). `init` replaces the old `npx` entry in place (no duplicate; other keys such as `env` and other servers stay), and `--undo` removes both kinds. Any other `faber-memory` entry (for example a pinned `@fabersep/memory@<version>` or a custom command) is the user's own and is left alone by both `init` and `--undo`.
+  - Any optional hint committed to a project repository is a single pathless line (`Project memory: run faber-memory init`).
 - **Per-Engine Delivery Matrix (unverified cells remain `UNKNOWN` / `GAP` until verified against the real tool prior to release):**
 
 | Engine | User-Level Instruction File | Import Expansion | MCP Config Path | Project Root Source | Prompt Position & Cache Verification |

@@ -117,6 +117,14 @@ function unquote(val: string): string {
   return val;
 }
 
+/** 17: true for a real calendar date written YYYY-MM-DD. */
+export function isCalendarDate(value: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!m) return false;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return d.toISOString().slice(0, 10) === value;
+}
+
 export function validateFrontmatter(
   raw: Record<string, unknown>,
   scope: Scope,
@@ -165,6 +173,18 @@ export function validateFrontmatter(
       ? raw.last_verified.trim()
       : undefined;
 
+  let review_at: string | undefined;
+  if (raw.review_at !== undefined && raw.review_at !== '') {
+    const value = typeof raw.review_at === 'string' ? raw.review_at.trim() : '';
+    if (value && !isCalendarDate(value)) {
+      errors.push(`invalid "review_at" "${value}" (expected a real date as YYYY-MM-DD)`);
+    } else if (value) {
+      review_at = value;
+    } else {
+      errors.push('invalid "review_at" (expected a real date as YYYY-MM-DD)');
+    }
+  }
+
   let aliases: string[] | undefined;
   if (raw.aliases !== undefined && raw.aliases !== '') {
     const list = Array.isArray(raw.aliases)
@@ -190,6 +210,7 @@ export function validateFrontmatter(
       superseded_by,
       l0: rawL0 as L0Mode,
       last_verified,
+      ...(review_at ? { review_at } : {}),
       ...(aliases ? { aliases } : {}),
     },
     errors: [],
@@ -212,6 +233,7 @@ export function serializeEntryMarkdown(
     superseded_by?: string;
     l0?: L0Mode;
     last_verified?: string;
+    review_at?: string;
     aliases?: string[];
   },
   body: string,
@@ -238,6 +260,9 @@ export function serializeEntryMarkdown(
   }
   if (fm.last_verified) {
     lines.push(`last_verified: ${fm.last_verified}`);
+  }
+  if (fm.review_at) {
+    lines.push(`review_at: ${fm.review_at}`);
   }
   lines.push('---');
   const trimmedBody = body.replace(/\r\n/g, '\n').trim();

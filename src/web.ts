@@ -1083,6 +1083,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
             superseded_by: existing.superseded_by,
             l0: nextL0,
             last_verified: existing.last_verified,
+            review_at: existing.review_at,
           },
           nextBody,
         );

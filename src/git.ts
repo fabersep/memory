@@ -7,6 +7,9 @@ import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
 
+/** Node's default (1 MB) would make a large file list look like a failed command. */
+const GIT_MAX_BUFFER = 64 * 1024 * 1024;
+
 export interface GitExecResult {
   ok: boolean;
   stdout: string;
@@ -15,11 +18,13 @@ export interface GitExecResult {
   timedOut?: boolean;
 }
 
-export function gitSync(args: string[], cwd?: string): GitExecResult {
+export function gitSync(args: string[], cwd?: string, input?: string): GitExecResult {
   try {
     const stdout = execFileSync('git', args, {
       cwd,
       encoding: 'utf8',
+      ...(input === undefined ? {} : { input }),
+      maxBuffer: GIT_MAX_BUFFER,
       stdio: ['pipe', 'pipe', 'pipe'],
       env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
     });
@@ -50,6 +55,7 @@ export async function gitAsync(
       cwd,
       encoding: 'utf8',
       timeout: timeoutMs,
+      maxBuffer: GIT_MAX_BUFFER,
       killSignal: 'SIGKILL',
       env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
     });
@@ -241,7 +247,7 @@ export interface GitPullResult {
   skipped?: boolean;
 }
 
-function resolveGitDir(repoDir: string): string | null {
+export function resolveGitDir(repoDir: string): string | null {
   const res = gitSync(['-C', repoDir, 'rev-parse', '--git-dir']);
   if (!res.ok || !res.stdout.trim()) return null;
   return path.resolve(repoDir, res.stdout.trim());

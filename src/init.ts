@@ -29,6 +29,8 @@ export interface FilePlan {
   changed: boolean;
   /** What init does to faber-memory's part of the file; omitted plans count as added/updated by `changed`. */
   action?: PlanAction;
+  /** Set when the file cannot be edited safely and is left as it is: what to tell the user. */
+  skipped?: string;
   backupPath?: string;
 }
 
@@ -135,16 +137,37 @@ function wantedCommand(engine: EngineName, globalPath: string): string {
   return engine === 'claude-desktop' || engine === 'cursor' ? globalPath : MCP_COMMAND;
 }
 
+function isJsonObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 function parseJsonObject(raw: string | null): Record<string, unknown> | null {
   if (!raw || !raw.trim()) return null;
   try {
     const parsed = JSON.parse(raw) as unknown;
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : null;
+    return isJsonObject(parsed) ? parsed : null;
   } catch {
     return null;
   }
+}
+
+/** Why a JSON config must not be edited, or null when it is safe. Never quotes the file, which may hold keys. */
+function unsafeJsonReason(raw: string | null): string | null {
+  if (!raw || !raw.trim()) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return 'it is not plain JSON (for example comments, trailing commas, a byte order mark or broken text)';
+  }
+  if (!isJsonObject(parsed)) return 'its top level is not a JSON object';
+  if (!('mcpServers' in parsed)) return null;
+  if (!isJsonObject(parsed.mcpServers)) return 'its "mcpServers" is not a JSON object';
+  const servers = parsed.mcpServers;
+  if ('faber-memory' in servers && !isJsonObject(servers['faber-memory'])) {
+    return 'its "faber-memory" entry is not a JSON object';
+  }
+  return null;
 }
 
 function getJsonMcpEntry(raw: string | null): unknown {
@@ -239,6 +262,53 @@ export function hasCodexTomlEntry(raw: string | null): boolean {
 }
 
 const TOML_MAIN_TABLE = /^\s*\[\s*mcp_servers\s*\.\s*(?:faber-memory|"faber-memory"|'faber-memory')\s*\]/;
+
+const TOML_SERVERS_NAME = `(?:mcp_servers|"mcp_servers"|'mcp_servers')`;
+const TOML_FABER_NAME = `(?:faber-memory|"faber-memory"|'faber-memory')`;
+const TOML_HEADER = /^\s*\[.*\]\s*(?:#.*)?$/;
+const TOML_SERVERS_HEADER = new RegExp(`^\\s*\\[\\s*${TOML_SERVERS_NAME}\\s*\\]`);
+// `mcp_servers = ...` or `mcp_servers.faber-memory...`, as a top-level key or (quoted) as a header.
+const TOML_TOP_LEVEL_FORM = new RegExp(`^\\s*${TOML_SERVERS_NAME}\\s*(?:=|\\.\\s*${TOML_FABER_NAME}\\s*[.=])`);
+const TOML_HEADER_FORM = new RegExp(`^\\s*\\[\\s*${TOML_SERVERS_NAME}\\s*\\.\\s*${TOML_FABER_NAME}\\s*[.\\]]`);
+const TOML_KEY_FORM = new RegExp(`^\\s*${TOML_FABER_NAME}\\s*[.=]`);
+
+/**
+ * True when the config already sets `faber-memory` in a form other than the main
+ * `[mcp_servers.faber-memory]` table, so appending that table would define the key twice.
+ */
+function hasOtherCodexForm(raw: string | null): boolean {
+  if (!raw) return false;
+  const lines = raw.split('\n');
+  if (lines.some((l) => TOML_MAIN_TABLE.test(l))) return false;
+  let table: 'top' | 'servers' | 'other' = 'top';
+  for (const line of lines) {
+    if (TOML_HEADER_FORM.test(line)) return true;
+    if (TOML_HEADER.test(line)) table = TOML_SERVERS_HEADER.test(line) ? 'servers' : 'other';
+    else if (table === 'top' && TOML_TOP_LEVEL_FORM.test(line)) return true;
+    else if (table === 'servers' && TOML_KEY_FORM.test(line)) return true;
+  }
+  return false;
+}
+
+/** What to tell the user about an MCP config init leaves alone, or undefined when it can be edited safely. */
+function skipMessage(raw: string | null, toml: boolean, filePath: string, undo: boolean, command: string): string | undefined {
+  const reason = toml
+    ? hasOtherCodexForm(raw)
+      ? 'it sets "faber-memory" or "mcp_servers" in a form init does not edit'
+      : null
+    : unsafeJsonReason(raw);
+  if (!reason) return undefined;
+  const mentioned = raw!.includes('faber-memory');
+  const left = `${filePath} was left as it is, because ${reason}.`;
+  if (undo) {
+    return mentioned ? `${left} Remove its "faber-memory" entry by hand if it has one.` : undefined;
+  }
+  const fix = toml
+    ? 'Turn that setting into [mcp_servers.<name>] tables and run "faber-memory init" again.'
+    : 'Make it plain JSON with an "mcpServers" object and run "faber-memory init" again, or add this entry to "mcpServers" by hand: ' +
+      `"faber-memory": ${JSON.stringify({ command, args: MCP_ARGS })}`;
+  return `${left} ${fix}${mentioned ? ' If the faber-memory entry already in the file works, nothing is needed.' : ''}`;
+}
 
 /** Line range and parsed command/args of the main `[mcp_servers.faber-memory]` table, if present. */
 function findCodexMainTable(lines: string[]) {
@@ -425,18 +495,22 @@ export function planOrApplyInit(
       const exists = fs.existsSync(filePath);
       const before = exists ? fs.readFileSync(filePath, 'utf8') : null;
       const toml = spec.mcpFormat === 'toml';
-      const after = options.undo
+      const command = globalPath ? wantedCommand(engineName, globalPath) : MCP_COMMAND;
+      const skipped = skipMessage(before, toml, filePath, Boolean(options.undo), command);
+      const after = skipped
+        ? before!
+        : options.undo
         ? before !== null
           ? toml
             ? removeMcpToml(before)
             : removeMcpJson(before)
           : ''
         : toml
-          ? upsertMcpToml(before, wantedCommand(engineName, globalPath!))
-          : upsertMcpJson(before, wantedCommand(engineName, globalPath!));
+          ? upsertMcpToml(before, command)
+          : upsertMcpJson(before, command);
       const changed = (before ?? '') !== after;
       const hadEntry = toml ? hasCodexTomlEntry(before) : getJsonMcpEntry(before) !== undefined;
-      if (!options.undo && spec.perToolApproval && toml && !hadEntry) {
+      if (!options.undo && !skipped && spec.perToolApproval && toml && !hadEntry) {
         approvals.push(
           `${spec.label}: pre-approves the read-only tools ${PREAPPROVED_TOOLS.join(' and ')} in ${filePath}, so lookups never wait for permission (memory_propose still asks).`,
         );
@@ -449,6 +523,7 @@ export function planOrApplyInit(
         after,
         changed,
         action: planAction(changed, Boolean(options.undo), hadEntry),
+        skipped,
       };
       if (options.undo && fs.existsSync(`${filePath}.bak`)) {
         plan.backupPath = `${filePath}.bak`;
@@ -557,6 +632,11 @@ export function formatPlanBeforeAfter(plan: FilePlan, useColor = shouldUseColor(
   );
   lines.push(c.dim(hr('─', 64), useColor));
 
+  if (plan.skipped) {
+    lines.push(c.yellow('  (skipped: the file was left as it is)', useColor));
+    return lines.join('\n');
+  }
+
   if (!plan.changed) {
     const present = (plan.before ?? '').includes(plan.kind === 'instruction' ? BLOCK_START : 'faber-memory');
     lines.push(
@@ -615,6 +695,12 @@ const SUMMARY_TEXT: Record<InitMode, Record<SummaryKey, string>> = {
   undo: { connect: 'disconnected', update: 'disconnected', same: 'was not connected' },
 };
 
+const SKIPPED_BLOCK_TEXT: Record<InitMode, string> = {
+  apply: '; instruction block written',
+  preview: '; instruction block would be written',
+  undo: '; instruction block removed',
+};
+
 /** One plain line per assistant: what init did (or would do) there. */
 export function formatInitSummary(
   plans: FilePlan[],
@@ -628,13 +714,22 @@ export function formatInitSummary(
   return engines
     .map((engine) => {
       const mine = plans.filter((p) => p.engine === engine);
+      const label = (specs[engine]?.label ?? engine).padEnd(width);
+      if (mine.some((p) => p.skipped)) {
+        const block = mine.find((p) => p.kind === 'instruction');
+        const blockText = block?.changed
+          ? SKIPPED_BLOCK_TEXT[mode]
+          : block && mode !== 'undo'
+            ? '; instruction block already in place'
+            : '';
+        return `  ${c.yellow('!', useColor)} ${c.bold(label, useColor)}MCP config skipped, see below${blockText}`;
+      }
       const actions = mine.map((p) => p.action ?? (p.changed ? 'updated' : 'unchanged'));
       const key: SummaryKey = actions.every((a) => a === 'unchanged')
         ? 'same'
         : actions.some((a) => a === 'added')
           ? 'connect'
           : 'update';
-      const label = (specs[engine]?.label ?? engine).padEnd(width);
       const toolsOnly = specs[engine]?.gap && mode !== 'undo' ? ' (memory tools only)' : '';
       const mark = key === 'same' ? c.dim('·', useColor) : c.green('✓', useColor);
       return `  ${mark} ${c.bold(label, useColor)}${SUMMARY_TEXT[mode][key]}${toolsOnly}`;

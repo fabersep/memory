@@ -123,6 +123,8 @@ If no personal or team memory is configured yet, `init` first creates the person
 
 `init` prints one line per engine (connected, updated, already connected). Add `--details` to see each touched file with its Before/After lines. To see what would change without writing anything, run `init --preview` (alias `--dry-run`). A repeated `init` leaves files that are already set up untouched. `--apply` is still accepted and does the same as plain `init`.
 
+`init` never overwrites an MCP config it cannot edit safely, such as a JSON file with comments or a Codex `config.toml` that sets `faber-memory` as an inline table. It leaves the file as it is, says which file it skipped and what to do, and still connects the other engines (the exit code stays 0). `init --undo` leaves such a file alone too and asks you to remove the entry by hand.
+
 Without `--engine`, `init` targets the engines it finds (`~/.claude`, `~/.gemini`, `~/.cursor`, `~/.codex`), or Claude Code if it finds none.
 
 ```bash

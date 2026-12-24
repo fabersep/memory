@@ -1864,14 +1864,20 @@ async function main(): Promise<number> {
       // file-by-file Before/After view for those who want it.
       const details = Boolean(flags.details);
       const mode = undo ? 'undo' : preview ? 'preview' : 'apply';
+      const skipped = res.plans.filter((p) => p.skipped);
+      const allSkipped =
+        skipped.length > 0 && res.plans.every((p) => skipped.some((s) => s.engine === p.engine));
       const heading =
         mode === 'undo'
           ? 'Disconnecting memory from your assistants:'
           : mode === 'preview'
             ? 'Preview: nothing was written.'
-            : 'Memory is connected to your assistants:';
+            : allSkipped
+              ? 'The MCP config could not be edited safely:'
+              : 'Memory is connected to your assistants:';
       console.log(c.bold(heading));
       console.log(formatInitSummary(res.plans, mode));
+      for (const p of skipped) console.warn(c.yellow(`Skipped: ${p.skipped}`));
       for (const a of res.approvals) console.log(`  ${a}`);
       for (const w of res.warnings) console.warn(c.yellow(`Warning: ${w}`));
       if (details) {
@@ -1893,11 +1899,9 @@ async function main(): Promise<number> {
         console.log(`Run ${c.cyan('faber-memory init')} to apply.`);
       } else {
         const changed = res.plans.some((p) => p.changed);
-        console.log(
-          changed
-            ? 'Start a new chat in your assistant to use memory.'
-            : 'Everything was already set up.',
-        );
+        if (changed && !allSkipped) console.log('Start a new chat in your assistant to use memory.');
+        if (skipped.length > 0) console.log('Some MCP configs were skipped; the messages above say what to do.');
+        else if (!changed) console.log('Everything was already set up.');
       }
       if (!details) {
         const again = undo ? 'faber-memory init --undo --details' : preview ? 'faber-memory init --preview --details' : 'faber-memory init --details';

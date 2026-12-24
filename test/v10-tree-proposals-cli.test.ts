@@ -289,7 +289,7 @@ test('CTI-184..CTI-191: init tree questions (interactive, rerun, non-TTY default
   });
   const afterNonTty = loadConfig(homeDir);
   assert.equal(afterNonTty.treeClient, 'codex');
-  assert.equal(afterNonTty.treeModel, 'gpt-5.1-codex-mini');
+  assert.equal(afterNonTty.treeModel, 'gpt-6-luna');
 
   // CTI-184, CTI-186, CTI-191: interactive "none for now" stores 'none', skips pr space
   const prompts: string[] = [];

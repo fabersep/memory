@@ -20,6 +20,7 @@ import {
   tryBuildCompareUrl,
 } from './git.js';
 import { findSpaceByName, findSpaceByUuid, isDefaultSpace, stripRemoteCredentials } from './spaces.js';
+import { hasPushHold, PUSH_HOLD_NOTE } from './personal-remote.js';
 import { SpaceConfig, UserConfig } from './types.js';
 
 export type MoveStatus =
@@ -108,6 +109,9 @@ export function commitEntryToSpace(
     fs.writeFileSync(path.join(space.path, relPath), content, 'utf8');
     gitCommitFiles(space.path, [relPath], commitMsg);
     if (isDefaultSpace(space) && spaceHasRemote) {
+      if (hasPushHold(space.path)) {
+        return { live: true, messages: [`Committed "${entryId}" to ${space.name}. Not pushed: ${PUSH_HOLD_NOTE}.`] };
+      }
       const push = gitSync(['-C', space.path, 'push', '-u', 'origin', `HEAD:${defaultBranch}`]);
       if (!push.ok) {
         // The commit is live locally (the default space is read from its local HEAD), so the move
@@ -197,6 +201,9 @@ export function removeEntryFromSpace(
       return { removed: false, messages: [], error: `git commit failed in ${space.name}: ${commit.stderr.trim()}` };
     }
     if (isDefaultSpace(space) && spaceHasRemote) {
+      if (hasPushHold(space.path)) {
+        return { removed: true, messages: [`Removed "${entryId}" from ${space.name}. Not pushed: ${PUSH_HOLD_NOTE}.`] };
+      }
       const push = gitSync(['-C', space.path, 'push', '-u', 'origin', `HEAD:${defaultBranch}`]);
       if (!push.ok) {
         return {

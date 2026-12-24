@@ -8,7 +8,7 @@ last_updated: 2026-12-24
 
 # FaberSEP Memory: Spaces — Product Requirements Document (PRD)
 
-> **Approved 2026-12-04** (amended 2026-12-06, owner-approved FR-12 concurrent pull serialization fix, discussion waived). Replaces the fixed personal and team stores with **spaces**: one default space that is always on, plus any number of named spaces (a company, a client, a team) that the user turns on everywhere or only in the projects they choose (**WHAT** and **WHY**). Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md) (`SPC-` prefix). The category tree of [feature 10](../10-category-tree-index/prd.md) becomes per space (FR-19).
+> **Approved 2026-12-04** (amended 2026-12-06, owner-approved FR-12 concurrent pull serialization fix, discussion waived; amended 2026-12-24, see the record in §8). Replaces the fixed personal and team stores with **spaces**: one default space that is always on, plus any number of named spaces (a company, a client, a team) that the user turns on everywhere or only in the projects they choose (**WHAT** and **WHY**). Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md) (`SPC-` prefix). The category tree of [feature 10](../10-category-tree-index/prd.md) becomes per space (FR-19).
 
 ---
 
@@ -102,7 +102,7 @@ last_updated: 2026-12-24
 ### FR-05: Project identity
 - A project is the Git repository that contains the current working directory. For the MCP tools the folder is, in order: the root the engine reports through MCP when all reported roots inside Git repositories belong to one repository, else the server's working directory. When the reported roots belong to more than one repository, no project is detected. DEP-05 records how each engine reports its folders. A `.faber/memory/` folder is not needed to be a project.
 - When no project can be found, the tools behave as outside a Git repository, and a request for the project index (FR-08) returns an empty index with the reason "no project detected".
-- It is identified by the URL of its `origin` remote (or, without `origin`, its first remote), normalised so that the HTTPS and SSH forms and a trailing `.git` give the same identity, with any user name, password or token removed. A remote that is a local path or `file:` URL counts as no remote. So the same project is recognised in another folder and after a fresh clone.
+- It is identified by the URL of its `origin` remote (or, without `origin`, its first remote), normalised so that the HTTPS and SSH forms and a trailing `.git` give the same identity, with any user name, password or token removed. A remote that is a local path or `file:` URL counts as no remote. So the same project is recognised in another folder and after a fresh clone. *Amended 2026-12-24 (approved by owner):* on hosts whose repository paths are case-insensitive (`github.com`, `gitlab.com`) the path is lower-cased, so `github.com/Org/App` and `github.com/org/app` are one project; other hosts keep the path as written. Enables stored under an older mixed-case identity are re-keyed to the lower-case identity when the configuration is read (entries that collapse onto one identity are merged, path-identified projects are left alone), and an import accepts either form. Before the first write that re-keys them, the settings file is copied once to `config.json.pre-lowercase.bak`; an older version of the tool does not match the lower-case identity for a mixed-case remote, so after a downgrade restore that copy or enable the spaces again.
 - A repository without any remote is identified by its absolute path; `doctor` notes that its enables will not survive a move or another machine.
 - Outside a Git repository there is no project: only the default space and spaces on everywhere are active.
 - The machine remembers the local folders where each project was last seen, so later commands can refresh that project's index files.
@@ -160,7 +160,7 @@ Placement was checked with the engines' current versions on 2026-12-04 (DEP-01).
 ### FR-12: Review, approve, sync per space
 - `faber-memory review` groups pending proposals by target space.
 - Approving writes to the target space by its submit mode: the default space by the personal push mode; a named space by `auto` or `pr`. A read-only space refuses approvals with a message.
-- `faber-memory sync` pulls every configured space, whether or not it is active in the current folder, then recompiles the global index and refreshes the remembered project indexes. Concurrent pulls for the same space folder are serialized with a per-repository lock (parallel syncs coalesce with an in-flight pull) so simultaneous MCP server startups never race on Git refs. *Amended 2026-12-24 (owner-requested fix, discussion waived):* a space whose remote holds no commit yet is a known state: `sync` and the MCP startup sync skip it without a pull warning, and the next sync after the remote gets its first commit pulls it.
+- `faber-memory sync` pulls every configured space, whether or not it is active in the current folder, then recompiles the global index and refreshes the remembered project indexes. Concurrent pulls for the same space folder are serialized with a per-repository lock (parallel syncs coalesce with an in-flight pull) so simultaneous MCP server startups never race on Git refs. *Amended 2026-12-24 (approved by owner):* a space whose remote holds no commit yet is a known state: `sync` and the MCP startup sync skip it without a pull warning, and the next sync after the remote gets its first commit pulls it.
 - `faber-memory push` pushes unpushed commits of every `auto` space and of the default space that have a remote, and names the space of any failure. It never pushes a `pr` space's default branch and never pushes a read-only space.
 
 ### FR-13: Moving an entry between spaces
@@ -177,7 +177,7 @@ Placement was checked with the engines' current versions on 2026-12-04 (DEP-01).
 - `faber-memory config export [file]` writes the portable settings to a JSON file (default `faber-memory-settings.json` in the user's home folder, so it does not land inside a project repository by accident): the space list (name, remote, submit mode, read-only, activation), per-project enables keyed by project identity, the budgets, the tree preferences (client, model, auto-update), and the default space's remote.
 - It never writes local folders, credentials, tokens, metrics, locks, history backups, installed engines or proposals. In particular: projects identified by path (FR-05, including those whose remote is a local path) and their enables are left out (they stay on this machine); a remote that is a local path or `file:` URL is left out (the space is exported without a remote and reported); user names, passwords and tokens embedded in a remote URL are removed before writing.
 - `faber-memory config import <file>` shows what it will add or change and asks for confirmation (`--yes` skips it). For each space not yet on this machine it asks the folder (Enter takes the default of FR-03) and clones it; then it applies enables, budgets and preferences, compiles, and refreshes project indexes for projects found under remembered folders (none on a new machine; they are written the first time `space` or `compile` runs inside the project).
-- An existing space with the same name and the same remote is kept; with a different remote, import stops for that space and reports it, and the project enables that name it are not applied. A `pr` space without a remote is imported as `auto` with a warning. A tree client that is not installed is kept as a preference with a warning.
+- An existing space with the same name and the same remote is kept; with a different remote, import stops for that space and reports it, and the project enables that name it are not applied. A `pr` space without a remote is imported as `auto` with a warning. A tree client that is not installed is kept as a preference with a warning. *Amended 2026-12-24 (approved by owner):* before using a folder for any space, import checks it and, when it refuses, changes nothing in it, reports why, and does not apply that space's enables. It refuses a folder inside another Git repository (a new folder that is cloned from a remote with commits gets its own repository and is allowed), a bare repository, and a remote that starts with `-`. It never changes an existing repository: it keeps one only when it holds memory or nothing (the same test as SPC-17) and, if the export names no remote, has none; if the export names one, `origin` fetch and push addresses are that repository, the checked-out branch follows no other remote, and, when the remote has commits, the branch has an upstream on `origin` whose current commit on the remote is already in the folder and has not diverged. Otherwise the user links the folder first or chooses another.
 - The export file may name company repositories; the export command says so.
 
 ### FR-15: Web UI
@@ -202,7 +202,7 @@ Placement was checked with the engines' current versions on 2026-12-04 (DEP-01).
 - Migration runs once, is recorded in the configuration, and prints a short note naming `faber-memory space list` and the guide.
 
 ### FR-17: Status and health
-- `doctor` adds a spaces check: unreachable remotes, unpushed commits per space, stale project blocks for the current project (FR-08), duplicate identifiers across active spaces (FR-10), pending moves (FR-13), and a project identified by path only (FR-05). *Amended 2026-12-24:* a space whose remote is empty (no HEAD commit, no remote-tracking ref) is a WARN with a one-line hint to push a first commit, not a FAIL; a missing folder or a folder that is not a Git repository still FAILs.
+- `doctor` adds a spaces check: unreachable remotes, unpushed commits per space, stale project blocks for the current project (FR-08), duplicate identifiers across active spaces (FR-10), pending moves (FR-13), and a project identified by path only (FR-05). *Amended 2026-12-24 (approved by owner):* a space whose remote is empty (no HEAD commit, no remote-tracking ref) is a WARN with a one-line hint to push a first commit, not a FAIL; a missing folder or a folder that is not a Git repository still FAILs.
 - `faber-memory space list` and the web UI show the same state.
 - `stats` counts lookups per space.
 
@@ -291,3 +291,16 @@ A synthetic stdio server ran from a subdirectory of one temporary Git repository
 | Antigravity CLI 1.5.24 and 1.5.25 | Session subdirectory in all runs | Initially empty. After root changes, the session subdirectory / both directories. In the two-directory run the added repository appeared first. | Written to `instructions.md` in the CLI MCP cache. Absent from the model's context in a signed-in 1.5.25 run, single and two-directory: the model replied ABSENT. The instructions of an already configured server were absent too. |
 
 At the time of the test the Spaces implementation did not request client roots over stdio, so only the working-directory fallback was in use. It now requests `roots/list` after `notifications/initialized` and after each `notifications/roots/list_changed`, keeps the working-directory fallback when the client has no roots or answers with an error or an empty list, and is covered by stdio transport tests.
+
+---
+
+## 8. Review & Approval Record
+
+> One row per event, appended at the end, never rewritten. The record starts with the 2026-12-24 change; earlier approvals predate it.
+
+| Date | Kind | Scope | Author model | Reviewer model | Outcome | Ledger |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 2026-12-24 | waiver | `FR-05` project identity, `FR-14` import folder checks, `SPC-150`–`SPC-162` | — | — | discussion waived by owner: the change was already reviewed in several cross-model rounds | — |
+| 2026-12-24 | approval | `FR-05` project identity, `FR-14` import folder checks, `SPC-150`–`SPC-162` | — | — | approved by owner | — |
+| 2026-12-24 | waiver | `FR-12` and `FR-17` empty space remote, `SPC-163`–`SPC-165` | — | — | discussion waived by owner: small change to how an empty remote is reported | — |
+| 2026-12-24 | approval | `FR-12` and `FR-17` empty space remote, `SPC-163`–`SPC-165` | — | — | approved by owner | — |

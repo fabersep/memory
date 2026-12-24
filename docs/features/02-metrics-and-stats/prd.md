@@ -3,12 +3,12 @@ id: feature.metrics-and-stats.prd
 type: prd
 feature: metrics-and-stats
 status: verified
-last_updated: 2026-12-23
+last_updated: 2026-12-24
 ---
 
 # FaberSEP Memory v0.2: Metrics, Stats & Doctor — Product Requirements Document (PRD)
 
-> **Approved 2026-11-27.**
+> **Approved 2026-11-27.** The Codex addition to the engine wiring check (`FR-06`, `AC-22d`) was **approved 2026-12-24**.
 >
 > **Purpose:** Defines the intended behavior, user goals, functional requirements (`FR-01`–`FR-06`), boundaries, and edge cases for `@fabersep/memory` v0.2 local observability, prompt-cache measurement, anonymized benchmark export, and read-only health diagnostics (**WHAT** and **WHY**). Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md).
 >
@@ -179,3 +179,14 @@ flowchart TD
 | **OQ-4** | In `doctor`, report `FAIL` when zero roots are configured and `WARN` when only a `team` root is configured (no `personal` root). | Clear user messaging and CI exit behavior for team-only setups. | `Resolved (2026-11-27)` |
 | **OQ-5** | For Antigravity, `--cache` reports cache hit % grouped by model without L0 prefix-break correlation (with an informational note explaining Antigravity reads L0 via tool call rather than static prefix injection). | Confirmed acceptable for v0.2 scope. | `Resolved (2026-11-27)` |
 | **DEP-01** | Deferred Remote MCP (Streamable HTTP + token auth for mobile/web chat clients) tracked separately as future feature `03-remote-mcp`. | Keeps v0.2 zero-network and clean. | `Deferred` |
+
+---
+
+## 8. Review & Approval Record
+
+> One row per event, appended at the end, never rewritten. The record starts with the 2026-12-24 change; earlier approvals predate it.
+
+| Date | Kind | Scope | Author model | Reviewer model | Outcome | Ledger |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 2026-12-24 | waiver | `FR-06` engine wiring check: Codex, `AC-22d` | — | — | discussion waived by owner: small display change to one check | — |
+| 2026-12-24 | approval | `FR-06` engine wiring check: Codex, `AC-22d` | — | — | approved by owner | — |

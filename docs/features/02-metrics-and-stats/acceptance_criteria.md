@@ -3,12 +3,12 @@ id: feature.metrics-and-stats.acceptance_criteria
 type: acceptance_criteria
 feature: metrics-and-stats
 status: verified
-last_updated: 2026-12-23
+last_updated: 2026-12-24
 ---
 
 # FaberSEP Memory v0.2: Metrics, Stats & Doctor — Acceptance Criteria (BDD)
 
-> **Approved 2026-11-27.**
+> **Approved 2026-11-27.** `AC-22d` was **approved 2026-12-24**.
 >
 > **Purpose:** Defines the testable behavioral contract for `@fabersep/memory` v0.2 (`02-metrics-and-stats`) using atomic **GIVEN / WHEN / THEN** scenarios. Serves as the shared verification truth for developers, reviewers, and AI coding agents.
 >

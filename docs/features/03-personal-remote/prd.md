@@ -8,7 +8,7 @@ last_updated: 2026-12-24
 
 # FaberSEP Memory v0.3: Personal Remote, Push After Approve, Unpushed Reminder — Product Requirements Document (PRD)
 
-> **Approved 2026-11-29.** The 2026-12-24 revision (`FR-01` second-machine setup by cloning, joining two memories without a push, `--help`, their edge cases, `PR-04`, `PR-15`–`PR-32`) was **approved 2026-12-24**.
+> **Approved 2026-11-29.** The 2026-12-24 revision (`FR-01` second-machine setup by cloning, joining two memories without a push, `--help`, their edge cases, `PR-04`, `PR-15`–`PR-32`) was **approved 2026-12-24**, and so was the stale push failure rule (`FR-03`, `PR-33`).
 >
 > Builds on `01-core-memory` (`FR-01`, `FR-05`, `FR-06`) and `02-metrics-and-stats` (`FR-06` doctor). Verification scenarios: [acceptance_criteria.md](acceptance_criteria.md) (`PR-` prefix).
 >
@@ -198,3 +198,5 @@ flowchart TD
 | 2026-12-24 | discussion | `FR-01`, §6 rows for linking and `--help`, `PR-04`, `PR-15`–`PR-26` | Claude Opus 5.6 | GPT-6.3 Astra (medium) | done | private |
 | 2026-12-24 | discussion | `FR-01`, the push hold condition in `FR-02`, §5, §6 rows for linking and `--help`, §8, `PR-04`, `PR-15`–`PR-32` | Claude Opus 5.6 | GPT-6.3 Astra (medium) | done | private |
 | 2026-12-24 | approval | the 2026-12-24 revision: `FR-01`, the push hold condition in `FR-02`, §5, §6 rows for linking and `--help`, §8, `PR-04`, `PR-15`–`PR-32` | — | — | approved by owner | — |
+| 2026-12-24 | waiver | `FR-03` stale push failure, `PR-33` | — | — | discussion waived by owner: small change to one reminder rule | — |
+| 2026-12-24 | approval | `FR-03` stale push failure, `PR-33` | — | — | approved by owner | — |

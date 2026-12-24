@@ -8,7 +8,7 @@ last_updated: 2026-12-24
 
 # FaberSEP Memory v0.3: Personal Remote — Acceptance Criteria (BDD)
 
-> The 2026-12-24 revision (`PR-04`, `PR-15`–`PR-32`) was **approved 2026-12-24**.
+> The 2026-12-24 revisions (`PR-04`, `PR-15`–`PR-33`) were **approved 2026-12-24**.
 
 > **Approved 2026-11-29.** Testable contract for [prd.md](prd.md). Scenario IDs use the prefix `PR-`.
 

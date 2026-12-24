@@ -4,11 +4,20 @@ Thanks for helping. Bug reports, doc fixes and pull requests are all welcome.
 
 ## Report a bug
 
-[Open an issue](https://github.com/fabersep/memory/issues) with:
+[Open an issue](https://github.com/fabersep/memory/issues) with this short template:
 
-- what you ran and what you expected;
-- the output of `faber-memory --version` and `faber-memory doctor --json` (check it for anything private before you paste it);
-- your OS and Node.js version.
+```text
+What I ran:
+What I expected:
+What happened (a few lines, not a full log):
+faber-memory version (faber-memory --version):
+Engine (Claude Code, Antigravity, Codex, Cursor, Claude Desktop):
+OS and Node.js version:
+```
+
+Use a small made-up example. Never post secrets, private code, real paths, account names or the contents of your memory. If `doctor` output helps, paste only the lines that say `WARN` or `FAIL` and replace paths and names first; do not paste a whole `doctor --json` report or your startup index.
+
+**Security problems and anything sensitive:** do not post them in a public issue. [Report them privately](https://github.com/fabersep/memory/security/advisories/new) instead; see the [security policy](SECURITY.md).
 
 ## Make a change
 
@@ -18,6 +27,16 @@ cd memory
 npm install
 npm test
 ```
+
+`npm test` is safe to run: it does not touch your real AI tools. To try the command line by hand, use a throwaway home folder so your real configuration is left alone:
+
+```bash
+tmp="$(mktemp -d)" && export HOME="$tmp" FABER_USER_HOME="$tmp" FABER_MEMORY_HOME="$tmp/cfg"
+chmod +x dist/src/cli.js && mkdir "$tmp/bin" && ln -s "$PWD/dist/src/cli.js" "$tmp/bin/faber-memory" && export PATH="$tmp/bin:$PATH"
+faber-memory init --engine claude-code
+```
+
+Run that in a separate terminal session, from the repository folder. The second line puts your build on `PATH` as `faber-memory`, because `init` stops when that command is missing. `init` without these variables (or `npm link` followed by `faber-memory init`) changes your real setup: it writes a block into your global instruction files (for example `~/.claude/CLAUDE.md`), registers an MCP server in your tools' settings and creates `~/.faber/memory`. Preview with `init --preview` and undo with `init --undo`; see [Trust, privacy and cost](docs/trust-privacy-cost.md).
 
 - **Specs come first.** Behavior is defined in `docs/features/<NN>-<slug>/prd.md` and `acceptance_criteria.md` ([FaberSEP Spec](https://github.com/fabersep/spec)). A change in behavior updates its spec in the same pull request; a new capability gets a new feature folder.
 - **Zero runtime dependencies and no native addons.** Only `devDependencies` are allowed.

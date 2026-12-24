@@ -44,6 +44,8 @@ With a small memory (around 20 rules) all of them cost about the same, so a plai
 
 ## Get started
 
+Setup changes files in the AI tools you connect, for every project. Memory stays on your computer and in the Git remotes you add. [See who can read it, what changes, what it costs and what stays after removal](docs/trust-privacy-cost.md).
+
 You need Node.js 20+ and Git.
 
 ```bash
@@ -52,7 +54,7 @@ faber-memory init      # add --preview to see the changes first
 faber-memory doctor    # every line should say PASS
 ```
 
-`init` creates your memory (a private Git folder at `~/.faber/memory`) and connects Claude Code, Antigravity, Codex, Cursor and Claude Desktop. It backs up every file it touches, and `faber-memory init --undo` takes it all back out. There is no account and no background service.
+`init` creates your memory (a private Git folder at `~/.faber/memory`) and connects the tools it finds: Claude Code, Antigravity, Codex and Cursor (Claude Desktop with `--engine claude-desktop`). It backs up every file it touches, and `faber-memory init --undo` takes it all back out. There is no account and no background service.
 
 Open a **new** chat and tell your agent something it would otherwise get wrong, for example *"In this project we run the tests with `make test`. Remember that."* Because you asked, it is saved at once, and the agent tells you how to undo it.
 
@@ -113,6 +115,7 @@ A server only reads; you approve on your main machine. To move your list of spac
 ## Learn more
 
 - **[How it works](docs/how-it-works.md):** step by step, from a proposal to every tool on every machine, and what is sent where.
+- **[Trust, privacy and cost](docs/trust-privacy-cost.md):** who can read your memory, what changes on your machine, what it costs and what stays after removal.
 - **[User guide and reference](docs/guide.md):** every command, the MCP tools, where files live, updating and removing.
 - **[Why FaberSEP Memory?](docs/why-faber-memory.md):** comparisons with built-in memory, one big `AGENTS.md` and vector databases.
 - **[Troubleshooting](docs/troubleshooting.md)**, **[Contributing](CONTRIBUTING.md)**, **[Changelog](CHANGELOG.md)**.

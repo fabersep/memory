@@ -2,13 +2,13 @@
 id: feature.personal-remote.acceptance_criteria
 type: acceptance_criteria
 feature: personal-remote
-status: approved
-last_updated: 2026-12-23
+status: in_review
+last_updated: 2026-12-24
 ---
 
 # FaberSEP Memory v0.3: Personal Remote — Acceptance Criteria (BDD)
 
-> The 2026-12-23 changes to `PR-04`, `PR-15` and `PR-16` are **pending owner approval**.
+> The 2026-12-23 revision (`PR-04`, `PR-15`–`PR-26`) is **pending owner approval**.
 
 > **Approved 2026-11-29.** Testable contract for [prd.md](prd.md). Scenario IDs use the prefix `PR-`.
 
@@ -21,9 +21,19 @@ last_updated: 2026-12-23
 | `PR-01` | `FR-01` | Happy Path | `remote add` links an empty private remote, pushes and sets upstream | `Passed` |
 | `PR-02` | `FR-01` | Edge Case | `remote add` joins a remote that holds only a README | `Passed` |
 | `PR-03` | `FR-01` | Error Handling | `remote add` refuses a public GitHub repo without `--allow-public` | `Passed` |
-| `PR-04` | `FR-01` | Error Handling | `remote add` stops on a remote with entries and unrelated history | `Passed` |
-| `PR-15` | `FR-01` | Happy Path | `setup --remote` on a new machine takes over a remote that holds entries | `Passed` |
-| `PR-16` | `FR-01` | Error Handling | `--help` on any command prints help and changes nothing | `Passed` |
+| `PR-04` | `FR-01` | Error Handling | `remote add` stops when both the remote and a root that is not new have their own history | `Pending` partial: PR-04 tests |
+| `PR-15` | `FR-01` | Happy Path | `setup --remote` on a new machine takes over a remote that holds entries | `Pending` partial: PR-15 tests, setup only |
+| `PR-16` | `FR-01` | Error Handling | `--help` on any command prints help and changes nothing | `Pending` partial: PR-16 test, fresh home only |
+| `PR-17` | `FR-01` | Edge Case | A new root follows a remote whose default branch is not `main` | `Pending` partial: PR-15 default branch master test |
+| `PR-18` | `FR-01` | Edge Case | `setup --remote` without a path links the configured root | `Pending` |
+| `PR-19` | `FR-01` | Error Handling | A folder inside another Git repository is not linked | `Pending` partial: PR-04 surrounding repository tests |
+| `PR-20` | `FR-01` | Error Handling | Linking stops when it would overwrite a file that Git ignores | `Pending` partial: PR-04 ignored file test |
+| `PR-21` | `FR-01` | Error Handling | Linking stops when the remote's branch to follow is unclear | `Pending` |
+| `PR-22` | `FR-01` | Error Handling | Files the user has staged are never committed or pushed by linking | `Pending` |
+| `PR-23` | `FR-01` | Error Handling | A failed first push keeps the link and is reported until it succeeds | `Pending` |
+| `PR-24` | `FR-01` | Edge Case | An interrupted link can be started again | `Pending` |
+| `PR-25` | `FR-01` | Error Handling | A refused link leaves the previous personal root active | `Pending` |
+| `PR-26` | `FR-01` | Error Handling | Linking stops when it cannot tell whether the folder is clean | `Pending` |
 | `PR-05` | `FR-02` | Happy Path | `review` with `ask` on a TTY asks once and pushes on Enter | `Passed` |
 | `PR-06` | `FR-02` | Edge Case | Non-interactive approve with `ask` does not prompt or push and prints the reminder | `Passed` |
 | `PR-07` | `FR-02` | Happy Path | `auto` pushes without asking; `never` neither pushes nor prints | `Passed` |
@@ -56,21 +66,70 @@ last_updated: 2026-12-23
 - **WHEN:** the user runs `faber-memory remote add <url>` without `--allow-public`
 - **THEN:** it exits 1 with a one-line public-repo warning and the personal root has no `origin`; with `--allow-public` it links as in `PR-01`
 
-#### Scenario PR-04: `remote add` stops on a remote with entries and unrelated history
-- **GIVEN:** a remote that holds memory entries in a history unrelated to the local root, and a local root that is not new (its history holds or held a file other than a README)
+#### Scenario PR-04: `remote add` stops when both the remote and a root that is not new have their own history
+- **GIVEN:** a remote that holds memory entries in a history unrelated to the local root, (a) on a branch with the local branch's name, (b) only on the remote's default branch, or (c) only on a single branch of another name with no default named, and a local root that is not new (its history holds or held any file, for example an entry deleted since, or only a README)
 - **WHEN:** the user runs `faber-memory remote add <url>`
 - **THEN:** it exits 1, prints the manual merge steps, and the local branch, its files and its config are unchanged
 
 #### Scenario PR-15: `setup --remote` on a new machine takes over a remote that holds entries
 - **GIVEN:** a remote that holds memory entries and a new machine with no personal root
-- **WHEN:** the user runs `faber-memory setup --remote <url>`
-- **THEN:** it exits 0, the root holds the remote's entries, the branch tracks `origin/<default>` (the remote's default branch, also when it is not `main`), no new branch appears on the remote and nothing is left to push; a root that is not new still stops as in `PR-04`
-- **AND:** without a path, the already configured personal root is linked, not the default path
+- **WHEN:** the user links it with `faber-memory setup --remote <url>`, with `faber-memory init --remote <url>`, or with `faber-memory setup` followed by `faber-memory remote add <url>`
+- **THEN:** each exits 0, the root holds the remote's entries, and nothing is left to push
 
 #### Scenario PR-16: `--help` on any command prints help and changes nothing
-- **GIVEN:** a fresh home folder
-- **WHEN:** the user runs `faber-memory setup --help` (and `setup -h`, `remote --help`, `init --help`)
-- **THEN:** it exits 0, prints the command list, and no config, personal root or remote exists afterwards
+- **GIVEN:** (a) a fresh home folder, and (b) a linked personal root with one unpushed commit
+- **WHEN:** the user runs a command with `--help` or `-h`: in (a) `setup --help`, `setup -h`, `init --help` and `setup --remote <url> --help`; in (b) `push --help` and `remote remove -h`
+- **THEN:** each exits 0 and prints help; in (a) no config or personal root exists afterwards, and in (b) the config, the root, its link and the remote are unchanged
+
+#### Scenario PR-17: A new root follows a remote whose default branch is not `main`
+- **GIVEN:** a new machine with no personal root, and a remote that holds memory entries on `master`, where (a) `master` is the only branch and the default, (b) `master` is the only branch and no default is named, or (c) `master` is the default and a branch `main` exists too
+- **WHEN:** the user runs `faber-memory setup --remote <url>`
+- **THEN:** the root is on `master` and tracks `origin/master`, and the remote has the same branches as before
+
+#### Scenario PR-18: `setup --remote` without a path links the configured root
+- **GIVEN:** a configured personal root at a path other than the default one, with no remote
+- **WHEN:** the user runs `faber-memory setup --remote <url>` without a path
+- **THEN:** the configured root is linked, the configured path is unchanged, and no folder is created at the default path
+
+#### Scenario PR-19: A folder inside another Git repository is not linked
+- **GIVEN:** a Git repository with a staged file, and a personal memory path that is a subfolder of it and not a repository of its own
+- **WHEN:** the user links a remote to that path with `setup --remote`, `init --remote` or `remote add`
+- **THEN:** it exits 1 and says the folder is inside another repository, and the surrounding repository is unchanged (commits, remotes and staged file)
+
+#### Scenario PR-20: Linking stops when it would overwrite a file that Git ignores
+- **GIVEN:** a personal root with a file that Git ignores, and a remote that holds a file at the same path
+- **WHEN:** the user runs `faber-memory remote add <url>`
+- **THEN:** it exits 1 and names the file, the file's content is unchanged, and the root has no `origin`
+
+#### Scenario PR-21: Linking stops when the remote's branch to follow is unclear
+- **GIVEN:** a remote with several branches, none of them the remote's default branch or the local branch
+- **WHEN:** the user runs `faber-memory remote add <url>`
+- **THEN:** it exits 1, lists the branches and asks the user to set the default branch on the Git host, and the root and the remote are unchanged
+
+#### Scenario PR-22: Files the user has staged are never committed or pushed by linking
+- **GIVEN:** a folder that is a Git repository of its own with no commit and one staged file, and an empty remote
+- **WHEN:** the user runs `faber-memory setup <folder> --remote <url>`
+- **THEN:** it exits 1 and says the folder has uncommitted edits, the file is still staged and in no commit, and the remote is still empty
+
+#### Scenario PR-23: A failed first push keeps the link and is reported until it succeeds
+- **GIVEN:** a remote that holds entries and rejects pushes at first and accepts them later, and a new machine with no personal root
+- **WHEN:** the user runs `faber-memory setup --remote <url>`, and runs `faber-memory push` once the remote accepts pushes
+- **THEN:** the first command exits 0 and says that the first push failed and to run `faber-memory push` later, the root holds the remote's entries, and `status` shows the failure before the second command and not after it
+
+#### Scenario PR-24: An interrupted link can be started again
+- **GIVEN:** a new folder whose linking was cut off after the remote was recorded and before its entries were taken over, on a machine (a) with no other personal root, or (b) whose active personal root is another folder that is linked to its own remote
+- **WHEN:** the user runs `faber-memory setup <folder> --remote <url>` again, runs the recovery command it prints, and repeats the first command
+- **THEN:** the last command exits 0 and the folder holds the remote's entries, and in (b) the other folder still has its own remote
+
+#### Scenario PR-25: A refused link leaves the previous personal root active
+- **GIVEN:** a configured personal root, another folder with entries of its own, and a remote with entries and an unrelated history
+- **WHEN:** the user runs `faber-memory setup <other folder> --remote <url>` and it is refused as in `PR-04`
+- **THEN:** the configured personal root is still the previous one
+
+#### Scenario PR-26: Linking stops when it cannot tell whether the folder is clean
+- **GIVEN:** a personal root with a staged file whose Git status cannot be read, and an empty remote
+- **WHEN:** the user runs `faber-memory remote add <url>`
+- **THEN:** it exits 1 and says the folder's state could not be read, the root has no `origin`, and the remote is still empty
 
 ### GROUP B: Push after approve (`FR-02`)
 

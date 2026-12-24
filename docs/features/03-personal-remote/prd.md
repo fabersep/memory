@@ -2,13 +2,13 @@
 id: feature.personal-remote.prd
 type: prd
 feature: personal-remote
-status: approved
-last_updated: 2026-12-23
+status: in_review
+last_updated: 2026-12-24
 ---
 
 # FaberSEP Memory v0.3: Personal Remote, Push After Approve, Unpushed Reminder — Product Requirements Document (PRD)
 
-> **Approved 2026-11-29.** The 2026-12-23 revision (`FR-01` second-machine takeover and `--help`, their edge cases, `PR-04`, `PR-15`, `PR-16`) is **pending owner approval**.
+> **Approved 2026-11-29.** The 2026-12-23 revision (`FR-01` second-machine takeover and `--help`, their edge cases, `PR-04`, `PR-15`–`PR-26`) is **pending owner approval**.
 >
 > Builds on `01-core-memory` (`FR-01`, `FR-05`, `FR-06`) and `02-metrics-and-stats` (`FR-06` doctor). Verification scenarios: [acceptance_criteria.md](acceptance_criteria.md) (`PR-` prefix).
 >
@@ -59,11 +59,14 @@ In `v0.1` the personal root commits locally only ("allows adding a remote later"
   - remote empty: pushes the local branch and sets upstream;
   - remote holds only files the compiler ignores (for example a host-created `README.md`): merges it with `--allow-unrelated-histories`, then pushes;
   - remote holds memory entries and shares history with the local root: fast-forwards or rebases local commits onto it, then pushes;
-  - remote holds memory entries with an unrelated history and the local root is new, meaning its history never held a file other than a README (a second machine): takes over the remote's history (merge with `--allow-unrelated-histories`), then pushes;
-  - remote holds memory entries with an unrelated history and the local root is not new, even if its entries were deleted since: stops without changing the root and prints how to merge by hand.
-- When the remote's default branch is not the local branch: a new root switches to the remote's default branch; a root that is not new stops with the manual steps if the remote lacks its branch and the default branch holds entries. A remote with several branches, none of them the default or the local one, stops.
+  - remote holds memory entries with an unrelated history and the local root is new, meaning its history never held any file (a second machine): takes over the remote's history (merge with `--allow-unrelated-histories`), then pushes;
+  - remote holds memory entries with an unrelated history and the local root is not new, even if it held only a README or its files were deleted since: stops without changing the root and prints how to merge by hand.
+- **Which remote branch:** the remote's default branch; if the remote names none, the branch with the local branch's name; if there is none, the only branch. When several branches remain possible, linking stops and lists them. A new root switches to that branch. A root that is not new keeps its own branch: it links to the remote branch of the same name, and when the remote lacks it, linking stops with the manual steps if the branch chosen above holds entries.
 - A personal root that is a subfolder of another Git repository is not linked: that would push the whole repository.
 - Linking stops, naming the files, when it would overwrite a file that Git ignores in the root.
+- Linking never commits files the user has staged. A root with staged or uncommitted files, or whose state cannot be read, is not linked.
+- When everything is joined but the first push fails, the link stays, the command says so and succeeds, and the failure is recorded and cleared as in `FR-04`; `faber-memory push` completes it.
+- When linking is refused, the personal root that was configured before stays the active one. On a machine without one, the new root stays configured, so the user can link it again.
 - `setup --remote <url>` without a path links the already configured personal root, or the default path when none is configured.
 - `faber-memory <command> --help` (or `-h`) prints the help and never runs the command, for every command.
 - **Visibility check:** for `github.com` and `gitlab.com` URLs it asks the host's public API without credentials whether the repository is publicly readable. If it is, it refuses with "this repository is public: anyone can read your personal memory" unless `--allow-public` is given. When the host is unknown or the check cannot run (offline, rate limit), it prints one line saying visibility was not checked and goes on.
@@ -134,6 +137,9 @@ flowchart TD
 | **Remote has entries with unrelated history, local root is not new** | Stops without changing the root; prints the manual merge steps. |
 | **Remote has entries with unrelated history, local root is new (second machine)** | Joins the remote's history and pushes; the remote's entries become the local entries. |
 | **Remote's default branch is not `main` (for example `master`)** | A new root switches to it; no second branch is created on the remote. |
+| **First push fails (no permission, timeout, someone pushed meanwhile)** | The root is linked and holds the remote's entries; the failure shows until a push succeeds or a pull finds the root in step. |
+| **Linking is cut off halfway** | Running it again says that the folder already has an origin and prints a command that removes it from that folder only; after that, linking starts again. The active personal root and its remote are not touched. |
+| **`setup` or `init` without a remote inside another Git repository** | Unchanged by this revision and not covered here. |
 | **`setup --help` (any command with `--help`)** | Prints the help; no root, config or remote is created or changed. |
 | **Offline at approve** | Commit lands locally; push step reports the failure; reminder shows until pushed. |
 | **Two machines approved different entries** | Pull `--rebase` before commit or the retry after rejection puts both in one line of history. |
@@ -153,3 +159,13 @@ flowchart TD
 | **OQ-2** | Should a public remote be refused or only warned? | Refused unless `--allow-public`: personal memory often holds machine and project names. | `Resolved` |
 | **OQ-3** | Should the first MCP answer carry the reminder, or only `status`/`doctor`? | Carry it: the agent can tell the user, and it costs one line once per session. | `Resolved` |
 | **OQ-4** | Read-only host default path? | `~/faber-memory`. | `Resolved` |
+
+---
+
+## 8. Review & Approval Record
+
+> One row per event, appended at the end, never rewritten. The record starts with the 2026-12-23 revision; the 2026-11-29 approval predates it.
+
+| Date | Kind | Scope | Author model | Reviewer model | Outcome | Ledger |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 2026-12-24 | discussion | `FR-01`, §6 rows for linking and `--help`, `PR-04`, `PR-15`–`PR-26` | Claude Opus 5.6 | GPT-6.3 Astra (medium) | done | private |

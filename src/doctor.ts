@@ -84,6 +84,14 @@ function hasFaberMemoryMcpEntry(filePath: string): boolean {
   }
 }
 
+function hasCodexMcpEntry(filePath: string): boolean {
+  try {
+    return hasCodexTomlEntry(fs.readFileSync(filePath, 'utf8'));
+  } catch {
+    return false;
+  }
+}
+
 // 02 FR-06 amendment: memory indexes an engine file loads outside the managed block.
 function extraMemoryIndexes(filePath: string, engine: 'claude-code' | 'antigravity'): string[] {
   if (!fs.existsSync(filePath)) return [];
@@ -409,13 +417,17 @@ export function runDoctor(options: {
   const mismatchedEngines: string[] = [];
   const extraIndexEngines: string[] = [];
 
-  for (const engineName of ['claude-code', 'claude-desktop', 'antigravity', 'cursor'] as const) {
+  for (const engineName of ['claude-code', 'claude-desktop', 'antigravity', 'cursor', 'codex'] as const) {
     const spec = specs[engineName];
-    const mcpWired = spec.mcpConfigFile ? hasFaberMemoryMcpEntry(spec.mcpConfigFile(userHome)) : false;
+    const mcpWired = spec.mcpConfigFile
+      ? spec.mcpFormat === 'toml'
+        ? hasCodexMcpEntry(spec.mcpConfigFile(userHome))
+        : hasFaberMemoryMcpEntry(spec.mcpConfigFile(userHome))
+      : false;
 
     let instrWired = false;
     let instrMismatch = false;
-    if (spec.instructionFile && (engineName === 'claude-code' || engineName === 'antigravity')) {
+    if (spec.instructionFile && (engineName === 'claude-code' || engineName === 'antigravity' || engineName === 'codex')) {
       const instrPath = spec.instructionFile(userHome);
       if (fs.existsSync(instrPath)) {
         try {
@@ -429,7 +441,7 @@ export function runDoctor(options: {
                 instrMismatch = true;
               }
             }
-            // Antigravity's block holds the index itself (09 FR-06); the inline-index check covers it.
+            // Antigravity's and Codex's blocks hold the index itself (09 FR-06); the inline-index check covers them.
           }
         } catch {
           // Ignore read errors
@@ -472,7 +484,7 @@ export function runDoctor(options: {
   } else if (wiredEngines.length === 0) {
     wiringStatus = 'WARN';
     wiringDetails.push('No AI coding engine appears wired for faber-memory.');
-    wiringHint = 'Run "faber-memory init" to wire Claude Code, Antigravity, Claude Desktop, or Cursor.';
+    wiringHint = 'Run "faber-memory init" to wire Claude Code, Antigravity, Claude Desktop, Cursor, or Codex.';
   } else {
     wiringDetails.push(`Wired engines: ${wiredEngines.join(', ')}.`);
   }

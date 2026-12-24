@@ -354,6 +354,31 @@ test('SPC-162: adding a space never hands an option-like remote to Git as an opt
   assert.equal(fs.existsSync(marker), false);
 });
 
+test('SPC-162: every clone hands the remote to Git after the option separator', () => {
+  const tmp = makeTempDir();
+  const { bareDir } = createBareRemoteWithMain(tmp);
+  const clones = (name: string, args: string[]): string[] => {
+    const { homeDir, userHome } = freshHome(path.join(tmp, name));
+    const trace = path.join(tmp, `${name}.trace`);
+    const res = runCli(args, { homeDir, userHome, env: { GIT_TRACE: trace } });
+    assert.equal(res.status, 0, res.stderr);
+    return fs.readFileSync(trace, 'utf8').split('\n').filter((l) => l.includes('built-in: git clone '));
+  };
+  const file = path.join(tmp, 'settings.json');
+  fs.writeFileSync(file, JSON.stringify(importFile(bareDir)));
+  const runs: Record<string, string[]> = {
+    space: ['space', 'add', 'acme', `--remote=${bareDir}`, '--path', path.join(tmp, 'space-folder'), '--yes'],
+    readonly: ['setup', '--read-only', bareDir, path.join(tmp, 'readonly-folder')],
+    team: ['setup', '--team', bareDir, '--path', path.join(tmp, 'team-folder')],
+    import: ['config', 'import', file, '--yes'],
+  };
+  for (const [name, args] of Object.entries(runs)) {
+    const lines = clones(name, args);
+    assert.ok(lines.length > 0, `${name}: no clone ran`);
+    for (const line of lines) assert.match(line, /git clone -- /, name);
+  }
+});
+
 test('CTI-212: built-in Codex models are ones the installed Codex CLI lists', () => {
   const codex = BUILTIN_CLIENTS.find((c) => c.name === 'codex')!;
   const ids = codex.models!.map((m) => m.id);

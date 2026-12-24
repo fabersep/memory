@@ -388,12 +388,12 @@ last_updated: 2026-12-24
 - **WHEN:** acme is enabled in the first
 - **THEN:** acme is enabled in the second and the stored identity does not contain `secret`
 
-### FR-06
-
 #### Scenario SPC-160: Settings are backed up before project identities are rewritten
 - **GIVEN:** a configuration with an enable under `github.com/Org/App`
 - **WHEN:** the configuration is saved twice
 - **THEN:** `config.json.pre-lowercase.bak` holds the file as it was before the first save
+
+### FR-06
 
 #### Scenario SPC-26: A space is enabled from the numbered list
 - **GIVEN:** an interactive terminal inside a project and a space acme

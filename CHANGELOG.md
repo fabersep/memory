@@ -2,6 +2,25 @@
 
 All notable changes to `@fabersep/memory`. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.14.0](https://github.com/fabersep/memory/compare/v0.13.0...v0.14.0) (2026-12-24)
+
+
+### Features
+
+* add a read-only memory audit ([#86](https://github.com/fabersep/memory/issues/86)) ([7c5cd9a](https://github.com/fabersep/memory/commit/7c5cd9a916c149d2746d7456dd3e0c89493e6fe7))
+* keep a history of the Codex instruction file ([#85](https://github.com/fabersep/memory/issues/85)) ([6db5436](https://github.com/fabersep/memory/commit/6db5436553d42ed623acb2d6b020fc402e2e13a0))
+
+
+### Bug Fixes
+
+* clear a stale push failure once the commits are pushed ([#81](https://github.com/fabersep/memory/issues/81)) ([27ebb20](https://github.com/fabersep/memory/commit/27ebb20f8bc78c83f5621bbb026c28216043d10f))
+* clone memory on a second machine and never push joined memories automatically ([#78](https://github.com/fabersep/memory/issues/78)) ([b87bb8f](https://github.com/fabersep/memory/commit/b87bb8f0319028b16bb9896d9bc43425bf1e30df))
+* import folder checks, case-insensitive project identity and Codex models ([#83](https://github.com/fabersep/memory/issues/83)) ([f81842b](https://github.com/fabersep/memory/commit/f81842bf85bcc135a8997fcf4c11f2abb1c4c24c))
+* leave assistant configs that init cannot edit safely untouched ([#93](https://github.com/fabersep/memory/issues/93)) ([a9f2484](https://github.com/fabersep/memory/commit/a9f2484d112af47cdffbe781f26c77a8a4c679d4))
+* show Codex in the doctor engine wiring check ([#80](https://github.com/fabersep/memory/issues/80)) ([36069d9](https://github.com/fabersep/memory/commit/36069d97c4c91e5b55f2f314809a5083f125f9db))
+* start Memory with the global command instead of npx ([#79](https://github.com/fabersep/memory/issues/79)) ([61c6307](https://github.com/fabersep/memory/commit/61c63070f186c4b0f747527f7afe32dc9280f717))
+* treat an empty space remote as a known state ([#82](https://github.com/fabersep/memory/issues/82)) ([4dbb315](https://github.com/fabersep/memory/commit/4dbb315b4b5524d50b5ed94a759221b8ffe03694))
+
 ## [0.13.0](https://github.com/fabersep/memory/compare/v0.12.0...v0.13.0) (2026-12-17)
 
 

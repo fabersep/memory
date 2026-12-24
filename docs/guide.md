@@ -434,17 +434,19 @@ When listed entries exceed the flat budget:
 
 ## Recover global instruction files
 
-Each MCP server start checks Claude Code’s `~/.claude/CLAUDE.md` and Antigravity’s
-`~/.gemini/GEMINI.md` under the user home (`FABER_USER_HOME` overrides it).
+Each MCP server start checks Claude Code’s `~/.claude/CLAUDE.md`, Antigravity’s
+`~/.gemini/GEMINI.md` and Codex’s `~/.codex/AGENTS.md` under the user home (`FABER_USER_HOME` overrides it).
 Changed bytes are saved locally in `state/history/<engine>/` under the memory
 configuration directory. The personal memory Git repository does not receive them.
 Snapshots also run around instruction-file writes by `init` and `init --undo`,
+around the rewrite of the inlined index block after a recompile (a recompile is
+not damage, though it does not hide damage that was already there),
 before a restore, and when you accept the current file. Of two edits between
-capture points, only the later one is kept. Files over 1 MiB are skipped.
+capture points, only the later one is kept. Files over 1 MiB are skipped. A Codex home moved with `CODEX_HOME` is not tracked.
 
 | Command | Effect |
 | --- | --- |
-| `faber-memory history` | Show version counts and live damage for both engines. |
+| `faber-memory history` | Show version counts and live damage for every tracked engine. |
 | `faber-memory history claude-code` | List versions newest first. Add `--json` for scripts. |
 | `faber-memory history claude-code --show 2` | Print version 2. Use `--diff 2` to compare it with the live file. |
 | `faber-memory restore claude-code` | Preview the diff and confirm to recover the baseline. Add `--version 2` to select another saved version. |
@@ -457,7 +459,7 @@ block that was present in the baseline, or a file below half its baseline size
 `doctor` check. Repair, restore, or accept the change to clear it. After accepting
 a deletion, select a numbered content version to restore. Restore preserves
 the replaced bytes and follows the instruction file’s symlink. For unattended
-restore or clear, pass `--yes`. Reset removes both engines’ local histories.
+restore or clear, pass `--yes`. Reset removes every engine’s local history.
 
 Set `"history": {"keep": 10}` in `config.json` to change retention. Valid values
 are integers from 1 to 100. The baseline is kept even when older than that window.

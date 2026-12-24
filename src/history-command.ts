@@ -68,7 +68,7 @@ export async function runHistoryCommand(
     console.log(
       'faber-memory history [engine] [--show <n> | --diff <n> | --accept | --clear [--yes]] [--json]\n' +
         'faber-memory restore <engine> [--version <n>] [--yes]\n' +
-        'Versions are taken at session start, around init and undo, before restore, and on accept. ' +
+        'Versions are taken at session start, around init and undo, around index rewrites by compile, before restore, and on accept. ' +
         'Of two changes between these moments only the later one is kept.',
     );
     return 0;

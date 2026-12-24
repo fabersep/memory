@@ -977,4 +977,8 @@ test('PR-33: a push failure older than every unpushed commit is not reported; a 
   git(['-C', a.personal, 'pull', '--rebase', '--quiet']);
   assert.notEqual(git(['-C', a.personal, 'rev-parse', 'HEAD']), before);
   assert.match(runCli(['status'], { homeDir: a.homeDir }).stdout, /push failed \(GH007 private email\); 1 commit/);
+
+  // A newer commit next to the failed one does not make the failure stale.
+  commitMarkdownFile(a.personal, 'newer.md', ENTRY('Newer entry'));
+  assert.match(runCli(['status'], { homeDir: a.homeDir }).stdout, /push failed \(GH007 private email\); 2 commit/);
 });

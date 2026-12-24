@@ -10,7 +10,7 @@ Thanks for helping. Bug reports, doc fixes and pull requests are all welcome.
 What I ran:
 What I expected:
 What happened (a few lines, not a full log):
-faber-memory version (npx @fabersep/memory --version):
+faber-memory version (faber-memory --version):
 Engine (Claude Code, Antigravity, Codex, Cursor, Claude Desktop):
 OS and Node.js version:
 ```
@@ -32,10 +32,11 @@ npm test
 
 ```bash
 tmp="$(mktemp -d)" && export HOME="$tmp" FABER_USER_HOME="$tmp" FABER_MEMORY_HOME="$tmp/cfg"
-node dist/src/cli.js init --engine claude-code
+chmod +x dist/src/cli.js && mkdir "$tmp/bin" && ln -s "$PWD/dist/src/cli.js" "$tmp/bin/faber-memory" && export PATH="$tmp/bin:$PATH"
+faber-memory init --engine claude-code
 ```
 
-Run that in a separate terminal session. `init` without these variables (or `npm link` followed by `faber-memory init`) changes your real setup: it writes a block into your global instruction files (for example `~/.claude/CLAUDE.md`), registers an MCP server in your tools' settings and creates `~/.faber/memory`. Preview with `init --preview` and undo with `init --undo`; see [Trust, privacy and cost](docs/trust-privacy-cost.md).
+Run that in a separate terminal session, from the repository folder. The second line puts your build on `PATH` as `faber-memory`, because `init` stops when that command is missing. `init` without these variables (or `npm link` followed by `faber-memory init`) changes your real setup: it writes a block into your global instruction files (for example `~/.claude/CLAUDE.md`), registers an MCP server in your tools' settings and creates `~/.faber/memory`. Preview with `init --preview` and undo with `init --undo`; see [Trust, privacy and cost](docs/trust-privacy-cost.md).
 
 - **Specs come first.** Behavior is defined in `docs/features/<NN>-<slug>/prd.md` and `acceptance_criteria.md` ([FaberSEP Spec](https://github.com/fabersep/spec)). A change in behavior updates its spec in the same pull request; a new capability gets a new feature folder.
 - **Zero runtime dependencies and no native addons.** Only `devDependencies` are allowed.

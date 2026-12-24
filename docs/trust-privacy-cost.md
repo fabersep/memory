@@ -1,6 +1,6 @@
 # Trust, privacy and cost
 
-Read this before you install FaberSEP Memory or connect it to your AI tools. It answers: who can read your memory, what changes on your machine, what it costs, what stays after removal, and what teammates get. It describes version 0.13.0.
+Read this before you install FaberSEP Memory or connect it to your AI tools. It answers: who can read your memory, what changes on your machine, what it costs, what stays after removal, and what teammates get. It describes version 0.14.0.
 
 **Short answer.** FaberSEP Memory has no account, no server and no telemetry. Your memory is a folder of Markdown files in Git on your computer. Your AI tool's provider sees the part of it that the tool loads into a chat, the same way it sees everything else in that chat. Your Git host sees only what you push to a remote you added. Setup changes global files in the AI tools you connect, for every project, and you can preview and undo it.
 
@@ -21,13 +21,14 @@ Notes:
 - **Hygiene scan.** Before a proposal is saved, a scan refuses secrets and keys. It is a pattern scan and can miss values, so keep secrets out of your rules.
 - **Tree building** is optional. `faber-memory tree build` (and, once a space has a valid tree, auto-update when you approve entries; on by default, off for pull-request spaces) starts your own AI tool's command line (default order: Claude Code, Antigravity, Codex) in an empty temporary folder, signed in with that tool's account. It sends rule IDs, types, summary lines and existing category titles and descriptions. Rule bodies, file paths, settings and credentials are not sent, and the outgoing prompt goes through the hygiene scan first. The tool's own limits differ: Claude Code runs without built-in tools or MCP servers, Antigravity runs in its sandbox, and Codex runs in its read-only sandbox, where it can still read files on your machine. Turn auto-update off with `faber-memory config set-tree-auto off [<space>]` (without a space name it changes only Personal (default)) or disable the model with `faber-memory config set-tree-model none`.
 - **The review page** (`faber-memory web`) listens on `127.0.0.1` only, accepts only requests with the right Host header, and requires a random token that is printed in your terminal and exchanged for a session cookie. It stops after 15 idle minutes by default.
-- **Every MCP start runs `npx -y @fabersep/memory serve`**, so your AI tool may contact the npm registry to fetch or check that package when a chat opens, as `npx` does. Install globally if you want fewer such checks.
+- **Your AI tool starts the installed `faber-memory` command**, so opening a chat downloads nothing from npm. Setups made with version 0.13.0 or older start it through `npx`, which may contact the npm registry; run `faber-memory init` once to replace that entry (`faber-memory doctor` tells you when it is still there).
 
 ## What a Git-backed remote stores
 
 A remote receives the commits of the repository you pushed: one Markdown file per rule (its text, summary, tags and metadata), the category tree file if you built one, and the commit history. Commit messages from a rule you dictated contain your own words (`User asked: "…"`). Pending proposals (`pre-memory`) and the startup index live outside the repository and are never pushed.
 
 - Whoever can read the remote can read all of it, including old versions of deleted rules, because Git keeps history.
+- If the folder and the remote already hold different memories, `remote add` joins them on your machine only and sends nothing. Automatic pushes stay off until you run `faber-memory push` yourself, which sends the folder's whole history.
 - `remote add` refuses a public GitHub or GitLab repository unless you pass `--allow-public`, because personal memory often names your machines and projects. The check is a best effort: a host it cannot ask counts as unknown.
 - Use a **private** repository. Give a server that only reads a read-only deploy key.
 
@@ -36,7 +37,7 @@ A remote receives the commits of the repository you pushed: one Markdown file pe
 The server is a small process your AI tool starts for each chat (stdio). It exposes exactly three tools and stops with the chat. On start it:
 
 - pulls your spaces from their remotes (a failed pull is only a warning);
-- saves a version of `~/.claude/CLAUDE.md` and `~/.gemini/GEMINI.md` if they changed, so an overwritten instruction file can be restored (see below);
+- saves a version of `~/.claude/CLAUDE.md`, `~/.gemini/GEMINI.md` and `~/.codex/AGENTS.md` if they changed, so an overwritten instruction file can be restored (see below);
 - writes the project index files for the current project, if a space is enabled only there.
 
 During the chat:
@@ -78,13 +79,13 @@ Check the result with `faber-memory doctor`, then start a new chat in your tool.
 
 ## Your instruction files are watched
 
-`init` writes into the same global files that hold your own rules, so FaberSEP Memory keeps a local history of `~/.claude/CLAUDE.md` and `~/.gemini/GEMINI.md` in `~/.config/faber-memory/state/history/` (the last 10 versions plus the last healthy one). These copies contain whatever is in those files. They stay on your machine and never go into a memory repository or remote. Codex's `~/.codex/AGENTS.md` is not covered yet.
+`init` writes into the same global files that hold your own rules, so FaberSEP Memory keeps a local history of `~/.claude/CLAUDE.md`, `~/.gemini/GEMINI.md` and `~/.codex/AGENTS.md` in `~/.config/faber-memory/state/history/` (the last 10 versions plus the last healthy one). These copies contain whatever is in those files. They stay on your machine and never go into a memory repository or remote.
 
 ## What does it cost?
 
 FaberSEP Memory itself is free and open source and runs no paid service. Cost means the tokens your AI tool spends on it, billed (or counted against your plan) by your tool's provider.
 
-- **At the start of every chat (measured, 0.13.0, empty memory).** The compiled index was about 62 estimated tokens, and the three MCP tool descriptions about 1,232 estimated tokens (`faber-memory stats` reports both; the estimate is UTF-8 byte length divided by four, so the real count depends on the model). The index grows with your rules up to its budget of about 1,500 tokens (the default `tokenBudget`); beyond that, a category tree or search keeps it there.
+- **At the start of every chat (measured, 0.14.0, empty memory).** The compiled index was about 62 estimated tokens, and the three MCP tool descriptions about 1,232 estimated tokens (`faber-memory stats` reports both; the estimate is UTF-8 byte length divided by four, so the real count depends on the model). The index grows with your rules up to its budget of about 1,500 tokens (the default `tokenBudget`); beyond that, a category tree or search keeps it there.
 - **During a task.** Each `memory_search` or `memory_get` result adds its text to the chat. A search returns up to 8 summaries by default, and a rule body is included only when it is at most 250 estimated tokens.
 - **As memory grows (measured).** In our [benchmark](benchmark.md), the cost per task stayed about the same from 100 to 1,000 rules. One big rules file cost 3.7 times as much at 300 rules, and Claude Code's own memory about 1.4 times as much from 100 rules up. That cost is a token measure, not a bill, from a single task, and results will differ with your rules and tools.
 - **Tree building (not measured).** Each build makes several model calls through your own AI tool, in batches of at most 150 entries; `faber-memory tree build` shows the planned call count and asks for confirmation unless you pass `--yes`. The calls use that tool's account and allowance.
@@ -100,7 +101,7 @@ Run `faber-memory stats` to see your own numbers. Its ledger is local and privat
 | `faber-memory reset` | The above, plus `~/.config/faber-memory` (config, compiled index, proposals, metrics, saved instruction-file versions and the team clone) | `~/.faber/memory` and other space folders, unless you add `--include-personal-repo` for the personal one; the `.bak` copies and an empty `~/.config/faber-memory.instruction-history-locks` folder also stay |
 | `npm uninstall -g @fabersep/memory` | The global command | Everything above |
 
-Also stays: commits you pushed to any remote (delete the repository on the host to remove them), and your AI provider's own chat history, which its account settings govern. Spaces you added in other folders are never deleted by FaberSEP Memory; remove the folders yourself. If you used `npx`, its cache stays in npm's cache folder.
+Also stays: commits you pushed to any remote (delete the repository on the host to remove them), and your AI provider's own chat history, which its account settings govern. Spaces you added in other folders are never deleted by FaberSEP Memory; remove the folders yourself. If you ever used `npx`, its cache stays in npm's cache folder.
 
 ## What do teammates get?
 

@@ -107,7 +107,7 @@ A server only reads; you approve on your main machine. To move your list of spac
 
 ## Also included
 
-- **Your instruction files are backed up.** If an agent overwrites or empties `~/.claude/CLAUDE.md` or `~/.gemini/GEMINI.md`, FaberSEP Memory keeps the earlier versions on your machine, tells you at the next session, and `faber-memory restore claude-code` brings the file back. [Recover global instruction files](docs/guide.md#recover-global-instruction-files)
+- **Your instruction files are backed up.** If an agent overwrites or empties `~/.claude/CLAUDE.md`, `~/.gemini/GEMINI.md` or `~/.codex/AGENTS.md`, FaberSEP Memory keeps the earlier versions on your machine, tells you at the next session, and `faber-memory restore claude-code` brings the file back. [Recover global instruction files](docs/guide.md#recover-global-instruction-files)
 - **It scales with you.** A short index helps an agent find the right rules as your memory grows, so the cost of a task stays about the same from 100 to 1,000 rules ([benchmarks](docs/benchmark.md)).
 
 ---

@@ -2,7 +2,7 @@
 id: project.faber-memory.master-prd
 type: master-prd
 status: approved
-last_updated: 2026-12-04
+last_updated: 2026-12-24
 ---
 
 # FaberSEP Memory (`@fabersep/memory`) — Master PRD
@@ -36,8 +36,8 @@ last_updated: 2026-12-04
 ## 5. Feature Index
 
 - [01-core-memory](features/01-core-memory/prd.md) — Core v0.1 specification (`FR-01`–`FR-09`, 56 BDD scenarios).
-- [02-metrics-and-stats](features/02-metrics-and-stats/prd.md) — Local observability, prompt-cache measurement, anonymized benchmark card, and read-only `doctor` v0.2 specification (`FR-01`–`FR-06`, 34 BDD scenarios).
-- [03-personal-remote](features/03-personal-remote/prd.md) — Personal Git remote linking, push-after-approve, unpushed reminders, and read-only host mode v0.3 (`FR-01`–`FR-05`, 14 BDD scenarios).
+- [02-metrics-and-stats](features/02-metrics-and-stats/prd.md) — Local observability, prompt-cache measurement, anonymized benchmark card, and read-only `doctor` v0.2 specification (`FR-01`–`FR-06`, 36 BDD scenarios).
+- [03-personal-remote](features/03-personal-remote/prd.md) — Personal Git remote linking, push-after-approve, unpushed reminders, and read-only host mode v0.3 (`FR-01`–`FR-05`, 33 BDD scenarios).
 - [04-web-ui](features/04-web-ui/prd.md) — Optional loopback-only local web UI (`review --web` / `web`) for proposal review, active memory browsing/search, and health summary v0.4 (`FR-01`–`FR-07`, 20 BDD scenarios).
 - [10-category-tree-index](features/10-category-tree-index/prd.md) — Category tree index keeping every listed entry reachable from the startup index at any store size, backed by a reusable summary tree library.
 - [11-spaces](features/11-spaces/prd.md) — Named spaces (default space plus named spaces enabled everywhere or per project), project indexes, move, and portable settings export/import.

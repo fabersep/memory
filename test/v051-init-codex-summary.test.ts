@@ -42,7 +42,7 @@ test('AC-19f: init detects Codex and wires AGENTS.md plus a config.toml MCP tabl
 
   const toml = fs.readFileSync(tomlPath, 'utf8');
   assert.ok(toml.startsWith(CODEX_TOML.trimEnd()), 'existing TOML kept verbatim');
-  assert.match(toml, /\[mcp_servers\.faber-memory\]\ncommand = "npx"\nargs = \["-y", "@fabersep\/memory", "serve"\]/);
+  assert.match(toml, /\[mcp_servers\.faber-memory\]\ncommand = "faber-memory"\nargs = \["serve"\]/);
   assert.equal(fs.readFileSync(`${tomlPath}.bak`, 'utf8'), CODEX_TOML);
 
   // Second run leaves both files byte-for-byte alone.
@@ -68,7 +68,7 @@ test('AC-19f: TOML upsert keeps a faber-memory table written by the user or the 
   assert.ok(removed.includes('[mcp_servers.node_repl.env]'));
   assert.equal(
     upsertMcpToml(null),
-    '[mcp_servers.faber-memory]\ncommand = "npx"\nargs = ["-y", "@fabersep/memory", "serve"]\n\n' +
+    '[mcp_servers.faber-memory]\ncommand = "faber-memory"\nargs = ["serve"]\n\n' +
       '[mcp_servers.faber-memory.tools.memory_search]\napproval_mode = "approve"\n\n' +
       '[mcp_servers.faber-memory.tools.memory_get]\napproval_mode = "approve"\n',
   );
@@ -81,7 +81,7 @@ test('AC-19g: init prints one plain line per assistant; Before/After only with -
   const mcpPath = path.join(userHome, '.gemini', 'config', 'mcp_config.json');
   fs.mkdirSync(path.dirname(mcpPath), { recursive: true });
   // Same entry as init writes, different key order and formatting.
-  const raw = '{"mcpServers":{"faber-memory":{"args":["-y","@fabersep/memory","serve"],"command":"npx"}}}';
+  const raw = '{"mcpServers":{"faber-memory":{"args":["serve"],"command":"faber-memory"}}}';
   fs.writeFileSync(mcpPath, raw, 'utf8');
 
   const res = runCli(['init', path.join(tmp, 'personal')], { homeDir, userHome });

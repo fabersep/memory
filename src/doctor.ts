@@ -1,11 +1,13 @@
+import { dueForReview } from './audit.js';
+import * as path from 'node:path';
 import { engines, InstructionHistory } from './instruction-history.js';
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import { estimateTokens, isL0ExpandEnabled, renderSpacesIndex } from './compiler.js';
 import { getCompiledL0Path, getConfigPath, getHomeDir, loadConfig } from './config.js';
-import { getDefaultBranch, getHeadSha, getUncommittedFiles, gitSync, hasRemote, isGitRepo, readHeadFile } from './git.js';
+import { getDefaultBranch, getHeadSha, getUncommittedFiles, gitSync, hasRemote, isEmptyRemoteClone, isGitRepo, readHeadFile } from './git.js';
 import { scanHygiene } from './hygiene.js';
-import { BLOCK_END, BLOCK_START, getEngineSpecs, getUserHome, hasCodexTomlEntry, instructionSizeWarning, missingCodexApprovals } from './init.js';
+import { BLOCK_END, BLOCK_START, classifyMcpEntry, codexMcpEntry, getEngineSpecs, getUserHome, hasCodexTomlEntry, instructionSizeWarning, missingCodexApprovals } from './init.js';
 import { engineBlockContext, extractManagedBlockText, inlineIndexEngines } from './engine-blocks.js';
 import { CompileMetricEvent, readMetrics } from './metrics.js';
 import { getAheadInfo, getUnpushedReminder, readPersonalRemoteState } from './personal-remote.js';
@@ -66,21 +68,30 @@ function extractManagedBlock(content: string): string | null {
   return content.slice(startIdx + BLOCK_START.length, endIdx);
 }
 
-function hasFaberMemoryMcpEntry(filePath: string): boolean {
-  if (!fs.existsSync(filePath)) return false;
+/** The `faber-memory` MCP entry in an engine's JSON config, or undefined when there is none. */
+function readFaberMemoryMcpEntry(filePath: string): Record<string, unknown> | undefined {
+  if (!fs.existsSync(filePath)) return undefined;
   try {
     const raw = JSON.parse(fs.readFileSync(filePath, 'utf8')) as {
       mcpServers?: Record<string, unknown>;
     };
-    return Boolean(
-      raw &&
-        typeof raw === 'object' &&
-        raw.mcpServers &&
-        typeof raw.mcpServers === 'object' &&
-        'faber-memory' in raw.mcpServers,
-    );
+    const entry = raw && typeof raw === 'object' && raw.mcpServers && typeof raw.mcpServers === 'object'
+      ? raw.mcpServers['faber-memory']
+      : undefined;
+    if (entry === undefined) return undefined;
+    return entry && typeof entry === 'object' ? (entry as Record<string, unknown>) : {};
   } catch {
-    return false;
+    return undefined;
+  }
+}
+
+/** The same for Codex's TOML config; a table without a readable command counts as the user's own. */
+function readCodexMcpEntry(filePath: string): Record<string, unknown> | undefined {
+  try {
+    const raw = fs.readFileSync(filePath, 'utf8');
+    return codexMcpEntry(raw) ?? (hasCodexTomlEntry(raw) ? {} : undefined);
+  } catch {
+    return undefined;
   }
 }
 
@@ -168,6 +179,13 @@ export function runDoctor(options: {
           continue;
         }
         const sha = getHeadSha(root.path);
+        if (!sha && isEmptyRemoteClone(root.path)) {
+          // 11 FR-17: an empty remote is a known state, not a broken root.
+          if (configStatus !== 'FAIL') configStatus = 'WARN';
+          configDetails.push(`${root.scope} root remote is empty; no commit to read yet: ${root.path}`);
+          if (!configHint) configHint = `Push a first commit to the ${root.scope} remote, then run "faber-memory sync".`;
+          continue;
+        }
         if (!sha) {
           configStatus = 'FAIL';
           configDetails.push(`${root.scope} root has no valid HEAD commit: ${root.path}`);
@@ -243,6 +261,29 @@ export function runDoctor(options: {
     projRes.source !== 'none' && projRes.projectRoot && projRes.memoryDir && isGitRepo(projRes.projectRoot)
       ? loadScopeFromHead(projRes.projectRoot, 'project', PROJECT_MEMORY_REL_DIR)
       : undefined;
+
+  // Entries due for review (17 FR-08): information only, never changes the overall status.
+  {
+    const due = dueForReview(
+      [
+        ...loadedSpaces.flatMap((s) => s.loaded.entries),
+        ...(projectScope ? projectScope.entries : []),
+      ],
+      nowMs,
+    );
+    if (due.length > 0) {
+      const shown = due.slice(0, 5).map((e) => `${e.space ?? e.scope}:${e.id} (review_at ${e.review_at})`);
+      const details = [`${due.length} entr${due.length === 1 ? 'y is' : 'ies are'} due for review: ${shown.join(', ')}.`];
+      if (due.length > 5) details.push(`${due.length - 5} more not shown.`);
+      checks.push({
+        id: 'review-due',
+        name: 'Entries due for review',
+        status: 'PASS',
+        details,
+        hint: 'Run "faber-memory audit" for the full list.',
+      });
+    }
+  }
 
   // 2. Compiled L0 health
   const l0Path = getCompiledL0Path(homeDir);
@@ -399,7 +440,7 @@ export function runDoctor(options: {
     ...(integrityHint ? { hint: integrityHint } : {}),
   });
 
-  // 4. Engine wiring check (read-only, respects FABER_USER_HOME, never executes npx)
+  // 4. Engine wiring check (read-only, respects FABER_USER_HOME, never executes the command)
   const wiringDetails: string[] = [];
   let wiringStatus: DoctorStatus = 'PASS';
   let wiringHint: string | undefined;
@@ -408,14 +449,32 @@ export function runDoctor(options: {
   const wiredEngines: string[] = [];
   const mismatchedEngines: string[] = [];
   const extraIndexEngines: string[] = [];
+  const legacyNpxEngines: string[] = [];
+  const missingCommandEngines: string[] = [];
+  const noteMcpEntry = (engineName: string, command: unknown, kind: string) => {
+    if (kind === 'legacy-npx') {
+      legacyNpxEngines.push(engineName);
+      wiringDetails.push(`${engineName}: the MCP entry still starts Memory through npx.`);
+    } else if (kind === 'global' && typeof command === 'string' && path.isAbsolute(command) && !fs.existsSync(command)) {
+      missingCommandEngines.push(engineName);
+      wiringDetails.push(`${engineName}: the MCP entry points to ${command}, which no longer exists.`);
+    }
+  };
 
-  for (const engineName of ['claude-code', 'claude-desktop', 'antigravity', 'cursor'] as const) {
+  for (const engineName of ['claude-code', 'claude-desktop', 'antigravity', 'cursor', 'codex'] as const) {
     const spec = specs[engineName];
-    const mcpWired = spec.mcpConfigFile ? hasFaberMemoryMcpEntry(spec.mcpConfigFile(userHome)) : false;
+    const configFile = spec.mcpConfigFile?.(userHome);
+    const mcpEntry = configFile
+      ? spec.mcpFormat === 'toml'
+        ? readCodexMcpEntry(configFile)
+        : readFaberMemoryMcpEntry(configFile)
+      : undefined;
+    const mcpWired = mcpEntry !== undefined;
+    if (mcpEntry) noteMcpEntry(engineName, mcpEntry.command, classifyMcpEntry(mcpEntry.command, mcpEntry.args));
 
     let instrWired = false;
     let instrMismatch = false;
-    if (spec.instructionFile && (engineName === 'claude-code' || engineName === 'antigravity')) {
+    if (spec.instructionFile && (engineName === 'claude-code' || engineName === 'antigravity' || engineName === 'codex')) {
       const instrPath = spec.instructionFile(userHome);
       if (fs.existsSync(instrPath)) {
         try {
@@ -429,7 +488,7 @@ export function runDoctor(options: {
                 instrMismatch = true;
               }
             }
-            // Antigravity's block holds the index itself (09 FR-06); the inline-index check covers it.
+            // Antigravity's and Codex's blocks hold the index itself (09 FR-06); the inline-index check covers them.
           }
         } catch {
           // Ignore read errors
@@ -462,6 +521,15 @@ export function runDoctor(options: {
     wiringHint =
       'Remove the other memory index lines so only the faber-memory managed block loads memory.';
   }
+  if (legacyNpxEngines.length > 0 || missingCommandEngines.length > 0) {
+    wiringStatus = 'WARN';
+    wiringHint = [
+      wiringHint,
+      'Install the global command with "npm install -g @fabersep/memory" if needed, then run "faber-memory init" to point the MCP entries at it.',
+    ]
+      .filter(Boolean)
+      .join(' ');
+  }
   if (mismatchedEngines.length > 0) {
     wiringStatus = 'WARN';
     wiringHint = [wiringHint, 'Run "faber-memory init" to update engine pointers to the current compiled MEMORY.md path.']
@@ -472,7 +540,7 @@ export function runDoctor(options: {
   } else if (wiredEngines.length === 0) {
     wiringStatus = 'WARN';
     wiringDetails.push('No AI coding engine appears wired for faber-memory.');
-    wiringHint = 'Run "faber-memory init" to wire Claude Code, Antigravity, Claude Desktop, or Cursor.';
+    wiringHint = 'Run "faber-memory init" to wire Claude Code, Antigravity, Claude Desktop, Cursor, or Codex.';
   } else {
     wiringDetails.push(`Wired engines: ${wiredEngines.join(', ')}.`);
   }
@@ -716,10 +784,20 @@ export function runDoctor(options: {
     let spaceStatus: DoctorStatus = 'PASS';
     let spaceHint: string | undefined;
 
+    const rootPaths = new Set([config.roots.personal?.path, config.roots.team?.path].filter(Boolean));
     for (const sp of allSpaces) {
       if (!isGitRepo(sp.path)) {
         spaceStatus = 'FAIL';
         spaceDetails.push(`Space "${sp.name}" folder is missing or not a Git repo: ${sp.path}`);
+        continue;
+      }
+      if (isEmptyRemoteClone(sp.path)) {
+        // 11 FR-17: reported once, by the roots check, when the space is a configured root.
+        if (!rootPaths.has(sp.path)) {
+          if (spaceStatus !== 'FAIL') spaceStatus = 'WARN';
+          spaceDetails.push(`Space "${sp.name}" remote is empty; no commit to read yet.`);
+          spaceHint = spaceHint || 'Push a first commit to that remote, then run "faber-memory sync".';
+        }
         continue;
       }
       const ahead = getAheadInfo(sp.path);

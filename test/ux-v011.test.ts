@@ -13,6 +13,7 @@ import {
   runImport,
   saveConfig,
 } from '../src/index.js';
+import './helpers.js'; // puts a fake global faber-memory command on PATH
 
 const CLI_PATH = path.resolve(import.meta.dirname, '../src/cli.js');
 

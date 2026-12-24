@@ -1,4 +1,5 @@
 import { dueForReview } from './audit.js';
+import * as path from 'node:path';
 import { engines, InstructionHistory } from './instruction-history.js';
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
@@ -6,7 +7,7 @@ import { estimateTokens, isL0ExpandEnabled, renderSpacesIndex } from './compiler
 import { getCompiledL0Path, getConfigPath, getHomeDir, loadConfig } from './config.js';
 import { getDefaultBranch, getHeadSha, getUncommittedFiles, gitSync, hasRemote, isEmptyRemoteClone, isGitRepo, readHeadFile } from './git.js';
 import { scanHygiene } from './hygiene.js';
-import { BLOCK_END, BLOCK_START, getEngineSpecs, getUserHome, hasCodexTomlEntry, instructionSizeWarning, missingCodexApprovals } from './init.js';
+import { BLOCK_END, BLOCK_START, classifyMcpEntry, codexMcpEntry, getEngineSpecs, getUserHome, hasCodexTomlEntry, instructionSizeWarning, missingCodexApprovals } from './init.js';
 import { engineBlockContext, extractManagedBlockText, inlineIndexEngines } from './engine-blocks.js';
 import { CompileMetricEvent, readMetrics } from './metrics.js';
 import { getAheadInfo, getUnpushedReminder, readPersonalRemoteState } from './personal-remote.js';
@@ -67,29 +68,30 @@ function extractManagedBlock(content: string): string | null {
   return content.slice(startIdx + BLOCK_START.length, endIdx);
 }
 
-function hasFaberMemoryMcpEntry(filePath: string): boolean {
-  if (!fs.existsSync(filePath)) return false;
+/** The `faber-memory` MCP entry in an engine's JSON config, or undefined when there is none. */
+function readFaberMemoryMcpEntry(filePath: string): Record<string, unknown> | undefined {
+  if (!fs.existsSync(filePath)) return undefined;
   try {
     const raw = JSON.parse(fs.readFileSync(filePath, 'utf8')) as {
       mcpServers?: Record<string, unknown>;
     };
-    return Boolean(
-      raw &&
-        typeof raw === 'object' &&
-        raw.mcpServers &&
-        typeof raw.mcpServers === 'object' &&
-        'faber-memory' in raw.mcpServers,
-    );
+    const entry = raw && typeof raw === 'object' && raw.mcpServers && typeof raw.mcpServers === 'object'
+      ? raw.mcpServers['faber-memory']
+      : undefined;
+    if (entry === undefined) return undefined;
+    return entry && typeof entry === 'object' ? (entry as Record<string, unknown>) : {};
   } catch {
-    return false;
+    return undefined;
   }
 }
 
-function hasCodexMcpEntry(filePath: string): boolean {
+/** The same for Codex's TOML config; a table without a readable command counts as the user's own. */
+function readCodexMcpEntry(filePath: string): Record<string, unknown> | undefined {
   try {
-    return hasCodexTomlEntry(fs.readFileSync(filePath, 'utf8'));
+    const raw = fs.readFileSync(filePath, 'utf8');
+    return codexMcpEntry(raw) ?? (hasCodexTomlEntry(raw) ? {} : undefined);
   } catch {
-    return false;
+    return undefined;
   }
 }
 
@@ -438,7 +440,7 @@ export function runDoctor(options: {
     ...(integrityHint ? { hint: integrityHint } : {}),
   });
 
-  // 4. Engine wiring check (read-only, respects FABER_USER_HOME, never executes npx)
+  // 4. Engine wiring check (read-only, respects FABER_USER_HOME, never executes the command)
   const wiringDetails: string[] = [];
   let wiringStatus: DoctorStatus = 'PASS';
   let wiringHint: string | undefined;
@@ -447,14 +449,28 @@ export function runDoctor(options: {
   const wiredEngines: string[] = [];
   const mismatchedEngines: string[] = [];
   const extraIndexEngines: string[] = [];
+  const legacyNpxEngines: string[] = [];
+  const missingCommandEngines: string[] = [];
+  const noteMcpEntry = (engineName: string, command: unknown, kind: string) => {
+    if (kind === 'legacy-npx') {
+      legacyNpxEngines.push(engineName);
+      wiringDetails.push(`${engineName}: the MCP entry still starts Memory through npx.`);
+    } else if (kind === 'global' && typeof command === 'string' && path.isAbsolute(command) && !fs.existsSync(command)) {
+      missingCommandEngines.push(engineName);
+      wiringDetails.push(`${engineName}: the MCP entry points to ${command}, which no longer exists.`);
+    }
+  };
 
   for (const engineName of ['claude-code', 'claude-desktop', 'antigravity', 'cursor', 'codex'] as const) {
     const spec = specs[engineName];
-    const mcpWired = spec.mcpConfigFile
+    const configFile = spec.mcpConfigFile?.(userHome);
+    const mcpEntry = configFile
       ? spec.mcpFormat === 'toml'
-        ? hasCodexMcpEntry(spec.mcpConfigFile(userHome))
-        : hasFaberMemoryMcpEntry(spec.mcpConfigFile(userHome))
-      : false;
+        ? readCodexMcpEntry(configFile)
+        : readFaberMemoryMcpEntry(configFile)
+      : undefined;
+    const mcpWired = mcpEntry !== undefined;
+    if (mcpEntry) noteMcpEntry(engineName, mcpEntry.command, classifyMcpEntry(mcpEntry.command, mcpEntry.args));
 
     let instrWired = false;
     let instrMismatch = false;
@@ -504,6 +520,15 @@ export function runDoctor(options: {
     wiringStatus = 'WARN';
     wiringHint =
       'Remove the other memory index lines so only the faber-memory managed block loads memory.';
+  }
+  if (legacyNpxEngines.length > 0 || missingCommandEngines.length > 0) {
+    wiringStatus = 'WARN';
+    wiringHint = [
+      wiringHint,
+      'Install the global command with "npm install -g @fabersep/memory" if needed, then run "faber-memory init" to point the MCP entries at it.',
+    ]
+      .filter(Boolean)
+      .join(' ');
   }
   if (mismatchedEngines.length > 0) {
     wiringStatus = 'WARN';

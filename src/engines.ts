@@ -25,7 +25,7 @@ export const TOOL_GUIDANCE_LINE =
 /** 15 FR-02: non-contradictory footer for inline blocks whose compiled index is fully expanded. */
 export const ALL_EXPANDED_TOOL_GUIDANCE_LINE =
   'All active entries in this index are shown in full above — apply them directly; use memory_search or memory_get only for pending proposals. When you learn a durable rule, decision, lesson or preference, call memory_propose (the user approves it later; never edit memory files directly). When the user explicitly asks you to remember something, call memory_propose with source "user" and their exact words in user_quote; it is saved at once.';
-export const PROJECT_HINT_LINE = 'Project memory: run npx @fabersep/memory init';
+export const PROJECT_HINT_LINE = 'Project memory: run faber-memory init';
 /** 09 FR-06 / 11 FR-08: Codex has no additive project file, so its global block asks for the project index. */
 export const PROJECT_INDEX_LINE =
   'When this session is inside a Git repository, call memory_get with id "index:project" once at the start to load the project index; outside a Git repository skip it.';

@@ -3,7 +3,7 @@ id: feature.faber-memory.acceptance_criteria
 type: acceptance_criteria
 feature: faber-memory
 status: verified
-last_updated: 2026-12-03
+last_updated: 2026-12-24
 ---
 
 # FaberSEP Memory (`@fabersep/memory`) — Acceptance Criteria (BDD)
@@ -72,6 +72,10 @@ last_updated: 2026-12-03
 | `AC-19e` | `FR-08` | Happy Path | `init` creates the personal memory folder when none is configured; `init <folder>` picks the folder | `Passed` |
 | `AC-19f` | `FR-08` | Happy Path | `init` detects Codex and wires `~/.codex/AGENTS.md` and a `config.toml` MCP table; undo removes only that table | `Passed` |
 | `AC-19g` | `FR-08` | Happy Path | `init` prints one plain line per assistant, never rewrites an MCP entry that is already right, and shows Before/After only with `--details` | `Passed` |
+| `AC-19h` | `FR-08` | Happy Path | A fresh `init` writes the global `faber-memory serve` command, with the absolute path for GUI apps | `Passed` |
+| `AC-19i` | `FR-08` | Edge Case | `init` replaces an old `npx` entry once (no duplicate, other keys kept) and `--undo` removes both kinds | `Passed` |
+| `AC-19j` | `FR-08` | Edge Case | A user's own `faber-memory` entry stays on `init` and `--undo` | `Passed` |
+| `AC-19k` | `FR-08` | Error Handling | `init` stops with an install message and writes nothing when the global command is missing | `Passed` |
 | `AC-20a` | `FR-09` | Error Handling | `memory_propose` rejects secrets and machine-specific paths with redacted diagnostics | `Passed` |
 | `AC-20b1` | `FR-09` | Error Handling | `approve` rejects staged proposals containing secrets or machine paths with redacted diagnostics | `Passed` |
 | `AC-20b2` | `FR-09` | Error Handling | `compile --check` fails CI on secrets or machine paths with redacted diagnostics | `Passed` |
@@ -360,7 +364,7 @@ last_updated: 2026-12-03
 #### Scenario AC-19d: `GAP` engine receives MCP-only wiring and project hint stays pathless
 - **GIVEN:** An engine marked `GAP` for user-level import in the delivery matrix and a project repository requesting a memory hint.
 - **WHEN:** `faber-memory init --apply` configures that engine and generates the optional project hint.
-- **THEN:** The engine is configured for MCP-only delivery (with no repo-path workaround), and the optional project hint is the single pathless line `Project memory: run npx @fabersep/memory init`.
+- **THEN:** The engine is configured for MCP-only delivery (with no repo-path workaround), and the optional project hint is the single pathless line `Project memory: run faber-memory init`.
 
 #### Scenario AC-19e: `init` creates the personal memory folder, so `setup` is optional
 - **GIVEN:** A machine with no personal and no team root in `config.json`.
@@ -373,7 +377,7 @@ last_updated: 2026-12-03
 #### Scenario AC-19f: `init` connects Codex
 - **GIVEN:** A user home with `~/.codex/config.toml` holding other MCP servers and settings, and no `--engine` flag.
 - **WHEN:** The user runs `faber-memory init`.
-- **THEN:** Codex is detected and reported as connected; `~/.codex/AGENTS.md` gets the managed block with the read-at-start instruction; a `[mcp_servers.faber-memory]` table (`command = "npx"`, `args = ["-y", "@fabersep/memory", "serve"]`) is appended after the existing content, which stays verbatim, and the original is saved as `config.toml.bak`.
+- **THEN:** Codex is detected and reported as connected; `~/.codex/AGENTS.md` gets the managed block with the read-at-start instruction; a `[mcp_servers.faber-memory]` table (`command = "faber-memory"`, `args = ["serve"]`) is appended after the existing content, which stays verbatim, and the original is saved as `config.toml.bak`.
 - **AND:** A second `init` leaves both files byte-for-byte unchanged, and an existing `faber-memory` table in any key order or quoting is kept as-is.
 - **AND WHEN:** The user runs `faber-memory init --undo`.
 - **THEN:** Only the `faber-memory` table and its subtables are removed, and the managed block leaves `AGENTS.md`.
@@ -384,6 +388,28 @@ last_updated: 2026-12-03
 - **THEN:** The output has one line per assistant (`connected`, `updated` or `already connected, nothing changed`), no Before/After blocks, and ends with the `faber-memory init --details` and `faber-memory init --undo` hints; the existing MCP config file is not rewritten.
 - **AND WHEN:** The user runs `faber-memory init --details` (also with `--preview` or `--undo`).
 - **THEN:** The same summary is followed by each touched file's path and its Before/After lines, and an unchanged file says its faber-memory part is already in place.
+
+#### Scenario AC-19h: `init` starts the global command
+- **GIVEN:** `faber-memory` is on `PATH` and no assistant is wired yet.
+- **WHEN:** The user runs `faber-memory init` for Claude Code, Antigravity, Codex, Cursor and Claude Desktop.
+- **THEN:** The first three entries are `command = "faber-memory"` with `args = ["serve"]`; the Cursor and Claude Desktop entries hold the absolute path of the command found on `PATH`; nothing mentions `npx`.
+
+#### Scenario AC-19i: `init` upgrades the old `npx` entry; `--undo` removes both kinds
+- **GIVEN:** Assistants wired by an older version with `npx -y @fabersep/memory serve` (JSON and Codex TOML, also with the TOML `args` array split over lines), some with an extra `env` key and other servers beside it.
+- **WHEN:** The user runs `faber-memory init`, then again.
+- **THEN:** Each `faber-memory` entry now starts the global command, exactly once, other keys and servers are kept, and the second run changes nothing.
+- **AND WHEN:** The user runs `faber-memory init --undo` on a mix of old and new entries.
+- **THEN:** Both kinds are removed and everything else in those files stays.
+
+#### Scenario AC-19j: A user's own entry stays
+- **GIVEN:** A `faber-memory` entry that is neither the old `npx` form nor the global command (a pinned `@fabersep/memory@<version>`, or a custom command in JSON or TOML).
+- **WHEN:** The user runs `faber-memory init`, then `faber-memory init --undo`.
+- **THEN:** The entry is byte-for-byte unchanged both times.
+
+#### Scenario AC-19k: `init` stops when the global command is missing
+- **GIVEN:** `faber-memory` is not on `PATH`, or only as the temporary copy of an `npx @fabersep/memory init` run.
+- **WHEN:** The user runs `faber-memory init` (or `--preview`).
+- **THEN:** It exits non-zero, tells the user to run `npm install -g @fabersep/memory` and open a new terminal, and writes no instruction or MCP file. `faber-memory init --undo` still works.
 
 #### Scenario AC-20a: Hygiene scan blocks secrets and machine paths on `memory_propose`
 - **GIVEN:** A proposal body containing a bearer token or `/Users/alice/private-repo`.

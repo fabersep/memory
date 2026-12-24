@@ -119,15 +119,15 @@ Set `FABER_MEMORY_HOME` to move everything under `~/.config/faber-memory` somewh
 
 ## Connecting engines (`init`)
 
-If no personal or team memory is configured yet, `init` first creates the personal repo at `~/.faber/memory` (or at `<folder>` with `init <folder>`; an existing folder is reused and its files are left alone). It then compiles L0, backs up every touched file as `.bak`, writes a marked `<!-- faber-memory:start --> ... <!-- faber-memory:end -->` block, and registers the `faber-memory` MCP server (`npx -y @fabersep/memory serve`). `init --undo` removes the block and the server entry and keeps your memory repos and proposals.
+If no personal or team memory is configured yet, `init` first creates the personal repo at `~/.faber/memory` (or at `<folder>` with `init <folder>`; an existing folder is reused and its files are left alone). It then compiles L0, backs up every touched file as `.bak`, writes a marked `<!-- faber-memory:start --> ... <!-- faber-memory:end -->` block, and registers the `faber-memory` MCP server (`faber-memory serve`, the globally installed command; run `npm install -g @fabersep/memory` first, or `init` stops and says so). `init --undo` removes the block and the server entry and keeps your memory repos and proposals.
 
 `init` prints one line per engine (connected, updated, already connected). Add `--details` to see each touched file with its Before/After lines. To see what would change without writing anything, run `init --preview` (alias `--dry-run`). A repeated `init` leaves files that are already set up untouched. `--apply` is still accepted and does the same as plain `init`.
 
 Without `--engine`, `init` targets the engines it finds (`~/.claude`, `~/.gemini`, `~/.cursor`, `~/.codex`), or Claude Code if it finds none.
 
 ```bash
-npx @fabersep/memory init --engine claude-code,antigravity
-npx @fabersep/memory init --engine claude-desktop   # Claude Desktop is not auto-detected
+faber-memory init --engine claude-code,antigravity
+faber-memory init --engine claude-desktop   # Claude Desktop is not auto-detected
 ```
 
 | Engine | Instruction file | MCP config | Notes |
@@ -153,7 +153,7 @@ On a new Codex connection, `init` also pre-approves the two read-only tools (`me
 
 `init` never changes your engine's own settings. If you use Claude Code and don't want two memory systems at once, see [disabling Claude auto-memory](troubleshooting.md#claude-auto-memory).
 
-The MCP entry runs the latest published version through `npx`. To pin a version, edit the entry's args to `@fabersep/memory@<version>`, or install globally and point the entry at `faber-memory serve`.
+Assistants started from a terminal (Claude Code, Antigravity, Codex) get the bare command `faber-memory serve`. GUI apps (Claude Desktop, Cursor) may not share your shell's `PATH`, so their entry holds the absolute path of the command found when `init` ran; if you later move or reinstall it elsewhere, `doctor` warns about the stale path and `init` fixes it. Earlier versions wrote `npx -y @fabersep/memory serve`; `init` replaces that entry in place, and `init --undo` removes both kinds. An entry you wrote yourself (for example a pinned `npx -y @fabersep/memory@<version> serve`) is never changed or removed.
 
 ## Importing existing notes
 
@@ -161,16 +161,16 @@ Import is deterministic and spends no LLM tokens. Everything goes to `pre-memory
 
 ```bash
 # Any folder of Markdown (.md) files
-npx @fabersep/memory import --from markdown-dir ./path/to/notes
+faber-memory import --from markdown-dir ./path/to/notes
 
 # Claude Code auto-memory folder
-npx @fabersep/memory import --from claude-memory ~/.claude/projects/<your-project>/memory
+faber-memory import --from claude-memory ~/.claude/projects/<your-project>/memory
 
 # One AGENTS.md or CLAUDE.md, one entry per # / ## heading
-npx @fabersep/memory import --from agents-md ./AGENTS.md --split-headings
+faber-memory import --from agents-md ./AGENTS.md --split-headings
 
 # Cursor rules
-npx @fabersep/memory import --from cursor-rules ./.cursor/rules
+faber-memory import --from cursor-rules ./.cursor/rules
 ```
 
 - Frontmatter (`id`, `type`, `summary`) is inferred. Index files (`MEMORY.md`, `CATALOG.md`, `README.md`, `INDEX.md`) are skipped, and near-duplicates of active entries are skipped.
@@ -181,7 +181,7 @@ npx @fabersep/memory import --from cursor-rules ./.cursor/rules
 ## Reviewing proposals
 
 ```bash
-npx @fabersep/memory review
+faber-memory review
 ```
 
 The review shows a progress line (`[ 1 / 17 ]  Approved: 0 | Rejected: 0 | Skipped: 0`) and one card per proposal:
@@ -274,7 +274,7 @@ Never kill processes by broad name patterns like `pkill node` or `killall python
 Always stop only the specific PID or background task you started.
 ```
 
-Valid `type` values: `rule`, `decision`, `lesson`, `preference`, `reference`. Commit the file with Git, then run `npx @fabersep/memory compile`.
+Valid `type` values: `rule`, `decision`, `lesson`, `preference`, `reference`. Commit the file with Git, then run `faber-memory compile`.
 
 Optional `aliases` list other ways a user may ask for the same thing, so search finds the entry when the words differ: at most 5 phrases, each at most 60 characters, plain words (no quotes or line breaks). They are scanned for secrets and machine paths like the body.
 
@@ -312,8 +312,7 @@ Options: `--days 1..90`, `--engine claude-code|antigravity|all`, `--log-dir <pat
 
 **Update:**
 
-- With `npx`: `npx @fabersep/memory@latest --version` fetches the newest release and prints its version.
-- Global install: `npm install -g @fabersep/memory@latest`.
+- Global install: `npm install -g @fabersep/memory@latest`, then `faber-memory --version`.
 - From source: `git pull && npm install && npm run build`.
 
 Your repos and config keep working. Re-running `init` after an update is safe and idempotent.
@@ -322,10 +321,10 @@ Your repos and config keep working. Re-running `init` after an update is safe an
 
 | Goal | Command |
 | :--- | :--- |
-| Disconnect engines, keep everything else | `npx @fabersep/memory init --undo` |
-| Clear all pending proposals | `npx @fabersep/memory reject --all` |
-| Forget a root without deleting its files | `npx @fabersep/memory config unset personal` (or `team`) |
-| Full reset: undo wiring and delete `~/.config/faber-memory` (config, L0, proposals, metrics and the team clone) | `npx @fabersep/memory reset` (add `--include-personal-repo` to also delete `~/.faber/memory`) |
+| Disconnect engines, keep everything else | `faber-memory init --undo` |
+| Clear all pending proposals | `faber-memory reject --all` |
+| Forget a root without deleting its files | `faber-memory config unset personal` (or `team`) |
+| Full reset: undo wiring and delete `~/.config/faber-memory` (config, L0, proposals, metrics and the team clone) | `faber-memory reset` (add `--include-personal-repo` to also delete `~/.faber/memory`) |
 
 **Global install or source checkout:**
 
@@ -344,7 +343,7 @@ npm link
 
 ## CLI command reference
 
-`faber-memory` below is the global command; with `npx`, use `npx @fabersep/memory` instead.
+`faber-memory` below is the global command (`npm install -g @fabersep/memory`).
 
 | Command | Description |
 | :--- | :--- |

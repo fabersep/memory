@@ -654,7 +654,7 @@ test('SLE-35: init preview lists the approval lines and writes nothing', () => {
   assert.ok(!fs.existsSync(codexFile(f.userHome)));
 });
 
-const OLD_TABLE = 'model = "x"\n\n[mcp_servers.faber-memory]\ncommand = "npx"\nargs = ["-y", "@fabersep/memory", "serve"]\n';
+const OLD_TABLE = 'model = "x"\n\n[mcp_servers.faber-memory]\ncommand = "faber-memory"\nargs = ["serve"]\n';
 
 test('SLE-36 + SLE-36b: an existing server table is left unchanged; doctor prints the missing lines', () => {
   const f = setup();

@@ -107,7 +107,7 @@ export function classifyMcpEntry(command: unknown, args: unknown): McpEntryKind 
 export function resolveGlobalCommand(pathEnv: string | undefined = process.env.PATH): string | null {
   const names = process.platform === 'win32' ? ['faber-memory.cmd', 'faber-memory.exe'] : ['faber-memory'];
   for (const dir of (pathEnv ?? '').split(path.delimiter)) {
-    if (!dir || /[\\/]node_modules[\\/]\.bin[\\/]?$/.test(dir)) continue;
+    if (!dir || /[\\/]node_modules[\\/]\.bin$/.test(path.resolve(dir))) continue;
     for (const name of names) {
       const candidate = path.join(dir, name);
       try {
@@ -248,16 +248,21 @@ function findCodexMainTable(lines: string[]) {
   while (end < lines.length && !TOML_ANY_TABLE.test(lines[end])) end++;
   let commandLine = -1;
   let argsLine = -1;
+  let argsEnd = -1;
   let command: unknown;
   let args: unknown;
   for (let i = start + 1; i < end; i++) {
     const eq = lines[i].indexOf('=');
     const key = eq === -1 ? '' : lines[i].slice(0, eq).trim();
     if (key !== 'command' && key !== 'args') continue;
-    const value = parseTomlValue(lines[i].slice(eq + 1).trim());
-    if (key === 'command') { commandLine = i; command = value; } else { argsLine = i; args = value; }
+    const first = i;
+    let raw = lines[i].slice(eq + 1).trim();
+    // A formatter may have split the array over lines, up to the one with "]".
+    if (raw === '[') while (i + 1 < end && !raw.includes(']')) raw += lines[++i].trim();
+    const value = parseTomlValue(raw);
+    if (key === 'command') { commandLine = first; command = value; } else { argsLine = first; argsEnd = i; args = value; }
   }
-  return { start, end, commandLine, argsLine, command, args, kind: classifyMcpEntry(command, args) };
+  return { start, end, commandLine, argsLine, argsEnd, command, args, kind: classifyMcpEntry(command, args) };
 }
 
 /** A plain TOML string or array of strings (trailing comment allowed); undefined for anything else. */
@@ -288,7 +293,8 @@ export function upsertMcpToml(existingRaw: string | null, command: string = MCP_
     if (table.kind === 'global' && table.command === command) return existingRaw;
     const cr = lines[table.commandLine].endsWith('\r') ? '\r' : '';
     lines[table.commandLine] = `command = ${JSON.stringify(command)}${cr}`;
-    lines[table.argsLine] = `args = [${MCP_ARGS.map((a) => JSON.stringify(a)).join(', ')}]${cr}`;
+    const argsText = `args = [${MCP_ARGS.map((a) => JSON.stringify(a)).join(', ')}]${cr}`;
+    lines.splice(table.argsLine, table.argsEnd - table.argsLine + 1, argsText);
     return lines.join('\n');
   }
   const trimmed = (existingRaw ?? '').trimEnd();

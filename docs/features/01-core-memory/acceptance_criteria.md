@@ -395,7 +395,7 @@ last_updated: 2026-12-24
 - **THEN:** The first three entries are `command = "faber-memory"` with `args = ["serve"]`; the Cursor and Claude Desktop entries hold the absolute path of the command found on `PATH`; nothing mentions `npx`.
 
 #### Scenario AC-19i: `init` upgrades the old `npx` entry; `--undo` removes both kinds
-- **GIVEN:** Assistants wired by an older version with `npx -y @fabersep/memory serve` (JSON and Codex TOML), some with an extra `env` key and other servers beside it.
+- **GIVEN:** Assistants wired by an older version with `npx -y @fabersep/memory serve` (JSON and Codex TOML, also with the TOML `args` array split over lines), some with an extra `env` key and other servers beside it.
 - **WHEN:** The user runs `faber-memory init`, then again.
 - **THEN:** Each `faber-memory` entry now starts the global command, exactly once, other keys and servers are kept, and the second run changes nothing.
 - **AND WHEN:** The user runs `faber-memory init --undo` on a mix of old and new entries.

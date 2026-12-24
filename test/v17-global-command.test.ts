@@ -2,7 +2,7 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { classifyMcpEntry, getEngineSpecs, planOrApplyInit, resolveGlobalCommand, upsertMcpToml } from '../src/init.js';
+import { classifyMcpEntry, getEngineSpecs, planOrApplyInit, removeMcpToml, resolveGlobalCommand, upsertMcpToml } from '../src/init.js';
 import { loadConfig } from '../src/config.js';
 import { FAKE_BIN_DIR, makeTempDir, runCli } from './helpers.js';
 
@@ -203,7 +203,25 @@ test('AC-19k: the temporary command of an npx run does not count as installed', 
   fs.mkdirSync(bin, { recursive: true });
   fs.writeFileSync(path.join(bin, 'faber-memory'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   assert.equal(resolveGlobalCommand(bin), null);
+  assert.equal(resolveGlobalCommand(path.relative(process.cwd(), bin)), null);
   assert.equal(resolveGlobalCommand([bin, FAKE_BIN_DIR].join(path.delimiter)), GLOBAL_PATH);
+});
+
+test('AC-19i: a Codex entry whose args are split over lines is upgraded and removed', () => {
+  for (const eol of ['\n', '\r\n']) {
+    const file = (...entry: string[]) => ['[mcp_servers.faber-memory]', ...entry, 'enabled = true', '', '[other]', 'x = 1', ''].join(eol);
+    const args = ['args = [', '  "-y",', '  "@fabersep/memory",', '  "serve",', ']'];
+    const next = file('command = "faber-memory"', 'args = ["serve"]');
+    assert.equal(upsertMcpToml(file('command = "npx"', ...args)), next);
+    assert.equal(upsertMcpToml(file(...args, 'command = "npx"')), file('args = ["serve"]', 'command = "faber-memory"'));
+    assert.equal(removeMcpToml(file('command = "npx"', ...args)).trim(), `[other]${eol}x = 1`);
+    // Still the user's own: another package version, and an array that never closes.
+    const pinned = file('command = "npx"', 'args = [', '  "-y",', '  "@fabersep/memory@0.9.0",', '  "serve",', ']');
+    assert.equal(upsertMcpToml(pinned), pinned);
+    assert.equal(removeMcpToml(pinned), pinned);
+    const open = file('command = "npx"', 'args = [', '  "-y",');
+    assert.equal(upsertMcpToml(open), open);
+  }
 });
 
 test('a very long config line is read quickly', () => {

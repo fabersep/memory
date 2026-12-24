@@ -165,8 +165,8 @@ Solo developers and teams get one lightweight, engine-agnostic, Apache-2.0 CLI a
   - `faber-memory init --undo` removes **only** the managed blocks and the MCP entries added by `init`; it preserves any user edits outside the managed blocks and prints the `.bak` path without auto-restoring it.
   - An MCP entry that already matches what `init` writes is left byte-for-byte alone, so a repeated `init` never rewrites or reformats an assistant's config file (decided 2026-12-03).
   - **Output (decided 2026-12-03):** `init`, `init --preview` and `init --undo` print one plain line per assistant (connected / updated / already connected / disconnected) and a closing hint; the per-file Before/After view is shown only with `--details`, and the default output ends with the command that shows it.
-  - **Global command, no `npx` (amendment proposed 2026-12-24, awaiting owner approval):** every MCP entry starts the globally installed command, `faber-memory serve`, never `npx`. Assistants started from a terminal (Claude Code, Antigravity, Codex) get the bare command name; GUI apps (Claude Desktop, Cursor) may have a different `PATH`, so they get the absolute path of the command found on `PATH` when `init` runs. When the command is not on `PATH`, `init` (also `--preview`) stops before writing anything and says to run `npm install -g @fabersep/memory`; `--undo` needs no command.
-  - **Ownership by command text (amendment proposed 2026-12-24):** an entry is this tool's own when it is the old `npx -y @fabersep/memory serve` or `faber-memory serve` (bare or with a path). `init` replaces the old `npx` entry in place (no duplicate; other keys such as `env` and other servers stay), and `--undo` removes both kinds. Any other `faber-memory` entry (for example a pinned `@fabersep/memory@<version>` or a custom command) is the user's own and is left alone by both `init` and `--undo`.
+  - **Global command, no `npx` (amendment approved 2026-12-24):** every MCP entry starts the globally installed command, `faber-memory serve`, never `npx`. Assistants started from a terminal (Claude Code, Antigravity, Codex) get the bare command name; GUI apps (Claude Desktop, Cursor) may have a different `PATH`, so they get the absolute path of the command found on `PATH` when `init` runs. When the command is not on `PATH`, `init` (also `--preview`) stops before writing anything and says to run `npm install -g @fabersep/memory`; the temporary copy that `npx` or `npm run` puts on `PATH` (a `node_modules/.bin` folder) does not count as installed. `--undo` needs no command.
+  - **Ownership by command text (amendment approved 2026-12-24):** an entry is this tool's own when it is the old `npx -y @fabersep/memory serve` or `faber-memory serve` (bare or with a path). `init` replaces the old `npx` entry in place (no duplicate; other keys such as `env` and other servers stay), and `--undo` removes both kinds. Any other `faber-memory` entry (for example a pinned `@fabersep/memory@<version>` or a custom command) is the user's own and is left alone by both `init` and `--undo`.
   - Any optional hint committed to a project repository is a single pathless line (`Project memory: run faber-memory init`).
 - **Per-Engine Delivery Matrix (unverified cells remain `UNKNOWN` / `GAP` until verified against the real tool prior to release):**
 
@@ -244,3 +244,12 @@ All v0.1 product questions (`OQ-1`–`OQ-6`) were resolved on 2026-11-26:
 | **OQ-4** | Default personal path `~/.faber/memory`; npm package `@fabersep/memory` (Apache-2.0). | Packaging | `Resolved` |
 | **OQ-5** | Drop SQLite/FTS5 in v0.1; use pure-JS in-memory BM25 index (`F-4`). | Architecture | `Resolved` |
 | **OQ-6** | Convert legacy frontmatter (`name`, `description`, `metadata.scope`) via `import` only. | Schema simplicity | `Resolved` |
+
+## 8. Review & Approval Record
+
+> One row per event, appended at the end, never rewritten. The record starts with the 2026-12-24 change; earlier approvals predate it.
+
+| Date | Kind | Scope | Author model | Reviewer model | Outcome | Ledger |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 2026-12-24 | waiver | `FR-08` global command and ownership by command text, `AC-19h` to `AC-19k` | — | — | discussion waived by owner: carries out an earlier owner decision (global install, no `npx`) | — |
+| 2026-12-24 | approval | `FR-08` global command and ownership by command text, `AC-19h` to `AC-19k` | — | — | approved by owner | — |

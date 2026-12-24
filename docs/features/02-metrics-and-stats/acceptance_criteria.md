@@ -8,7 +8,7 @@ last_updated: 2026-12-24
 
 # FaberSEP Memory v0.2: Metrics, Stats & Doctor — Acceptance Criteria (BDD)
 
-> **Approved 2026-11-27.**
+> **Approved 2026-11-27.** `AC-22d` was **approved 2026-12-24**.
 >
 > **Purpose:** Defines the testable behavioral contract for `@fabersep/memory` v0.2 (`02-metrics-and-stats`) using atomic **GIVEN / WHEN / THEN** scenarios. Serves as the shared verification truth for developers, reviewers, and AI coding agents.
 >
@@ -51,7 +51,8 @@ last_updated: 2026-12-24
 | `AC-22a` | `FR-06` | Edge Case | `faber-memory doctor` reports `WARN` with hints for dirty root, stale L0, stale proposal, and L0 churn and exits 0 | `Passed` |
 | `AC-22b` | `FR-06` | Edge Case | `faber-memory doctor` reports `WARN` and exits 0 on a team-only setup with no personal root | `Passed` |
 | `AC-22c` | `FR-06` | Edge Case | `doctor` warns when an engine instruction file loads a second memory index | `Passed` |
-| `AC-22d` | `FR-06` | Edge Case | `doctor` warns when an MCP entry still uses `npx` or points to a global command path that no longer exists | `Passed` |
+| `AC-22d` | `FR-06` | Edge Case | `doctor` lists Codex in the wired engines when it is wired | `Passed` |
+| `AC-22e` | `FR-06` | Edge Case | `doctor` warns when an MCP entry still uses `npx` or points to a global command path that no longer exists | `Passed` |
 | `AC-23a` | `FR-06` | Error Handling | `faber-memory doctor` reports `FAIL` for missing L0 and hygiene violation, exits 1, and modifies nothing on disk | `Passed` |
 | `AC-23b` | `FR-06` | Error Handling | `faber-memory doctor` catches corrupt `config.json`, reports `FAIL`, exits 1, and modifies nothing on disk | `Passed` |
 | `AC-24a` | `FR-06` | Happy Path | `faber-memory doctor --json` outputs structured check results and exits 0 when only warnings exist | `Passed` |
@@ -247,7 +248,12 @@ last_updated: 2026-12-24
 - **WHEN:** the user runs `faber-memory doctor`
 - **THEN:** "Engine wiring" is `WARN`, its details name both extra paths per engine, the hint says to remove them, and neither file changes
 
-#### Scenario AC-22d: `doctor` flags an old `npx` entry or a missing command path
+#### Scenario AC-22d: `doctor` lists Codex in the wired engines when it is wired
+- **GIVEN:** `FABER_USER_HOME` holds `~/.codex/AGENTS.md` with the managed block and `~/.codex/config.toml` with a `[mcp_servers.faber-memory]` table (or neither, or only one of them)
+- **WHEN:** the user runs `faber-memory doctor`
+- **THEN:** "Engine wiring" details list `codex (L0+MCP)` when both are present, `codex (MCP)` or `codex (L0)` when only one is, and no `codex` entry when neither is; no file changes
+
+#### Scenario AC-22e: `doctor` flags an old `npx` entry or a missing command path
 - **GIVEN:** One engine's MCP entry is the old `npx -y @fabersep/memory serve`, and another's holds an absolute path to `faber-memory` that does not exist.
 - **WHEN:** The user runs `faber-memory doctor`.
 - **THEN:** The engine-wiring check is `WARN`, names both engines, and the hint says to run `faber-memory init`. Exit code stays 0.

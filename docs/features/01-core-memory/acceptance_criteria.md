@@ -407,7 +407,7 @@ last_updated: 2026-12-24
 - **THEN:** The entry is byte-for-byte unchanged both times.
 
 #### Scenario AC-19k: `init` stops when the global command is missing
-- **GIVEN:** `faber-memory` is not on `PATH`.
+- **GIVEN:** `faber-memory` is not on `PATH`, or only as the temporary copy of an `npx @fabersep/memory init` run.
 - **WHEN:** The user runs `faber-memory init` (or `--preview`).
 - **THEN:** It exits non-zero, tells the user to run `npm install -g @fabersep/memory` and open a new terminal, and writes no instruction or MCP file. `faber-memory init --undo` still works.
 

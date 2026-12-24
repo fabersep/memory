@@ -221,7 +221,10 @@ Your personal memory is a plain Git repo, so you can keep it on a Git host too:
 faber-memory remote add git@github.com:<you>/<private-repo>.git
 ```
 
-- `remote add` joins the remote's history (a host-created `README.md` is fine), pushes, and sets the upstream. It refuses a **public** GitHub or GitLab repository unless you pass `--allow-public`, because personal memory often names your machines and projects.
+- `remote add` links the folder to the remote and sets the upstream. If the remote holds no memory yet (a host-created `README.md` is fine), it also pushes. It refuses a **public** GitHub or GitLab repository unless you pass `--allow-public`, because personal memory often names your machines and projects.
+- **Second machine:** run `faber-memory setup --remote <url>` on the new machine, then `faber-memory init`. It takes over the remote's memory on the remote's default branch and sends nothing, so read access is enough.
+- **The folder already holds other memory:** the two memories are joined on this machine only. Nothing is sent, and from then on nothing is sent automatically, whatever the push mode. When you are ready, run `faber-memory push` (or use the push button of the web page). It sends the folder's whole history, **including files you deleted**; after that the push mode applies again.
+- Linking stops, says why and leaves your files alone when: both sides hold a different version of the same file; either side is not a memory repository (for example a code project); the folder has uncommitted files or lies inside another Git repository; a file that Git ignores would be overwritten; or it is unclear which branch of the remote to follow.
 - After `review` or `approve` commits, the push mode decides what happens: `ask` (default) asks `Push N commit(s) to origin now? [Y/n]` on a terminal, `auto` pushes, `never` does nothing. Change it with `faber-memory config set-push-mode <ask|auto|never>`. Scripts and CI never get a prompt; with `ask` they do not push and print a reminder.
 - `faber-memory push` pushes on demand. When commits are not pushed, `status`, `doctor` and the first MCP answer of a session say so in one line. The line never goes into L0.
 - On two writing machines, approve pulls with rebase before it commits. A rejected push is fetched, rebased once and retried; a conflict leaves your commit in place and tells you how to merge.
@@ -284,6 +287,16 @@ aliases:
 ## Health and usage (`doctor`, `stats`)
 
 **`doctor`** is a read-only checklist (`PASS` / `WARN` / `FAIL`, each with a fix hint) of: config and Git roots, the compiled L0 (missing, stale or over budget), schema, IDs and hygiene, engine wiring, the `pre-memory` queue (stale or failed proposals), and L0 stability (how often it changed in the last 7 days). It exits `1` on any `FAIL`, or on any `WARN` with `--strict`. `--json` prints the report as JSON.
+
+**`audit`** is a separate, read-only report on the memory itself: `faber-memory audit [--json] [--stale-days <n>] [--strict]`. It reads the committed active entries (global spaces and the project's own) and lists, without changing any file or Git state and without calling a model:
+
+- `broken-reference`: a `superseded_by` that names no entry (or the entry itself), a `superseded` entry with no `superseded_by`, or a body link to a bare `<id>.md` that matches no entry;
+- `duplicate`: two active entries with near-identical text (similarity 0.7 or more), or the same id in two spaces;
+- `contradiction`: two active entries on the same topic where exactly one summary is negated ("never", "not", "avoid", ...). It is a keyword heuristic, so read it as "possibly";
+- `review-overdue`: entries whose optional `review_at: YYYY-MM-DD` frontmatter date is today or earlier, oldest first;
+- `stale`: entries whose `last_verified` is more than `--stale-days` (default 90) old.
+
+The exit code is `0` unless `--strict` is given and there are findings. `doctor` adds an information-only line when entries are due for review. `review_at` never reaches the startup index.
 
 **`stats`** reads a local, private metrics ledger (it never leaves your machine) and reports:
 
@@ -358,6 +371,7 @@ npm link
 | `sync [--timeout <ms>]` | Fast-forward pull remote changes and recompile L0. |
 | `status` | Show the compiled L0, configured roots, warnings and pending or stale proposals. |
 | `doctor [--json] [--strict]` | Read-only health checklist with fix hints. |
+| `audit [--json] [--stale-days <n>] [--strict]` | Read-only report of contradictions, duplicates, broken references, stale and due entries. |
 | `stats [--days 1..90] [--json] [--cache] [--engine ...] [--log-dir <path>] [--share]` | Local usage, retrieval and prompt-cache metrics. |
 | `review [--approve-all] [--yes]` | Review `pre-memory` proposals interactively; `--yes` skips the push question. |
 | `approve <id...> [--mode auto\|pr] [--yes]` | Approve proposals by ID in one batch commit. |
@@ -430,17 +444,19 @@ When listed entries exceed the flat budget:
 
 ## Recover global instruction files
 
-Each MCP server start checks Claude Code’s `~/.claude/CLAUDE.md` and Antigravity’s
-`~/.gemini/GEMINI.md` under the user home (`FABER_USER_HOME` overrides it).
+Each MCP server start checks Claude Code’s `~/.claude/CLAUDE.md`, Antigravity’s
+`~/.gemini/GEMINI.md` and Codex’s `~/.codex/AGENTS.md` under the user home (`FABER_USER_HOME` overrides it).
 Changed bytes are saved locally in `state/history/<engine>/` under the memory
 configuration directory. The personal memory Git repository does not receive them.
 Snapshots also run around instruction-file writes by `init` and `init --undo`,
+around the rewrite of the inlined index block after a recompile (a recompile is
+not damage, though it does not hide damage that was already there),
 before a restore, and when you accept the current file. Of two edits between
-capture points, only the later one is kept. Files over 1 MiB are skipped.
+capture points, only the later one is kept. Files over 1 MiB are skipped. A Codex home moved with `CODEX_HOME` is not tracked.
 
 | Command | Effect |
 | --- | --- |
-| `faber-memory history` | Show version counts and live damage for both engines. |
+| `faber-memory history` | Show version counts and live damage for every tracked engine. |
 | `faber-memory history claude-code` | List versions newest first. Add `--json` for scripts. |
 | `faber-memory history claude-code --show 2` | Print version 2. Use `--diff 2` to compare it with the live file. |
 | `faber-memory restore claude-code` | Preview the diff and confirm to recover the baseline. Add `--version 2` to select another saved version. |
@@ -453,7 +469,7 @@ block that was present in the baseline, or a file below half its baseline size
 `doctor` check. Repair, restore, or accept the change to clear it. After accepting
 a deletion, select a numbered content version to restore. Restore preserves
 the replaced bytes and follows the instruction file’s symlink. For unattended
-restore or clear, pass `--yes`. Reset removes both engines’ local histories.
+restore or clear, pass `--yes`. Reset removes every engine’s local history.
 
 Set `"history": {"keep": 10}` in `config.json` to change retention. Valid values
 are integers from 1 to 100. The baseline is kept even when older than that window.

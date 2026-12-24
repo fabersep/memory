@@ -100,11 +100,14 @@ export function classifyMcpEntry(command: unknown, args: unknown): McpEntryKind 
   return 'other';
 }
 
-/** Absolute path of the global `faber-memory` command on PATH, or null when it is not installed. */
+/**
+ * Absolute path of the global `faber-memory` command on PATH, or null when it is not installed.
+ * `npx` and `npm run` put a `node_modules/.bin` folder on PATH for one run; that copy is not global.
+ */
 export function resolveGlobalCommand(pathEnv: string | undefined = process.env.PATH): string | null {
   const names = process.platform === 'win32' ? ['faber-memory.cmd', 'faber-memory.exe'] : ['faber-memory'];
   for (const dir of (pathEnv ?? '').split(path.delimiter)) {
-    if (!dir) continue;
+    if (!dir || /[\\/]node_modules[\\/]\.bin[\\/]?$/.test(dir)) continue;
     for (const name of names) {
       const candidate = path.join(dir, name);
       try {
@@ -248,18 +251,19 @@ function findCodexMainTable(lines: string[]) {
   let command: unknown;
   let args: unknown;
   for (let i = start + 1; i < end; i++) {
-    const m = /^\s*(command|args)\s*=\s*(.*?)\s*$/.exec(lines[i]);
-    if (!m) continue;
-    const value = parseTomlValue(m[2]);
-    if (m[1] === 'command') { commandLine = i; command = value; } else { argsLine = i; args = value; }
+    const eq = lines[i].indexOf('=');
+    const key = eq === -1 ? '' : lines[i].slice(0, eq).trim();
+    if (key !== 'command' && key !== 'args') continue;
+    const value = parseTomlValue(lines[i].slice(eq + 1).trim());
+    if (key === 'command') { commandLine = i; command = value; } else { argsLine = i; args = value; }
   }
-  return { start, end, commandLine, argsLine, command, kind: classifyMcpEntry(command, args) };
+  return { start, end, commandLine, argsLine, command, args, kind: classifyMcpEntry(command, args) };
 }
 
 /** A plain TOML string or array of strings (trailing comment allowed); undefined for anything else. */
 function parseTomlValue(raw: string): unknown {
   const str = String.raw`"(?:[^"\\]|\\.)*"|'[^']*'`;
-  const m = new RegExp(`^(\\[\\s*(?:(?:${str})\\s*(?:,\\s*(?:${str})\\s*)*,?\\s*)?\\]|${str})\\s*(?:#.*)?$`).exec(raw);
+  const m = new RegExp(`^(\\[\\s*(?:(?:${str})\\s*(?:,\\s*(?:${str})\\s*)*(?:,\\s*)?)?\\]|${str})\\s*(?:#.*)?$`).exec(raw);
   if (!m) return undefined;
   const items = m[1].match(new RegExp(str, 'g')) ?? [];
   const decoded = items.map((t) => {
@@ -269,10 +273,10 @@ function parseTomlValue(raw: string): unknown {
   return m[1].startsWith('[') ? decoded : decoded[0];
 }
 
-/** The command and kind of an existing Codex `faber-memory` table, or null when there is none. */
-export function codexMcpEntryInfo(raw: string | null): { command: unknown; kind: McpEntryKind } | null {
+/** The command and args of an existing Codex `faber-memory` table, or null when there is none. */
+export function codexMcpEntry(raw: string | null): { command: unknown; args: unknown } | null {
   const table = raw ? findCodexMainTable(raw.split('\n')) : null;
-  return table ? { command: table.command, kind: table.kind } : null;
+  return table ? { command: table.command, args: table.args } : null;
 }
 
 export function upsertMcpToml(existingRaw: string | null, command: string = MCP_COMMAND): string {

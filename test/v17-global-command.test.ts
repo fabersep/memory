@@ -2,7 +2,7 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { classifyMcpEntry, getEngineSpecs, planOrApplyInit } from '../src/init.js';
+import { classifyMcpEntry, getEngineSpecs, planOrApplyInit, resolveGlobalCommand, upsertMcpToml } from '../src/init.js';
 import { loadConfig } from '../src/config.js';
 import { FAKE_BIN_DIR, makeTempDir, runCli } from './helpers.js';
 
@@ -118,7 +118,7 @@ test('AC-19k: init stops with a clear message when the global command is missing
   assert.equal(undo.status, 0, undo.stderr);
 });
 
-test('AC-22d: doctor reports an old npx entry and a global path that no longer exists', () => {
+test('AC-22e: doctor reports an old npx entry and a global path that no longer exists', () => {
   const { homeDir, userHome } = fixture();
   fs.writeFileSync(path.join(userHome, '.claude.json'), JSON.stringify({ mcpServers: { 'faber-memory': NPX_ENTRY } }));
   fs.mkdirSync(path.join(userHome, '.cursor'), { recursive: true });
@@ -182,7 +182,7 @@ test('AC-19i: a stale absolute path is replaced and env is kept; Codex TOML with
   assert.ok(toml.includes('command = "faber-memory"\r\nargs = ["serve"]\r\n'), JSON.stringify(toml));
 });
 
-test('AC-22d: doctor also flags an old npx table in Codex and ignores a user-owned entry', () => {
+test('AC-22e: doctor also flags an old npx table in Codex and ignores a user-owned entry', () => {
   const { homeDir, userHome } = fixture();
   fs.mkdirSync(path.join(userHome, '.codex'), { recursive: true });
   const tomlFile = path.join(userHome, '.codex', 'config.toml');
@@ -196,4 +196,20 @@ test('AC-22d: doctor also flags an old npx table in Codex and ignores a user-own
   const text = run().details.join('\n');
   assert.match(text, /codex: the MCP entry still starts Memory through npx/);
   assert.ok(!text.includes('claude-code: the MCP'));
+});
+
+test('AC-19k: the temporary command of an npx run does not count as installed', () => {
+  const bin = path.join(makeTempDir(), '_npx', 'abc123', 'node_modules', '.bin');
+  fs.mkdirSync(bin, { recursive: true });
+  fs.writeFileSync(path.join(bin, 'faber-memory'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  assert.equal(resolveGlobalCommand(bin), null);
+  assert.equal(resolveGlobalCommand([bin, FAKE_BIN_DIR].join(path.delimiter)), GLOBAL_PATH);
+});
+
+test('a very long config line is read quickly', () => {
+  const pad = ' '.repeat(100_000);
+  const toml = `[mcp_servers.faber-memory]\ncommand = "faber-memory"\nargs =${pad}["serve"${pad}x\n${pad}args${pad}x\n`;
+  const t0 = Date.now();
+  assert.equal(upsertMcpToml(toml), toml);
+  assert.ok(Date.now() - t0 < 2000, `took ${Date.now() - t0} ms`);
 });

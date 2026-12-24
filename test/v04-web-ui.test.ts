@@ -1013,3 +1013,31 @@ test('WUI-09 regression: the served client script parses, so the page can load i
   // A single `\n` inside the client template literal becomes a raw newline in a quoted string and stops the whole page.
   assert.doesNotThrow(() => new vm.Script(getWebClientJs(), { filename: 'app.js' }));
 });
+
+test('17/MAU-26: saving an entry in the web UI keeps its review_at', async () => {
+  const { homeDir, personalDir } = setupPersonalEnv();
+  commitMarkdownFile(personalDir, 'dated.md', '---\nsummary: Dated rule\ntype: rule\nreview_at: 2027-01-31\n---\n\nOld body.\n');
+  const srv = await startWebServer({ homeDir, idleTimeoutMinutes: 0 });
+  try {
+    const cookie = await authenticate(srv.port, srv.token);
+    const res = await rawHttpRequest({
+      port: srv.port,
+      method: 'POST',
+      path: '/api/memories/personal/dated/edit',
+      headers: {
+        Host: `127.0.0.1:${srv.port}`,
+        Origin: `http://127.0.0.1:${srv.port}`,
+        Cookie: cookie,
+        'X-Faber-Request': '1',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ body: 'New body.' }),
+    });
+    assert.equal(res.status, 200);
+    const saved = git(['-C', personalDir, 'show', 'HEAD:dated.md']);
+    assert.match(saved, /New body\./);
+    assert.match(saved, /^review_at: 2027-01-31$/m);
+  } finally {
+    await srv.close();
+  }
+});

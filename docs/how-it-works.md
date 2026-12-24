@@ -112,7 +112,7 @@ Across machines, Git does the work:
 
 `init` writes into the same global instruction files that hold your own hand-written rules, and agents can edit those files too. So FaberSEP Memory keeps a local history of them:
 
-1. **When versions are saved.** Each time the MCP server starts (every new chat), it checks `~/.claude/CLAUDE.md` and `~/.gemini/GEMINI.md`. If the bytes changed since the last saved version, it saves the new version. It also saves one before and after `init`, `init --undo` and every restore. Codex's `~/.codex/AGENTS.md` is not covered yet.
+1. **When versions are saved.** Each time the MCP server starts (every new chat), it checks `~/.claude/CLAUDE.md`, `~/.gemini/GEMINI.md` and `~/.codex/AGENTS.md`. If the bytes changed since the last saved version, it saves the new version. It also saves one before and after `init`, `init --undo`, every restore and every rewrite of the index inside the file (a recompile is never reported as damage). A Codex home moved with `CODEX_HOME` is not tracked.
 2. **Where they go.** Into `~/.config/faber-memory/state/history/<tool>/` on your machine, never into a memory repository or a remote. The last 10 versions are kept, plus the last healthy one (the baseline).
 3. **How damage is noticed.** A missing file, a missing FaberSEP block that the baseline had, or a file that shrank below half its baseline size counts as damage. The session then tells the agent to warn you, and `faber-memory doctor` fails until you act.
 4. **How you recover.** `faber-memory restore <tool>` shows the difference and brings the baseline back after you confirm; `--version <n>` picks another saved version. If the change was yours, `faber-memory history <tool> --accept` makes the current file the new baseline.

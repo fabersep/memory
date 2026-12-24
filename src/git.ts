@@ -7,6 +7,9 @@ import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
 
+/** Node's default (1 MB) would make a large file list look like a failed command. */
+const GIT_MAX_BUFFER = 64 * 1024 * 1024;
+
 export interface GitExecResult {
   ok: boolean;
   stdout: string;
@@ -15,11 +18,13 @@ export interface GitExecResult {
   timedOut?: boolean;
 }
 
-export function gitSync(args: string[], cwd?: string): GitExecResult {
+export function gitSync(args: string[], cwd?: string, input?: string): GitExecResult {
   try {
     const stdout = execFileSync('git', args, {
       cwd,
       encoding: 'utf8',
+      ...(input === undefined ? {} : { input }),
+      maxBuffer: GIT_MAX_BUFFER,
       stdio: ['pipe', 'pipe', 'pipe'],
       env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
     });
@@ -50,6 +55,7 @@ export async function gitAsync(
       cwd,
       encoding: 'utf8',
       timeout: timeoutMs,
+      maxBuffer: GIT_MAX_BUFFER,
       killSignal: 'SIGKILL',
       env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
     });
@@ -128,7 +134,7 @@ export function gitInitSoloRepo(dir: string, defaultBranch = 'main'): void {
 
 export function gitCloneTeamRepo(url: string, destDir: string): string {
   fs.mkdirSync(path.dirname(destDir), { recursive: true });
-  const res = gitSync(['clone', url, destDir]);
+  const res = gitSync(['clone', '--', url, destDir]);
   if (!res.ok) {
     throw new Error(`git clone failed: ${res.stderr.trim()}`);
   }
@@ -157,6 +163,20 @@ export function getDefaultBranch(repoDir: string): string {
 export function hasRemote(repoDir: string, remote = 'origin'): boolean {
   const res = gitSync(['-C', repoDir, 'remote', 'get-url', remote]);
   return res.ok && Boolean(res.stdout.trim());
+}
+
+/**
+ * 11 FR-12: a clone of a remote that held no commit yet has a remote but no HEAD commit and no
+ * remote-tracking ref. That is a known state, not a damaged repository.
+ */
+export function isEmptyRemoteClone(repoDir: string): boolean {
+  if (!fs.existsSync(repoDir) || !hasRemote(repoDir) || getHeadSha(repoDir)) return false;
+  const refs = gitSync(['-C', repoDir, 'for-each-ref', '--count=1', 'refs/remotes']);
+  return refs.ok && !refs.stdout.trim();
+}
+
+function remoteHeadsEmpty(res: { ok: boolean; stdout: string }): boolean {
+  return res.ok && !res.stdout.trim();
 }
 
 export function getRemoteUrl(repoDir: string, remote = 'origin'): string | null {
@@ -241,7 +261,7 @@ export interface GitPullResult {
   skipped?: boolean;
 }
 
-function resolveGitDir(repoDir: string): string | null {
+export function resolveGitDir(repoDir: string): string | null {
   const res = gitSync(['-C', repoDir, 'rev-parse', '--git-dir']);
   if (!res.ok || !res.stdout.trim()) return null;
   return path.resolve(repoDir, res.stdout.trim());
@@ -389,6 +409,14 @@ export async function gitPullFfOnly(
   const gitDir = resolveGitDir(repoDir);
   if (!gitDir) {
     return { ok: false, error: `Not a git repository: ${repoDir}` };
+  }
+
+  // 11 FR-12: while the remote is still empty there is nothing to pull and nothing to warn about.
+  if (isEmptyRemoteClone(repoDir)) {
+    const heads = await gitAsync(['-C', repoDir, 'ls-remote', '--heads', 'origin'], undefined, timeoutMs);
+    if (remoteHeadsEmpty(heads)) return { ok: true };
+    // An unreachable remote already used the time limit; a pull would wait for it a second time.
+    if (heads.timedOut) return { ok: false, timedOut: true, error: `git pull --ff-only timed out after ${timeoutMs}ms` };
   }
 
   const lockDir = path.join(gitDir, PULL_LOCK_NAME);
@@ -544,6 +572,11 @@ export function gitPullFfOnlySync(repoDir: string, timeoutMs = 5000): GitPullRes
       };
     }
     return { ok: true };
+  }
+
+  if (isEmptyRemoteClone(repoDir)) {
+    const heads = gitSync(['-C', repoDir, 'ls-remote', '--heads', 'origin']);
+    if (remoteHeadsEmpty(heads)) return { ok: true };
   }
 
   return withPullLockSync<GitPullResult>(

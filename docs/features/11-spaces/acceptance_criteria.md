@@ -3,7 +3,7 @@ id: feature.spaces.acceptance_criteria
 type: acceptance_criteria
 feature: spaces
 status: approved
-last_updated: 2026-12-07
+last_updated: 2026-12-24
 ---
 
 # FaberSEP Memory: Spaces — Acceptance Criteria (BDD)
@@ -50,6 +50,10 @@ last_updated: 2026-12-07
 | `SPC-97` | `FR-05` | Edge Case | No detected project returns empty with a reason | `Pending` |
 | `SPC-127` | `FR-05` | Edge Case | Roots from two repositories give no project | `Pending` |
 | `SPC-128` | `FR-05` | Happy Path | Credentials are not part of a project identity | `Pending` |
+| `SPC-150` | `FR-05` | Edge Case | Project identity ignores path case on GitHub and GitLab | `Pending` |
+| `SPC-151` | `FR-05` | Edge Case | Enables under an old mixed-case identity still apply | `Pending` |
+| `SPC-154` | `FR-05` | Edge Case | An imported mixed-case project identity merges into the lower-case one | `Pending` |
+| `SPC-160` | `FR-05` | Edge Case | Settings are backed up before project identities are rewritten | `Pending` |
 | `SPC-26` | `FR-06` | Happy Path | A space is enabled from the numbered list | `Pending` |
 | `SPC-27` | `FR-06` | Happy Path | space enable writes the project index at once | `Pending` |
 | `SPC-28` | `FR-06` | Happy Path | Enables are not written into the project repository | `Pending` |
@@ -110,6 +114,9 @@ last_updated: 2026-12-07
 | `SPC-110` | `FR-12` | Happy Path | push leaves pr and read-only spaces alone | `Pending` |
 | `SPC-139` | `FR-12` | Edge Case | A plain Git remote gets the branch name | `Pending` |
 | `SPC-147` | `FR-12` | Edge Case | Concurrent pulls on the same space do not race | `Pending` |
+| `SPC-163` | `FR-17` | Edge Case | An empty space remote gives a doctor WARN with a hint | `Pending` |
+| `SPC-164` | `FR-12` | Edge Case | An empty space remote gives no sync or search warning | `Pending` |
+| `SPC-165` | `FR-17` | Error Handling | A space folder that is not a Git repository still FAILs | `Pending` |
 | `SPC-64` | `FR-13` | Happy Path | A move to a direct space completes at once | `Pending` |
 | `SPC-65` | `FR-13` | Edge Case | A move to a pr space stays pending until merge | `Pending` |
 | `SPC-66` | `FR-13` | Happy Path | sync completes a merged move | `Pending` |
@@ -139,6 +146,15 @@ last_updated: 2026-12-07
 | `SPC-118` | `FR-14` | Happy Path | Export defaults to the home folder | `Pending` |
 | `SPC-135` | `FR-14` | Error Handling | Enables of a skipped space are not applied | `Pending` |
 | `SPC-136` | `FR-14` | Happy Path | A project with a local-path origin is not exported | `Pending` |
+| `SPC-152` | `FR-14` | Error Handling | Import refuses a default-space folder that is a repository with another origin | `Pending` |
+| `SPC-153` | `FR-14` | Happy Path | Import keeps a default-space repository with the same origin | `Pending` |
+| `SPC-155` | `FR-14` | Error Handling | Import refuses a folder inside another repository | `Pending` |
+| `SPC-156` | `FR-14` | Error Handling | Import without a remote refuses a repository with other content or a remote | `Pending` |
+| `SPC-157` | `FR-14` | Error Handling | Import refuses a repository that follows another remote or pushes elsewhere | `Pending` |
+| `SPC-158` | `FR-14` | Edge Case | Import keeps an existing repository only when it can already sync | `Pending` |
+| `SPC-159` | `FR-14` | Error Handling | Import refuses a named space folder with another origin | `Pending` |
+| `SPC-161` | `FR-14` | Error Handling | Import refuses a repository with other content | `Pending` |
+| `SPC-162` | `FR-14` | Error Handling | Import refuses a bare repository and an option-like remote | `Pending` |
 | `SPC-75` | `FR-15` | Happy Path | The Spaces tab lists spaces with state | `Pending` |
 | `SPC-76` | `FR-15` | Happy Path | Selecting a space shows its entries | `Pending` |
 | `SPC-77` | `FR-15` | Happy Path | Projects page toggles a space | `Pending` |
@@ -374,6 +390,11 @@ last_updated: 2026-12-07
 - **GIVEN:** two clones of one project, one with origin `https://user:secret@git.example.com/app.git` and one with `git@git.example.com:app.git`
 - **WHEN:** acme is enabled in the first
 - **THEN:** acme is enabled in the second and the stored identity does not contain `secret`
+
+#### Scenario SPC-160: Settings are backed up before project identities are rewritten
+- **GIVEN:** a configuration with an enable under `github.com/Org/App`
+- **WHEN:** the configuration is saved twice
+- **THEN:** `config.json.pre-lowercase.bak` holds the file as it was before the first save
 
 ### FR-06
 
@@ -692,6 +713,11 @@ last_updated: 2026-12-07
 - **WHEN:** two or more `faber-memory serve` startups or `sync` runs pull the same space folder at the same time
 - **THEN:** pulls are serialized per repository without Git `FETCH_HEAD` or ref-lock errors, every caller finishes with no pull warning, and the space clone is at the new upstream commit
 
+#### Scenario SPC-164: An empty space remote gives no sync or search warning
+- **GIVEN:** a space whose remote is empty, and an MCP server started with it
+- **WHEN:** the server's startup sync runs, or the agent calls `memory_search`
+- **THEN:** no pull warning ("no such ref was fetched" or a space-named pull failure) is returned, `sync` exits 0, and the other spaces are searched as usual; once the remote gets its first commit the next sync pulls it; an unreachable remote is still reported, after one time limit
+
 ### FR-13
 
 #### Scenario SPC-64: A move to a direct space completes at once
@@ -805,6 +831,66 @@ last_updated: 2026-12-07
 - **GIVEN:** the user inside a project repository
 - **WHEN:** the user runs `faber-memory config export`
 - **THEN:** the file is written to the home folder and the project has no new file
+
+#### Scenario SPC-150: Project identity ignores path case on GitHub and GitLab
+- **GIVEN:** remotes `https://github.com/Org/App.git`, `git@github.com:org/app.git` and `https://git.example.com/Org/App.git`
+- **WHEN:** their project identities are computed
+- **THEN:** the first two are both `github.com/org/app`, and the third keeps its case
+
+#### Scenario SPC-151: Enables under an old mixed-case identity still apply
+- **GIVEN:** a configuration with acme enabled under `github.com/Org/App` and another entry under `github.com/org/app`
+- **WHEN:** the configuration is read and the user runs `faber-memory space` in a clone whose origin is `https://github.com/ORG/App.git`
+- **THEN:** one project `github.com/org/app` holds the enables of both entries, and acme is shown as on
+
+#### Scenario SPC-154: An imported mixed-case project identity merges into the lower-case one
+- **GIVEN:** an export that enables acme in `github.com/Org/App`
+- **WHEN:** the user imports it
+- **THEN:** the enable is stored under `github.com/org/app`
+
+#### Scenario SPC-152: Import refuses a default-space folder that is a repository with another origin
+- **GIVEN:** the default space's folder already is a Git repository whose `origin` differs from the export's remote
+- **WHEN:** the user imports
+- **THEN:** import reports an error for the default space, the repository and its `origin` are untouched, and no default space is configured
+
+#### Scenario SPC-153: Import keeps a default-space repository with the same origin
+- **GIVEN:** the default space's folder already is a Git repository whose `origin` is the export's remote
+- **WHEN:** the user imports
+- **THEN:** the repository is kept as it is and becomes the default space
+
+#### Scenario SPC-155: Import refuses a folder inside another repository
+- **GIVEN:** a chosen folder that is a subfolder of a code repository
+- **WHEN:** the user imports
+- **THEN:** that space is reported and not configured, and the code repository gets no remote
+
+#### Scenario SPC-156: Import without a remote refuses a repository with other content or a remote
+- **GIVEN:** an export whose default space has no remote and a chosen folder that is a code repository, or a memory repository with a remote
+- **WHEN:** the user imports
+- **THEN:** the default space is reported and not configured
+
+#### Scenario SPC-157: Import refuses a repository that follows another remote or pushes elsewhere
+- **GIVEN:** an existing memory repository with another remote and no `origin`, or with an `origin` push address of another repository
+- **WHEN:** the user imports
+- **THEN:** the space is reported and the repository remotes are unchanged
+
+#### Scenario SPC-158: Import keeps an existing repository only when it can already sync
+- **GIVEN:** a remote with commits and existing clones of it: one without `origin`, one without an upstream, one following another remote, one behind the remote without having fetched it, one whose tracked branch is gone from the remote, and one up to date
+- **WHEN:** the user imports each
+- **THEN:** only the up-to-date clone becomes the default space and `sync` succeeds, and the others are refused with their Git configuration and refs unchanged
+
+#### Scenario SPC-159: Import refuses a named space folder with another origin
+- **GIVEN:** a chosen folder for space acme whose `origin` is not the export remote for acme
+- **WHEN:** the user imports
+- **THEN:** acme is reported and not configured
+
+#### Scenario SPC-161: Import refuses a repository with other content
+- **GIVEN:** a chosen folder that is a repository holding code and no memory entries
+- **WHEN:** the user imports
+- **THEN:** the space is reported and not configured
+
+#### Scenario SPC-162: Import refuses a bare repository and an option-like remote
+- **GIVEN:** a chosen folder that is a bare repository, or an export remote that starts with `-`
+- **WHEN:** the user imports
+- **THEN:** the space is reported, nothing is run or created, and it is not configured
 
 #### Scenario SPC-135: Enables of a skipped space are not applied
 - **GIVEN:** a local acme with remote X and an export naming acme with remote Y and acme enabled in project P
@@ -936,6 +1022,16 @@ last_updated: 2026-12-07
 - **GIVEN:** lookups in two spaces
 - **WHEN:** the user runs `faber-memory stats`
 - **THEN:** lookups are shown per space
+
+#### Scenario SPC-163: An empty space remote gives a doctor WARN with a hint
+- **GIVEN:** a configured space (a named space, or the team root of an older setup) whose remote holds no commit yet, so its clone has no HEAD commit
+- **WHEN:** the user runs `faber-memory doctor`
+- **THEN:** the check reports WARN, not FAIL, with one line saying the space remote is empty and a hint to push a first commit and run `faber-memory sync`; the state is reported once per space
+
+#### Scenario SPC-165: A space folder that is not a Git repository still FAILs
+- **GIVEN:** a configured space whose folder is missing or is not a Git repository
+- **WHEN:** the user runs `faber-memory doctor`
+- **THEN:** the spaces check reports FAIL; only the empty-remote state of SPC-163 is downgraded to WARN
 
 
 ### FR-18

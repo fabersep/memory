@@ -76,6 +76,13 @@ last_updated: 2026-12-24
 | `AC-19i` | `FR-08` | Edge Case | `init` replaces an old `npx` entry once (no duplicate, other keys kept) and `--undo` removes both kinds | `Passed` |
 | `AC-19j` | `FR-08` | Edge Case | A user's own `faber-memory` entry stays on `init` and `--undo` | `Passed` |
 | `AC-19k` | `FR-08` | Error Handling | `init` stops with an install message and writes nothing when the global command is missing | `Passed` |
+| `AC-19l` | `FR-08` | Error Handling | `init` leaves a JSON config it cannot edit safely byte-for-byte alone and still connects the others | `Passed` |
+| `AC-19m` | `FR-08` | Error Handling | The skip message names the file, the reason and the next step, shows no file content, and never claims success | `Passed` |
+| `AC-19n` | `FR-08` | Edge Case | An empty config, or valid JSON without `mcpServers`, still gets the entry | `Passed` |
+| `AC-19o` | `FR-08` | Error Handling | `init` never adds a second `faber-memory` key to a Codex config that sets it in another form | `Passed` |
+| `AC-19p` | `FR-08` | Edge Case | A Codex config that only mentions `faber-memory` elsewhere still gets the table | `Passed` |
+| `AC-19q` | `FR-08` | Error Handling | `init --undo` leaves a file it cannot edit alone, names it, and still removes the instruction block | `Passed` |
+| `AC-19r` | `FR-08` | Error Handling | A repeated `init` with one skipped file does not say that everything is set up | `Passed` |
 | `AC-20a` | `FR-09` | Error Handling | `memory_propose` rejects secrets and machine-specific paths with redacted diagnostics | `Passed` |
 | `AC-20b1` | `FR-09` | Error Handling | `approve` rejects staged proposals containing secrets or machine paths with redacted diagnostics | `Passed` |
 | `AC-20b2` | `FR-09` | Error Handling | `compile --check` fails CI on secrets or machine paths with redacted diagnostics | `Passed` |
@@ -410,6 +417,41 @@ last_updated: 2026-12-24
 - **GIVEN:** `faber-memory` is not on `PATH`, or only as the temporary copy of an `npx @fabersep/memory init` run.
 - **WHEN:** The user runs `faber-memory init` (or `--preview`).
 - **THEN:** It exits non-zero, tells the user to run `npm install -g @fabersep/memory` and open a new terminal, and writes no instruction or MCP file. `faber-memory init --undo` still works.
+
+#### Scenario AC-19l: `init` skips a JSON config it cannot edit safely
+- **GIVEN:** The Claude Code and Cursor JSON configs each hold another MCP server and cannot be edited safely: a `//` comment, a trailing comma, a byte order mark, broken text, a top level, `mcpServers` or `faber-memory` entry that is not an object. Codex has a normal config.
+- **WHEN:** The user runs `faber-memory init --engine claude-code,cursor,codex`.
+- **THEN:** Both JSON files are byte-for-byte unchanged and have no `.bak`, Codex is connected, the Claude Code instruction block is written, and the exit code is 0.
+
+#### Scenario AC-19m: The skip message is clear and safe
+- **GIVEN:** A Cursor config with a `//` comment and another server whose `env` holds a key.
+- **WHEN:** The user runs `faber-memory init --engine cursor`, plain, with `--preview` or with `--details`.
+- **THEN:** The output marks Cursor's MCP config as skipped, names the file and the kind of reason, says to make it plain JSON and run `init` again, and shows the entry to add by hand with the absolute path of the command. It prints no content of the file and does not say that memory is connected, already in place or fully set up.
+
+#### Scenario AC-19n: An empty or fresh JSON config still gets the entry
+- **GIVEN:** A JSON config that is empty, holds only whitespace, or is a valid object without `mcpServers`.
+- **WHEN:** The user runs `faber-memory init` for that assistant.
+- **THEN:** The `faber-memory` entry is written and the object's other keys are kept.
+
+#### Scenario AC-19o: `init` never adds a second Codex `faber-memory` key
+- **GIVEN:** A `~/.codex/config.toml` that sets `faber-memory` as an inline table or dotted keys (under `[mcp_servers]` or at the top level), under a header that quotes `mcp_servers`, only through a sub-table, or that sets `mcp_servers` itself as an inline table.
+- **WHEN:** The user runs `faber-memory init --engine codex`.
+- **THEN:** `config.toml` is byte-for-byte unchanged and has no `.bak`; the output marks the Codex MCP config as skipped, names the file, says to turn the setting into `[mcp_servers.<name>]` tables, shows no table to paste and announces no tool pre-approval.
+
+#### Scenario AC-19p: Other mentions in a Codex config do not cause a skip
+- **GIVEN:** A `~/.codex/config.toml` where `faber-memory` appears only in a comment, a single-line value or another table's name (for example a project path).
+- **WHEN:** The user runs `faber-memory init --engine codex`.
+- **THEN:** The `[mcp_servers.faber-memory]` table is added once and the rest of the file is kept.
+
+#### Scenario AC-19q: `init --undo` leaves and names a file it cannot edit
+- **GIVEN:** Claude Code has the instruction block and an MCP config that cannot be edited safely and mentions `faber-memory`; Cursor has such a config that does not mention it.
+- **WHEN:** The user runs `faber-memory init --undo --engine claude-code,cursor`.
+- **THEN:** Both config files are byte-for-byte unchanged, the Claude Code instruction block is removed, and the output names only the Claude Code file and says to remove its `faber-memory` entry by hand.
+
+#### Scenario AC-19r: A repeated `init` with one skipped file does not say all is set up
+- **GIVEN:** Codex is already connected and Cursor's config cannot be edited safely.
+- **WHEN:** The user runs `faber-memory init --engine cursor,codex` again.
+- **THEN:** The output reports Codex as already connected and Cursor's MCP config as skipped, and does not say that everything is set up.
 
 #### Scenario AC-20a: Hygiene scan blocks secrets and machine paths on `memory_propose`
 - **GIVEN:** A proposal body containing a bearer token or `/Users/alice/private-repo`.

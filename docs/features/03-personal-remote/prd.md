@@ -8,7 +8,7 @@ last_updated: 2026-12-24
 
 # FaberSEP Memory v0.3: Personal Remote, Push After Approve, Unpushed Reminder — Product Requirements Document (PRD)
 
-> **Approved 2026-11-29.** The 2026-12-23 revision (`FR-01` second-machine takeover and `--help`, their edge cases, `PR-04`, `PR-15`–`PR-26`) is **pending owner approval**.
+> **Approved 2026-11-29.** The 2026-12-24 revision (`FR-01` second-machine setup by cloning, joining two memories without a push, `--help`, their edge cases, `PR-04`, `PR-15`–`PR-32`) is **pending owner approval**.
 >
 > Builds on `01-core-memory` (`FR-01`, `FR-05`, `FR-06`) and `02-metrics-and-stats` (`FR-06` doctor). Verification scenarios: [acceptance_criteria.md](acceptance_criteria.md) (`PR-` prefix).
 >
@@ -54,18 +54,27 @@ In `v0.1` the personal root commits locally only ("allows adding a remote later"
 ## 4. Functional Requirements
 
 ### FR-01: Link the Personal Root to a Remote
+- **Memory entry** (for linking): a Markdown file with valid entry frontmatter. A README, `.gitignore` and the generated tree file are neutral. A repository, local or remote, that holds other files but no memory entry is not a memory repository. When the files of either side cannot be listed, linking stops.
 - `faber-memory remote add <url>` adds `origin` to the configured personal root (and `setup --remote <url>` / `init --remote <url>` do the same at onboarding).
 - It fetches the remote, then:
   - remote empty: pushes the local branch and sets upstream;
-  - remote holds only files the compiler ignores (for example a host-created `README.md`): merges it with `--allow-unrelated-histories`, then pushes;
+  - remote holds only neutral files (for example a host-created `README.md`): merges it with `--allow-unrelated-histories`, then pushes;
   - remote holds memory entries and shares history with the local root: fast-forwards or rebases local commits onto it, then pushes;
-  - remote holds memory entries with an unrelated history and the local root is new, meaning its history never held any file (a second machine): takes over the remote's history (merge with `--allow-unrelated-histories`), then pushes;
-  - remote holds memory entries with an unrelated history and the local root is not new, even if it held only a README or its files were deleted since: stops without changing the root and prints how to merge by hand.
-- **Which remote branch:** the remote's default branch; if the remote names none, the branch with the local branch's name; if there is none, the only branch. When several branches remain possible, linking stops and lists them. A new root switches to that branch. A root that is not new keeps its own branch: it links to the remote branch of the same name, and when the remote lacks it, linking stops with the manual steps if the branch chosen above holds entries.
-- A personal root that is a subfolder of another Git repository is not linked: that would push the whole repository.
-- Linking stops, naming the files, when it would overwrite a file that Git ignores in the root.
-- Linking never commits files the user has staged. A root with staged or uncommitted files, or whose state cannot be read, is not linked.
-- When everything is joined but the first push fails, the link stays, the command says so and succeeds, and the failure is recorded and cleared as in `FR-04`; `faber-memory push` completes it.
+  - remote holds memory entries and the local root is new (the folder does not exist or is empty, or its history never held any file): the remote is cloned, or its history replaces the root's empty one. Nothing is pushed;
+  - remote holds memory entries with an unrelated history and the local root holds or ever held files: joins both on this machine only (merge with `--allow-unrelated-histories`) and pushes nothing, see **Joining two memories**.
+- **Joining two memories:** the personal root gets a **push hold** before the remote is recorded.
+  - While the hold is on, Faber Memory never pushes this root on its own, whatever the push mode: not after an approve, a direct save, a move, a `sync` or a new link. Such commits stay local, and nothing asks to push. This takes precedence over every push rule in `FR-01` to `FR-04`, and is checked again right before each push attempt, retries included.
+  - The hold belongs to the folder. It stays through an interrupted link, `remote remove` and a new link, and a config import.
+  - Only the user's own push ends it: `faber-memory push` or the push button of the web page, once it has sent the joined branch to the linked remote. A push of another branch leaves it on. The push mode, which did not change, then applies again.
+  - The command says how many entries each side had, that nothing was sent, and that `faber-memory push` sends the folder's whole history including deleted files. The reminder line (`FR-03`) says the same while the hold is on.
+  - When both sides hold a different version of the same file, linking stops, names the files and changes nothing. With a shared history the rebase rule above applies instead.
+- **Which remote branch:** the remote's default branch; if the remote names none, the branch with the local branch's name; if there is none, the only branch. When several branches remain possible, linking stops and lists them. The personal root continues on a branch of that name; when the root already has another branch of that name, linking stops.
+- A folder that is not linked, with the reason in the message:
+  - a subfolder of another Git repository: a push would send that whole repository;
+  - a repository that is not a memory repository, for example a code project;
+  - a root with staged or uncommitted files, or whose state cannot be read. Linking never commits files the user has staged;
+  - a root where linking would overwrite a file that Git ignores; the files are named.
+- When linking pushes and only the push fails, the link stays, the command says so and succeeds, and the failure is recorded and cleared as in `FR-04`; `faber-memory push` completes it.
 - When linking is refused, the personal root that was configured before stays the active one. On a machine without one, the new root stays configured, so the user can link it again.
 - `setup --remote <url>` without a path links the already configured personal root, or the default path when none is configured.
 - `faber-memory <command> --help` (or `-h`) prints the help and never runs the command, for every command.
@@ -74,7 +83,7 @@ In `v0.1` the personal root commits locally only ("allows adding a remote later"
 
 ### FR-02: Ask to Push After Approve
 - New personal-root setting `pushMode`: `ask` (default), `auto`, or `never` (`faber-memory config set-push-mode <ask|auto|never>`).
-- After `review` or `approve` commits to a personal root that has a remote and is ahead of it:
+- After `review` or `approve` commits to a personal root that has a remote, is ahead of it and has no push hold (`FR-01`):
   - `ask` on an interactive terminal: prints `Push N commit(s) to origin now? [Y/n]`; Enter or `y` pushes, `n` keeps them local and prints the reminder line (`FR-03`);
   - `auto`: pushes without asking;
   - `never`: does not push and prints nothing extra.
@@ -110,10 +119,16 @@ In `v0.1` the personal root commits locally only ("allows adding a remote later"
 flowchart TD
     A["faber-memory remote add url"] --> B{"Public repo?"}
     B -->|Yes, no --allow-public| X["Refuse, warn"]
-    B -->|No / unknown| C["Join histories, push, set upstream"]
+    B -->|No / unknown| C{"Remote has entries?"}
+    C -->|No| C1["Push the root, set upstream"]
+    C -->|Yes, new root| C2["Clone, push nothing"]
+    C -->|Yes, shared history| C3["Rebase, push"]
+    C -->|Yes, root has its own files| C4["Join locally, push hold on"]
     D["review / approve on personal root"] --> E["pull --rebase (5 s)"]
     E --> F["Commit approved entries"]
-    F --> G{"pushMode"}
+    F --> P{"Push hold?"}
+    P -->|Yes| J
+    P -->|No| G{"pushMode"}
     G -->|ask + TTY| H["Push N commits now? Y/n"]
     G -->|auto| I["push"]
     G -->|never / non-interactive ask| J["Keep local"]
@@ -134,10 +149,12 @@ flowchart TD
 | :--- | :--- |
 | **Remote is public** | `remote add` refuses unless `--allow-public`; the warning names the risk in one line. |
 | **Visibility cannot be checked** | One line says it was not checked; linking goes on. |
-| **Remote has entries with unrelated history, local root is not new** | Stops without changing the root; prints the manual merge steps. |
-| **Remote has entries with unrelated history, local root is new (second machine)** | Joins the remote's history and pushes; the remote's entries become the local entries. |
-| **Remote's default branch is not `main` (for example `master`)** | A new root switches to it; no second branch is created on the remote. |
-| **First push fails (no permission, timeout, someone pushed meanwhile)** | The root is linked and holds the remote's entries; the failure shows until a push succeeds or a pull finds the root in step. |
+| **Remote has entries, local root is new (second machine)** | The remote is cloned; nothing is pushed, so read access is enough. |
+| **Remote and local root both have entries, unrelated histories** | Joined on this machine only, with a push hold; nothing leaves the machine until the user pushes. |
+| **Unrelated histories, and both sides hold a different version of the same file** | Stops, names the files; the root, its files and its config are unchanged. |
+| **Remote moves on while a joined root is not pushed** | A start or `sync` reports that it cannot fast-forward; the next approve or push brings the remote's commits in as in `FR-04`. If they conflict, the approve commits locally and says so, and the user's push reports the conflict and keeps the hold. |
+| **Remote's default branch is not `main` (for example `master`)** | The root continues on that branch; no second branch is created on the remote. |
+| **First push to a remote without entries fails (no permission, timeout)** | The root is linked; the failure shows until a push succeeds or a pull finds the root in step. |
 | **Linking is cut off halfway** | Running it again says that the folder already has an origin and prints a command that removes it from that folder only; after that, linking starts again. The active personal root and its remote are not touched. |
 | **`setup` or `init` without a remote inside another Git repository** | Unchanged by this revision and not covered here. |
 | **`setup --help` (any command with `--help`)** | Prints the help; no root, config or remote is created or changed. |
@@ -162,10 +179,21 @@ flowchart TD
 
 ---
 
-## 8. Review & Approval Record
+## 8. Decisions & Rejected Alternatives
 
-> One row per event, appended at the end, never rewritten. The record starts with the 2026-12-23 revision; the 2026-11-29 approval predates it.
+| Decision | Rejected option(s) | Reason | Link |
+| :--- | :--- | :--- | :--- |
+| A new machine clones the remote, as spaces do | Create a root, merge the remote into it and push the result | It created unrelated histories by itself, added empty commits to the remote and could send local files. | `private` |
+| Two memories are joined on this machine only, with a push hold on the folder | Refuse and print Git commands; or ask for a yes and push | A refusal leaves the user stuck. A yes would send the whole history, deleted files included, and cannot be asked in scripts. | `private` |
+| The hold is a property of the folder and ends with the user's own push | Set the push mode to `never` | Moves do not follow the push mode, and an interrupted link or a config import could bring the old mode back. | `private` |
+
+---
+
+## 9. Review & Approval Record
+
+> One row per event, appended at the end, never rewritten. The record starts with the 2026-12-24 revision; the 2026-11-29 approval predates it.
 
 | Date | Kind | Scope | Author model | Reviewer model | Outcome | Ledger |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | 2026-12-24 | discussion | `FR-01`, §6 rows for linking and `--help`, `PR-04`, `PR-15`–`PR-26` | Claude Opus 5.6 | GPT-6.3 Astra (medium) | done | private |
+| 2026-12-24 | discussion | `FR-01`, the push hold condition in `FR-02`, §5, §6 rows for linking and `--help`, §8, `PR-04`, `PR-15`–`PR-32` | Claude Opus 5.6 | GPT-6.3 Astra (medium) | done | private |

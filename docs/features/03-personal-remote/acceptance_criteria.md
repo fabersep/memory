@@ -8,7 +8,7 @@ last_updated: 2026-12-24
 
 # FaberSEP Memory v0.3: Personal Remote — Acceptance Criteria (BDD)
 
-> The 2026-12-23 revision (`PR-04`, `PR-15`–`PR-26`) is **pending owner approval**.
+> The 2026-12-24 revision (`PR-04`, `PR-15`–`PR-32`) is **pending owner approval**.
 
 > **Approved 2026-11-29.** Testable contract for [prd.md](prd.md). Scenario IDs use the prefix `PR-`.
 
@@ -21,19 +21,25 @@ last_updated: 2026-12-24
 | `PR-01` | `FR-01` | Happy Path | `remote add` links an empty private remote, pushes and sets upstream | `Passed` |
 | `PR-02` | `FR-01` | Edge Case | `remote add` joins a remote that holds only a README | `Passed` |
 | `PR-03` | `FR-01` | Error Handling | `remote add` refuses a public GitHub repo without `--allow-public` | `Passed` |
-| `PR-04` | `FR-01` | Error Handling | `remote add` stops when both the remote and a root that is not new have their own history | `Pending` partial: PR-04 tests |
+| `PR-04` | `FR-01` | Error Handling | Linking stops when both sides hold a different version of the same file | `Pending` |
 | `PR-15` | `FR-01` | Happy Path | `setup --remote` on a new machine takes over a remote that holds entries | `Pending` partial: PR-15 tests, setup only |
 | `PR-16` | `FR-01` | Error Handling | `--help` on any command prints help and changes nothing | `Pending` partial: PR-16 test, fresh home only |
-| `PR-17` | `FR-01` | Edge Case | A new root follows a remote whose default branch is not `main` | `Pending` partial: PR-15 default branch master test |
+| `PR-17` | `FR-01` | Edge Case | A new machine follows a remote whose default branch is not `main` | `Pending` partial: PR-15 default branch master test |
 | `PR-18` | `FR-01` | Edge Case | `setup --remote` without a path links the configured root | `Pending` |
 | `PR-19` | `FR-01` | Error Handling | A folder inside another Git repository is not linked | `Pending` partial: PR-04 surrounding repository tests |
 | `PR-20` | `FR-01` | Error Handling | Linking stops when it would overwrite a file that Git ignores | `Pending` partial: PR-04 ignored file test |
 | `PR-21` | `FR-01` | Error Handling | Linking stops when the remote's branch to follow is unclear | `Pending` |
 | `PR-22` | `FR-01` | Error Handling | Files the user has staged are never committed or pushed by linking | `Pending` |
-| `PR-23` | `FR-01` | Error Handling | A failed first push keeps the link and is reported until it succeeds | `Pending` |
+| `PR-23` | `FR-01` | Error Handling | A failed first push to an empty remote keeps the link and is reported until it succeeds | `Pending` |
 | `PR-24` | `FR-01` | Edge Case | An interrupted link can be started again | `Pending` |
 | `PR-25` | `FR-01` | Error Handling | A refused link leaves the previous personal root active | `Pending` |
 | `PR-26` | `FR-01` | Error Handling | Linking stops when it cannot tell whether the folder is clean | `Pending` |
+| `PR-27` | `FR-01` | Happy Path | Two memories with unrelated histories are joined without sending anything | `Pending` |
+| `PR-28` | `FR-01` | Edge Case | A joined root is never pushed automatically | `Pending` |
+| `PR-29` | `FR-01` | Error Handling | A repository without memory entries is not linked | `Pending` |
+| `PR-30` | `FR-01` | Happy Path | The user's own push ends the hold | `Pending` |
+| `PR-31` | `FR-01` | Edge Case | The hold stays through interruption, relinking, a config import and a push of another branch | `Pending` |
+| `PR-32` | `FR-01` | Error Handling | A conflict after joining keeps both histories and the hold | `Pending` |
 | `PR-05` | `FR-02` | Happy Path | `review` with `ask` on a TTY asks once and pushes on Enter | `Passed` |
 | `PR-06` | `FR-02` | Edge Case | Non-interactive approve with `ask` does not prompt or push and prints the reminder | `Passed` |
 | `PR-07` | `FR-02` | Happy Path | `auto` pushes without asking; `never` neither pushes nor prints | `Passed` |
@@ -66,22 +72,22 @@ last_updated: 2026-12-24
 - **WHEN:** the user runs `faber-memory remote add <url>` without `--allow-public`
 - **THEN:** it exits 1 with a one-line public-repo warning and the personal root has no `origin`; with `--allow-public` it links as in `PR-01`
 
-#### Scenario PR-04: `remote add` stops when both the remote and a root that is not new have their own history
-- **GIVEN:** a remote that holds memory entries in a history unrelated to the local root, (a) on a branch with the local branch's name, (b) only on the remote's default branch, or (c) only on a single branch of another name with no default named, and a local root that is not new (its history holds or held any file, for example an entry deleted since, or only a README)
+#### Scenario PR-04: Linking stops when both sides hold a different version of the same file
+- **GIVEN:** a personal root and a remote with unrelated histories that both hold the entry file `x.md` with different content
 - **WHEN:** the user runs `faber-memory remote add <url>`
-- **THEN:** it exits 1, prints the manual merge steps, and the local branch, its files and its config are unchanged
+- **THEN:** it exits 1 and names `x.md`, and the root's branch, files, link and config, and the remote, are unchanged
 
 #### Scenario PR-15: `setup --remote` on a new machine takes over a remote that holds entries
-- **GIVEN:** a remote that holds memory entries and a new machine with no personal root
+- **GIVEN:** a remote that holds memory entries and rejects every push, and a new machine with no personal root
 - **WHEN:** the user links it with `faber-memory setup --remote <url>`, with `faber-memory init --remote <url>`, or with `faber-memory setup` followed by `faber-memory remote add <url>`
-- **THEN:** each exits 0, the root holds the remote's entries, and nothing is left to push
+- **THEN:** each exits 0 without a push failure, and the root is on the same commit as the remote
 
 #### Scenario PR-16: `--help` on any command prints help and changes nothing
 - **GIVEN:** (a) a fresh home folder, and (b) a linked personal root with one unpushed commit
 - **WHEN:** the user runs a command with `--help` or `-h`: in (a) `setup --help`, `setup -h`, `init --help` and `setup --remote <url> --help`; in (b) `push --help` and `remote remove -h`
 - **THEN:** each exits 0 and prints help; in (a) no config or personal root exists afterwards, and in (b) the config, the root, its link and the remote are unchanged
 
-#### Scenario PR-17: A new root follows a remote whose default branch is not `main`
+#### Scenario PR-17: A new machine follows a remote whose default branch is not `main`
 - **GIVEN:** a new machine with no personal root, and a remote that holds memory entries on `master`, where (a) `master` is the only branch and the default, (b) `master` is the only branch and no default is named, or (c) `master` is the default and a branch `main` exists too
 - **WHEN:** the user runs `faber-memory setup --remote <url>`
 - **THEN:** the root is on `master` and tracks `origin/master`, and the remote has the same branches as before
@@ -111,18 +117,18 @@ last_updated: 2026-12-24
 - **WHEN:** the user runs `faber-memory setup <folder> --remote <url>`
 - **THEN:** it exits 1 and says the folder has uncommitted edits, the file is still staged and in no commit, and the remote is still empty
 
-#### Scenario PR-23: A failed first push keeps the link and is reported until it succeeds
-- **GIVEN:** a remote that holds entries and rejects pushes at first and accepts them later, and a new machine with no personal root
-- **WHEN:** the user runs `faber-memory setup --remote <url>`, and runs `faber-memory push` once the remote accepts pushes
-- **THEN:** the first command exits 0 and says that the first push failed and to run `faber-memory push` later, the root holds the remote's entries, and `status` shows the failure before the second command and not after it
+#### Scenario PR-23: A failed first push to an empty remote keeps the link and is reported until it succeeds
+- **GIVEN:** a personal root with entries, and an empty remote that rejects pushes at first and accepts them later
+- **WHEN:** the user runs `faber-memory remote add <url>`, and runs `faber-memory push` once the remote accepts pushes
+- **THEN:** the first command exits 0 and says that the first push failed and to run `faber-memory push` later, and `status` shows the failure before the second command and not after it
 
 #### Scenario PR-24: An interrupted link can be started again
-- **GIVEN:** a new folder whose linking was cut off after the remote was recorded and before its entries were taken over, on a machine (a) with no other personal root, or (b) whose active personal root is another folder that is linked to its own remote
+- **GIVEN:** a personal root created by `faber-memory setup` whose linking was cut off after the remote was recorded and before its entries were taken over, on a machine (a) with no other personal root, or (b) whose active personal root is another folder that is linked to its own remote
 - **WHEN:** the user runs `faber-memory setup <folder> --remote <url>` again, runs the recovery command it prints, and repeats the first command
 - **THEN:** the last command exits 0 and the folder holds the remote's entries, and in (b) the other folder still has its own remote
 
 #### Scenario PR-25: A refused link leaves the previous personal root active
-- **GIVEN:** a configured personal root, another folder with entries of its own, and a remote with entries and an unrelated history
+- **GIVEN:** a configured personal root, and another folder and a remote with unrelated histories and different versions of the same entry file
 - **WHEN:** the user runs `faber-memory setup <other folder> --remote <url>` and it is refused as in `PR-04`
 - **THEN:** the configured personal root is still the previous one
 
@@ -130,6 +136,36 @@ last_updated: 2026-12-24
 - **GIVEN:** a personal root with a staged file whose Git status cannot be read, and an empty remote
 - **WHEN:** the user runs `faber-memory remote add <url>`
 - **THEN:** it exits 1 and says the folder's state could not be read, the root has no `origin`, and the remote is still empty
+
+#### Scenario PR-27: Two memories with unrelated histories are joined without sending anything
+- **GIVEN:** a personal root on `main` with push mode `auto` and 2 entries, and a remote that holds 3 other entries in an unrelated history on its default branch, (a) `main` or (b) `master`
+- **WHEN:** the user runs `faber-memory remote add <url>`
+- **THEN:** it exits 0, the root holds all 5 entries and tracks the remote's default branch, the remote is unchanged, and the output names both entry counts and says that nothing was sent and that `faber-memory push` sends the whole history including deleted files
+
+#### Scenario PR-28: A joined root is never pushed automatically
+- **GIVEN:** a root joined as in `PR-27`, with push mode `auto` or `ask`, on an interactive terminal
+- **WHEN:** a change is committed to it by (a) an approve, (b) a direct save from an agent, (c) a move of an entry into or out of it, or (d) a `sync` that completes a pending move
+- **THEN:** the commit is in the local root, no push is asked for, and the remote is unchanged
+
+#### Scenario PR-29: A repository without memory entries is not linked
+- **GIVEN:** one side is a Git repository that holds committed files but no memory entry ((a) code, or (b) Markdown without entry frontmatter): the local folder with an empty remote, the local folder with a remote that holds entries, or the remote with a local root that holds entries
+- **WHEN:** the user runs `faber-memory setup <folder> --remote <url>`
+- **THEN:** it exits 1 and names the side that is not a memory repository, and the folder and the remote are unchanged
+
+#### Scenario PR-30: The user's own push ends the hold
+- **GIVEN:** a root joined as in `PR-27`
+- **WHEN:** the user approves a proposal, runs `faber-memory push`, and approves another one
+- **THEN:** the remote is unchanged after the first approve, holds the entries of both sides and the approved one after the push, and holds the last one after the second approve, because the push mode is still `auto`
+
+#### Scenario PR-31: The hold stays through interruption, relinking, a config import and a push of another branch
+- **GIVEN:** a root whose join (a) was cut off after the local merge, or finished and was followed by (b) `faber-memory remote remove` and linking the same remote again, (c) importing a config export whose push mode is `auto`, or (d) `faber-memory push` on another, already sent branch and a switch back
+- **WHEN:** the user approves a proposal, after following the printed recovery steps in (a)
+- **THEN:** the remote is unchanged
+
+#### Scenario PR-32: A conflict after joining keeps both histories and the hold
+- **GIVEN:** a root joined as in `PR-27`, and another machine that then pushes an entry file that conflicts with one of the root's own
+- **WHEN:** the user approves a proposal and then runs `faber-memory push`
+- **THEN:** the approve commits locally and says that it could not pull, the push exits 1 and names the conflicting file, and the local commits, the remote and the hold are unchanged
 
 ### GROUP B: Push after approve (`FR-02`)
 

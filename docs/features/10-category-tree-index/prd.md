@@ -3,12 +3,12 @@ id: feature.category-tree-index.prd
 type: prd
 feature: category-tree-index
 status: approved
-last_updated: 2026-12-04
+last_updated: 2026-12-24
 ---
 
 # FaberSEP Memory: Category Tree Index — Product Requirements Document (PRD)
 
-> **Approved 2026-12-04.** Keeps every listed memory entry reachable from the startup index (L0) however large the store grows. When the entries no longer fit as one line each, they are grouped into a small tree of described categories that a model proposes and the user approves; the startup index shows the categories and the agent opens the one it needs (**WHAT** and **WHY**). The grouping logic is a separate, reusable library inside this repository. Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md) (`CTI-` prefix). Stores are **spaces** as defined by [feature 11](../11-spaces/prd.md): the default space (`personal`) and any named space; each startup index (the global one and each project index) renders its own spaces with the rules below. Search changes live in [feature 09](../09-search-and-lookup-efficiency/prd.md); measurement lives in [feature 08](../08-benchmark-evidence/prd.md).
+> **Approved 2026-12-04** (amended 2026-12-24, see the record in §8). Keeps every listed memory entry reachable from the startup index (L0) however large the store grows. When the entries no longer fit as one line each, they are grouped into a small tree of described categories that a model proposes and the user approves; the startup index shows the categories and the agent opens the one it needs (**WHAT** and **WHY**). The grouping logic is a separate, reusable library inside this repository. Verification scenarios live in [acceptance_criteria.md](acceptance_criteria.md) (`CTI-` prefix). Stores are **spaces** as defined by [feature 11](../11-spaces/prd.md): the default space (`personal`) and any named space; each startup index (the global one and each project index) renders its own spaces with the rules below. Search changes live in [feature 09](../09-search-and-lookup-efficiency/prd.md); measurement lives in [feature 08](../08-benchmark-evidence/prd.md).
 
 ---
 
@@ -143,7 +143,7 @@ A category line with its description is about 40 tokens, plus about 12 tokens pe
 
 ### FR-07: Model clients
 - Model command-line clients are described by client definitions, so a new client needs data, not new code. A definition gives the client's name, its command, how the prompt and the model are passed in a non-interactive call, how file and tool access is turned off, how the answer is read from its output, and a short list of known models with the cheapest marked.
-- Built-in definitions ship for Claude Code, Antigravity and Codex. Other widely used clients (the candidate list in DEP-01) become built-in definitions once their invocation is verified; until then a user can describe them.
+- Built-in definitions ship for Claude Code, Antigravity and Codex. *Amended 2026-12-24 (approved by owner):* the known models of the Codex definition are checked against the installed Codex CLI (`codex debug models`) and are `gpt-6-luna` (cheapest) and `gpt-6.2-sol`; the earlier `gpt-5.1-codex` names are not offered by current Codex. Other widely used clients (the candidate list in DEP-01) become built-in definitions once their invocation is verified; until then a user can describe them.
 - A user may add definitions in configuration (`treeClients`) for any client that takes a prompt non-interactively and writes its answer to standard output. A user definition with the name of a built-in one replaces it.
 - The tool detects a client by looking for its command on the path. The default order is Claude Code, Antigravity, Codex, then the other built-in definitions in list order, then user definitions in the order written.
 - The user chooses a client and model during `init` (FR-17), with `faber-memory config set-tree-model <client> [model]` or on the web UI tree page. When the user has made no choice at all, the first detected client in the default order is used with its cheapest known model. "None for now" is a stored choice (no model), and nothing uses a detected client while it stands; the user may enter any model name the client accepts.
@@ -348,3 +348,14 @@ flowchart TD
 | **DEP-03** | Feature 09 FR-06 (index inlined into instruction files) and FR-05 (short bodies in search answers) apply unchanged in tree mode. | Compatibility | `Open` |
 | **DEP-04** | The feature 04 web UI gains the tree page; its security rules (loopback only, token, CSRF) apply to the new actions. | Security | `Open` |
 | **DEP-05** | Codex instruction-file behaviour (global file read whole; `project_doc_max_bytes` only for project files) was observed with codex-cli 0.173.0 and is re-checked on the current version before each release; if a cap on the global file appears, feature 09's size warning gets that limit. | Compatibility | `Open` |
+
+---
+
+## 8. Review & Approval Record
+
+> One row per event, appended at the end, never rewritten. The record starts with the 2026-12-24 change; earlier approvals predate it.
+
+| Date | Kind | Scope | Author model | Reviewer model | Outcome | Ledger |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 2026-12-24 | waiver | `FR-07` built-in Codex models, `CTI-212` | — | — | discussion waived by owner: the change was already reviewed in several cross-model rounds | — |
+| 2026-12-24 | approval | `FR-07` built-in Codex models, `CTI-212` | — | — | approved by owner | — |

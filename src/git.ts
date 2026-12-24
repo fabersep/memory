@@ -134,7 +134,7 @@ export function gitInitSoloRepo(dir: string, defaultBranch = 'main'): void {
 
 export function gitCloneTeamRepo(url: string, destDir: string): string {
   fs.mkdirSync(path.dirname(destDir), { recursive: true });
-  const res = gitSync(['clone', url, destDir]);
+  const res = gitSync(['clone', '--', url, destDir]);
   if (!res.ok) {
     throw new Error(`git clone failed: ${res.stderr.trim()}`);
   }

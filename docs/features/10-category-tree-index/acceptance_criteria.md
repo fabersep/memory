@@ -3,7 +3,7 @@ id: feature.category-tree-index.acceptance_criteria
 type: acceptance_criteria
 feature: category-tree-index
 status: approved
-last_updated: 2026-12-04
+last_updated: 2026-12-24
 ---
 
 # FaberSEP Memory: Category Tree Index — Acceptance Criteria (BDD)
@@ -227,6 +227,7 @@ last_updated: 2026-12-04
 | `CTI-189` | `FR-17` | Edge Case | Init with no detected client shows a notice | `Pending` |
 | `CTI-190` | `FR-17` | Happy Path | Init --preview lists the questions without writing | `Pending` |
 | `CTI-191` | `FR-17` | Happy Path | Init "none for now" stores no client | `Pending` |
+| `CTI-212` | `FR-07` | Happy Path | The built-in Codex models are ones the installed Codex lists | `Pending` |
 
 ---
 
@@ -1334,6 +1335,11 @@ last_updated: 2026-12-04
 - **GIVEN:** Codex on the path
 - **WHEN:** the user runs `faber-memory init --preview`
 - **THEN:** the output lists both questions with the defaults it would use, and no configuration value is written
+
+#### Scenario CTI-212: The built-in Codex models are ones the installed Codex lists
+- **GIVEN:** the built-in Codex client definition
+- **WHEN:** its known models are read
+- **THEN:** they are `gpt-6-luna` (marked cheapest) and `gpt-6.2-sol`, both listed by `codex debug models`
 
 #### Scenario CTI-191: Init "none for now" stores no client
 - **GIVEN:** an interactive terminal and Codex on the path

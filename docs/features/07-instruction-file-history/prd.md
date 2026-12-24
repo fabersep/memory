@@ -169,3 +169,4 @@ flowchart TD
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | 2026-12-24 | discussion | Codex amendment: FR-01, FR-02, FR-03, FR-04, FR-07, IFH-31, IFH-75–IFH-88 | Claude Sonnet 5.5 (medium) | gemini-4-neon-medium | done | private | 3 rounds, 6 findings, all closed |
 | 2026-12-24 | approval | Codex amendment (same scope) | Claude Sonnet 5.5 (medium) | n/a | approved | private | approved by the two-model discussion; the owner decides at the pull request |
+| 2026-12-24 | approval | Codex amendment (same scope), including that `CODEX_HOME` is not read | n/a | n/a | approved by owner | n/a | |

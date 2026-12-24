@@ -13,6 +13,7 @@ import {
   getHomeDir,
   loadConfig,
   saveConfig,
+  syncLegacyRootsFromSpaces,
 } from './config.js';
 import {
   countRecentDirectSaves,
@@ -103,6 +104,8 @@ import { loadAllScopes, loadSpaceFromHead, resolveProjectRoot } from './store.js
 import { syncAllRoots } from './sync.js';
 import {
   addPersonalRemote,
+  getLinkBlocker,
+  hasPushHold,
   checkRepoVisibility,
   DEFAULT_READ_ONLY_PATH,
   getAheadInfo,
@@ -212,8 +215,9 @@ async function afterPersonalCommit(config: UserConfig, homeDir: string, ask: Ask
   if (!info.hasRemote || info.ahead === 0) return;
   const mode = getPushMode(root);
   if (mode === 'never') return;
-  let push = mode === 'auto';
-  if (mode === 'ask' && ask) {
+  const held = hasPushHold(root.path);
+  let push = mode === 'auto' && !held;
+  if (mode === 'ask' && ask && !held) {
     const answer = await ask(`Push ${info.ahead} commit(s) to origin now? [Y/n] `);
     push = answer !== null && ['', 'y', 'yes'].includes(answer.trim().toLowerCase());
   }
@@ -226,7 +230,8 @@ async function afterPersonalCommit(config: UserConfig, homeDir: string, ask: Ask
   if (reminder) console.log(c.yellow(reminder));
 }
 
-function createPersonalRoot(config: UserConfig, personalPath: string, homeDir: string): void {
+/** Creates the folder and makes it the personal root in `config`; the caller saves the config. */
+function createPersonalRoot(config: UserConfig, personalPath: string): void {
   const existed = isGitRepo(personalPath);
   gitInitSoloRepo(personalPath, 'main');
   const uuid = config.roots.personal?.uuid || getDefaultSpace(config)?.uuid || generateUuid();
@@ -250,7 +255,8 @@ function createPersonalRoot(config: UserConfig, personalPath: string, homeDir: s
   if (existingIdx >= 0) spaces[existingIdx] = { ...spaces[existingIdx], ...defaultSpace };
   else spaces.unshift(defaultSpace);
   config.spaces = spaces;
-  saveConfig(config, homeDir);
+  // The root keeps what the space holds (read-only, push mode) even before the config is saved.
+  syncLegacyRootsFromSpaces(config);
 }
 
 // Notes already in a chosen folder are not active until they are in Git HEAD.
@@ -277,6 +283,13 @@ async function main(): Promise<number> {
   const cmd = argv[0];
   const { positional, flags } = parseFlags(argv.slice(1));
   const homeDir = getHomeDir();
+
+  if (argv.slice(1).includes('-h')) flags.help = true; // also when -h was read as an option's value
+  // Every command prints help instead of running when asked for it; history and restore print their own.
+  if (flags.help && cmd !== 'history' && cmd !== 'restore') {
+    printHelp();
+    return 0;
+  }
 
   if (cmd === '--version' || cmd === '-v' || cmd === 'version') {
     console.log(getPackageVersion());
@@ -387,13 +400,24 @@ async function main(): Promise<number> {
       return 0;
     }
 
+    // Linking a remote without a path keeps the configured root instead of switching to the default one.
+    const configuredPath = typeof flags.remote === 'string' ? config.roots.personal?.path : undefined;
     const personalPath =
       typeof flags.path === 'string'
         ? path.resolve(flags.path)
         : positional[0]
           ? path.resolve(positional[0])
-          : getDefaultPersonalPath();
-    createPersonalRoot(config, personalPath, homeDir);
+          : configuredPath || getDefaultPersonalPath();
+    // Refuse before anything is created or committed in the folder or around it.
+    const blocker = typeof flags.remote === 'string' ? getLinkBlocker(personalPath) : null;
+    if (blocker) {
+      printErrorWithHelp(blocker);
+      return 1;
+    }
+    // While a remote is being linked, a root configured before stays the active one.
+    const keepPrevious = typeof flags.remote === 'string' && Boolean(config.roots.personal);
+    createPersonalRoot(config, personalPath);
+    if (!keepPrevious) saveConfig(config, homeDir);
     console.log(
       c.green(
         `Initialized personal memory root at ${personalPath} (uuid: ${config.roots.personal!.uuid})`,
@@ -404,7 +428,7 @@ async function main(): Promise<number> {
       const res = await addPersonalRemote(config, flags.remote, { allowPublic: Boolean(flags['allow-public']), homeDir });
       for (const m of res.messages) console.log(m);
       for (const e of res.errors) printErrorWithHelp(e);
-      saveConfig(config, homeDir);
+      if (res.ok) saveConfig(config, homeDir);
       return res.ok ? 0 : 1;
     }
     return 0;
@@ -742,6 +766,7 @@ async function main(): Promise<number> {
           readOnly: space.readOnly,
         },
         homeDir,
+        { byUser: true },
       );
       pushedAny = true;
       if (res.ok) {
@@ -1728,16 +1753,28 @@ async function main(): Promise<number> {
           chosenRemote = requestedRemote;
         }
 
+        // As in setup: refuse before anything is created or committed, and keep the active root until linked.
+        const linking = Boolean(chosenRemote && chosenRemote !== currentRemote && !preview);
+        const newFolder = chosenFolder && (!current || path.resolve(current) !== chosenFolder) ? chosenFolder : undefined;
+        const blocker = linking && newFolder ? getLinkBlocker(newFolder) : null;
+        if (blocker) {
+          printErrorWithHelp(blocker);
+          return 1;
+        }
+        const previousConfig = linking && current ? structuredClone(config) : undefined;
+
         if (chosenFolder && (!current || path.resolve(current) !== chosenFolder)) {
           if (preview) {
             console.log(c.cyan(`Would create your personal memory folder at ${chosenFolder}.`));
           } else {
-            createPersonalRoot(config, chosenFolder, homeDir);
+            createPersonalRoot(config, chosenFolder);
+            if (!previousConfig) saveConfig(config, homeDir);
             console.log(c.green(`Created your personal memory folder at ${chosenFolder}.`));
             printUncommittedNotesHint(chosenFolder);
           }
         } else if (!current && !config.roots.team && !preview && chosenFolder) {
-          createPersonalRoot(config, chosenFolder, homeDir);
+          createPersonalRoot(config, chosenFolder);
+          saveConfig(config, homeDir);
           console.log(c.green(`Created your personal memory folder at ${chosenFolder}.`));
         }
 
@@ -1759,6 +1796,7 @@ async function main(): Promise<number> {
                 } else {
                   console.log(c.yellow('Skipped linking public remote.'));
                   chosenRemote = undefined;
+                  saveConfig(config, homeDir);
                 }
               }
             }
@@ -1778,6 +1816,8 @@ async function main(): Promise<number> {
               }
             } else if (!interactiveInit) {
               return 1;
+            } else if (previousConfig) {
+              Object.assign(config, previousConfig);
             }
           }
         } else if (!interactiveInit && !preview && !current && !config.roots.team && !chosenRemote) {
@@ -1923,7 +1963,7 @@ function printHelp(): void {
   console.log(`@fabersep/memory (faber-memory)
 
 Commands:
-  setup [path] [--remote <git-url>]
+  setup [path] [--remote <git-url>]      (with a remote that holds your memory: a second machine)
   setup --team <git-url|org/repo> [--path <dir>] [--submit-mode auto|pr]   (adds a space named team, on everywhere)
   setup --read-only <git-url> [path]     (a host that only reads, e.g. a server)
   space [list]                           (inside a project: spaces and where they are on)

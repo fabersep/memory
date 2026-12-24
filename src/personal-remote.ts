@@ -126,6 +126,8 @@ export interface AheadInfo {
   hasRemote: boolean;
   ahead: number;
   oldest?: string;
+  /** Earliest author time of the unpushed commits, in epoch seconds; a rebase keeps author times. */
+  oldestAt?: number;
 }
 
 function upstreamRef(repoDir: string): string | null {
@@ -143,9 +145,11 @@ export function getAheadInfo(repoDir: string): AheadInfo {
   const count = gitSync(['-C', repoDir, 'rev-list', '--count', range]);
   const ahead = count.ok ? Number(count.stdout.trim()) || 0 : 0;
   if (ahead === 0) return { hasRemote: true, ahead: 0 };
-  const dates = gitSync(['-C', repoDir, 'log', '--reverse', '--format=%cs', range]);
-  const oldest = dates.ok ? dates.stdout.split('\n')[0]?.trim() : undefined;
-  return { hasRemote: true, ahead, oldest: oldest || undefined };
+  const dates = gitSync(['-C', repoDir, 'log', '--reverse', '--format=%cs %at', range]);
+  if (!dates.ok) return { hasRemote: true, ahead };
+  const lines = dates.stdout.trim().split('\n').map((line) => line.split(' '));
+  const oldestAt = lines.reduce((min, [, at]) => Math.min(min, Number(at)), Infinity);
+  return { hasRemote: true, ahead, oldest: lines[0][0] || undefined, oldestAt: Number.isFinite(oldestAt) ? oldestAt : undefined };
 }
 
 /** The one-line unpushed reminder (`FR-03`), or null when the personal root is in step. */
@@ -157,7 +161,11 @@ export function getUnpushedReminder(config: UserConfig, homeDir = getHomeDir()):
   if (info.ahead === 0) return null;
   const state = readPersonalRemoteState(homeDir);
   const held = hasPushHold(root.path);
-  if (state.pushFailed) {
+  // A failure only describes commits that existed when it happened; when every unpushed commit is
+  // newer (the old ones were pushed with a plain `git push`), it is stale and the plain count shows.
+  const failedAt = state.pushFailed ? Date.parse(state.pushFailed.at) : NaN;
+  const stale = info.oldestAt !== undefined && info.oldestAt * 1000 > failedAt;
+  if (state.pushFailed && !stale) {
     return `personal memory: push failed (${state.pushFailed.reason}); ${info.ahead} commit(s) not pushed to origin; resolve it, then run faber-memory push${held ? ` (${PUSH_HOLD_NOTE})` : ''}`;
   }
   const count = `personal memory: ${info.ahead} commit(s) not pushed to origin (oldest ${info.oldest || 'unknown'})`;

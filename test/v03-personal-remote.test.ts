@@ -7,6 +7,7 @@ import {
   createProposal,
   FaberMemoryMcpServer,
   getCompiledL0Path,
+  getStateDir,
   loadConfig,
   loadMoves,
   pushPersonalRoot,
@@ -941,4 +942,43 @@ test('PR-32: remote commits that do not conflict come in and both histories stay
   git(['-C', personal, 'merge-base', '--is-ancestor', mine, 'HEAD']);
   assert.equal(runCli(['push'], { homeDir }).status, 0);
   assert.equal(git(['-C', bare, 'rev-parse', 'main']), head(personal));
+});
+
+test('PR-33: a push failure older than every unpushed commit is not reported; a current one is', () => {
+  const tmp = makeTempDir('v03-pr33-');
+  const a = linkedPersonal(tmp);
+  commitMarkdownFile(a.personal, 'old.md', ENTRY('Old entry'));
+  git(['-C', a.personal, 'push']);
+  const stateFile = path.join(getStateDir(a.homeDir), 'personal-remote.json');
+  fs.mkdirSync(getStateDir(a.homeDir), { recursive: true });
+  const setFailure = (at: Date): void =>
+    fs.writeFileSync(stateFile, JSON.stringify({ pushFailed: { reason: 'GH007 private email', at: at.toISOString() } }));
+
+  // The failure predates a new commit; the old commits were pushed with a plain `git push`.
+  setFailure(new Date(Date.now() - 3600_000));
+  commitMarkdownFile(a.personal, 'new.md', ENTRY('New entry'));
+  const stale = runCli(['status'], { homeDir: a.homeDir }).stdout;
+  assert.match(stale, /1 commit\(s\) not pushed to origin/);
+  assert.doesNotMatch(stale, /push failed/);
+
+  // A failure recorded after the commit is still reported.
+  setFailure(new Date(Date.now() + 3600_000));
+  assert.match(runCli(['status'], { homeDir: a.homeDir }).stdout, /push failed \(GH007 private email\)/);
+
+  // A rebase gives the failed commit a new committer time; its failure is still current.
+  const hoursAgo = (h: number) => new Date(Date.now() - h * 3600_000);
+  git(['-C', a.personal, 'commit', '--amend', '--no-edit', '--quiet', `--date=${hoursAgo(2).toISOString()}`]);
+  setFailure(hoursAgo(1));
+  const other = path.join(tmp, 'other');
+  git(['clone', '--quiet', a.bare, other]);
+  commitMarkdownFile(other, 'other.md', ENTRY('Other entry'));
+  git(['-C', other, 'push', '--quiet']);
+  const before = git(['-C', a.personal, 'rev-parse', 'HEAD']);
+  git(['-C', a.personal, 'pull', '--rebase', '--quiet']);
+  assert.notEqual(git(['-C', a.personal, 'rev-parse', 'HEAD']), before);
+  assert.match(runCli(['status'], { homeDir: a.homeDir }).stdout, /push failed \(GH007 private email\); 1 commit/);
+
+  // A newer commit next to the failed one does not make the failure stale.
+  commitMarkdownFile(a.personal, 'newer.md', ENTRY('Newer entry'));
+  assert.match(runCli(['status'], { homeDir: a.homeDir }).stdout, /push failed \(GH007 private email\); 2 commit/);
 });

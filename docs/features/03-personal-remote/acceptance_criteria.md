@@ -50,6 +50,7 @@ last_updated: 2026-12-24
 | `PR-12` | `FR-05` | Happy Path | `setup --read-only` clones; MCP start pulls and compiles | `Passed` |
 | `PR-13` | `FR-05` | Error Handling | A read-only host refuses `memory_propose`, `approve` and `push` | `Passed` |
 | `PR-14` | `FR-05` | Edge Case | `doctor` on a read-only host warns on a dirty clone or a pull older than 7 days | `Passed` |
+| `PR-33` | `FR-03` | Edge Case | A push failure older than every unpushed commit is not reported; a current one still is | `Passed` |
 
 ---
 
@@ -195,6 +196,11 @@ last_updated: 2026-12-24
 - **GIVEN:** a personal root with no `origin`
 - **WHEN:** the user runs `faber-memory doctor`
 - **THEN:** "Personal remote" is `WARN` with the hint `faber-memory remote add <url>`, and the exit code is 0 (1 with `--strict`)
+
+#### Scenario PR-33: A push failure older than every unpushed commit is not reported
+- **GIVEN:** a recorded push failure, and the failed commits were later pushed with a plain `git push`
+- **WHEN:** a new commit is made and the user runs `status`
+- **THEN:** `status` shows the plain `1 commit(s) not pushed` line, not the failure; when a failure is recorded after that commit, `status` shows the failure reason again, also after a rebase has replayed that commit
 
 ### GROUP D: Many hosts (`FR-04`)
 

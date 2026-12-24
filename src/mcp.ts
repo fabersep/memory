@@ -19,7 +19,7 @@ import { getHeadSha } from './git.js';
 import { formatHygieneErrors, scanHygiene } from './hygiene.js';
 import {
   getAheadInfo,
-  getPushMode,
+  isAutoPushOn,
   getUnpushedReminder,
   pullRebaseBeforeCommit,
   pushPersonalRoot,
@@ -1254,7 +1254,7 @@ export class FaberMemoryMcpServer {
     if (!handled.directSaved || !handled.payload || !root || !handled.commit) return handled.response;
 
     let push: 'pushed' | 'local' | 'push_failed' = 'local';
-    if (getPushMode(root) === 'auto' && getAheadInfo(root.path).hasRemote) {
+    if (isAutoPushOn(root) && getAheadInfo(root.path).hasRemote) {
       const res = await pushPersonalRoot(root, this.homeDir);
       push = res.ok ? 'pushed' : 'push_failed';
       if (!res.ok) (handled.payload.warnings as string[]).push(res.message);

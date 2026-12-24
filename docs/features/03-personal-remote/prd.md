@@ -2,13 +2,13 @@
 id: feature.personal-remote.prd
 type: prd
 feature: personal-remote
-status: in_review
+status: approved
 last_updated: 2026-12-24
 ---
 
 # FaberSEP Memory v0.3: Personal Remote, Push After Approve, Unpushed Reminder — Product Requirements Document (PRD)
 
-> **Approved 2026-11-29.** The 2026-12-24 revision (`FR-01` second-machine setup by cloning, joining two memories without a push, `--help`, their edge cases, `PR-04`, `PR-15`–`PR-32`) is **pending owner approval**.
+> **Approved 2026-11-29.** The 2026-12-24 revision (`FR-01` second-machine setup by cloning, joining two memories without a push, `--help`, their edge cases, `PR-04`, `PR-15`–`PR-32`) was **approved 2026-12-24**.
 >
 > Builds on `01-core-memory` (`FR-01`, `FR-05`, `FR-06`) and `02-metrics-and-stats` (`FR-06` doctor). Verification scenarios: [acceptance_criteria.md](acceptance_criteria.md) (`PR-` prefix).
 >
@@ -197,3 +197,4 @@ flowchart TD
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | 2026-12-24 | discussion | `FR-01`, §6 rows for linking and `--help`, `PR-04`, `PR-15`–`PR-26` | Claude Opus 5.6 | GPT-6.3 Astra (medium) | done | private |
 | 2026-12-24 | discussion | `FR-01`, the push hold condition in `FR-02`, §5, §6 rows for linking and `--help`, §8, `PR-04`, `PR-15`–`PR-32` | Claude Opus 5.6 | GPT-6.3 Astra (medium) | done | private |
+| 2026-12-24 | approval | the 2026-12-24 revision: `FR-01`, the push hold condition in `FR-02`, §5, §6 rows for linking and `--help`, §8, `PR-04`, `PR-15`–`PR-32` | — | — | approved by owner | — |

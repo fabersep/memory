@@ -2,13 +2,13 @@
 id: feature.personal-remote.acceptance_criteria
 type: acceptance_criteria
 feature: personal-remote
-status: in_review
+status: approved
 last_updated: 2026-12-24
 ---
 
 # FaberSEP Memory v0.3: Personal Remote — Acceptance Criteria (BDD)
 
-> The 2026-12-24 revision (`PR-04`, `PR-15`–`PR-32`) is **pending owner approval**.
+> The 2026-12-24 revision (`PR-04`, `PR-15`–`PR-32`) was **approved 2026-12-24**.
 
 > **Approved 2026-11-29.** Testable contract for [prd.md](prd.md). Scenario IDs use the prefix `PR-`.
 
@@ -21,25 +21,25 @@ last_updated: 2026-12-24
 | `PR-01` | `FR-01` | Happy Path | `remote add` links an empty private remote, pushes and sets upstream | `Passed` |
 | `PR-02` | `FR-01` | Edge Case | `remote add` joins a remote that holds only a README | `Passed` |
 | `PR-03` | `FR-01` | Error Handling | `remote add` refuses a public GitHub repo without `--allow-public` | `Passed` |
-| `PR-04` | `FR-01` | Error Handling | Linking stops when both sides hold a different version of the same file | `Pending` |
-| `PR-15` | `FR-01` | Happy Path | `setup --remote` on a new machine takes over a remote that holds entries | `Pending` partial: PR-15 tests, setup only |
-| `PR-16` | `FR-01` | Error Handling | `--help` on any command prints help and changes nothing | `Pending` partial: PR-16 test, fresh home only |
-| `PR-17` | `FR-01` | Edge Case | A new machine follows a remote whose default branch is not `main` | `Pending` partial: PR-15 default branch master test |
-| `PR-18` | `FR-01` | Edge Case | `setup --remote` without a path links the configured root | `Pending` |
-| `PR-19` | `FR-01` | Error Handling | A folder inside another Git repository is not linked | `Pending` partial: PR-04 surrounding repository tests |
-| `PR-20` | `FR-01` | Error Handling | Linking stops when it would overwrite a file that Git ignores | `Pending` partial: PR-04 ignored file test |
-| `PR-21` | `FR-01` | Error Handling | Linking stops when the remote's branch to follow is unclear | `Pending` |
-| `PR-22` | `FR-01` | Error Handling | Files the user has staged are never committed or pushed by linking | `Pending` |
-| `PR-23` | `FR-01` | Error Handling | A failed first push to an empty remote keeps the link and is reported until it succeeds | `Pending` |
-| `PR-24` | `FR-01` | Edge Case | An interrupted link can be started again | `Pending` |
-| `PR-25` | `FR-01` | Error Handling | A refused link leaves the previous personal root active | `Pending` |
-| `PR-26` | `FR-01` | Error Handling | Linking stops when it cannot tell whether the folder is clean | `Pending` |
-| `PR-27` | `FR-01` | Happy Path | Two memories with unrelated histories are joined without sending anything | `Pending` |
-| `PR-28` | `FR-01` | Edge Case | A joined root is never pushed automatically | `Pending` |
-| `PR-29` | `FR-01` | Error Handling | A repository without memory entries is not linked | `Pending` |
-| `PR-30` | `FR-01` | Happy Path | The user's own push ends the hold | `Pending` |
-| `PR-31` | `FR-01` | Edge Case | The hold stays through interruption, relinking, a config import and a push of another branch | `Pending` |
-| `PR-32` | `FR-01` | Error Handling | A conflict after joining keeps both histories and the hold | `Pending` |
+| `PR-04` | `FR-01` | Error Handling | Linking stops when both sides hold a different version of the same file | `Passed` |
+| `PR-15` | `FR-01` | Happy Path | `setup --remote` on a new machine takes over a remote that holds entries | `Passed` |
+| `PR-16` | `FR-01` | Error Handling | `--help` on any command prints help and changes nothing | `Passed` |
+| `PR-17` | `FR-01` | Edge Case | A new machine follows a remote whose default branch is not `main` | `Passed` |
+| `PR-18` | `FR-01` | Edge Case | `setup --remote` without a path links the configured root | `Passed` |
+| `PR-19` | `FR-01` | Error Handling | A folder inside another Git repository is not linked | `Passed` |
+| `PR-20` | `FR-01` | Error Handling | Linking stops when it would overwrite a file that Git ignores | `Passed` |
+| `PR-21` | `FR-01` | Error Handling | Linking stops when the remote's branch to follow is unclear | `Passed` |
+| `PR-22` | `FR-01` | Error Handling | Files the user has staged are never committed or pushed by linking | `Passed` |
+| `PR-23` | `FR-01` | Error Handling | A failed first push to an empty remote keeps the link and is reported until it succeeds | `Passed` |
+| `PR-24` | `FR-01` | Edge Case | An interrupted link can be started again | `Passed` |
+| `PR-25` | `FR-01` | Error Handling | A refused link leaves the previous personal root active | `Passed` |
+| `PR-26` | `FR-01` | Error Handling | Linking stops when it cannot tell whether the folder is clean | `Passed` |
+| `PR-27` | `FR-01` | Happy Path | Two memories with unrelated histories are joined without sending anything | `Passed` |
+| `PR-28` | `FR-01` | Edge Case | A joined root is never pushed automatically | `Passed` |
+| `PR-29` | `FR-01` | Error Handling | A repository without memory entries is not linked | `Passed` |
+| `PR-30` | `FR-01` | Happy Path | The user's own push ends the hold | `Passed` |
+| `PR-31` | `FR-01` | Edge Case | The hold stays through interruption, relinking, a config import and a push of another branch | `Passed` |
+| `PR-32` | `FR-01` | Error Handling | A conflict after joining keeps both histories and the hold | `Passed` |
 | `PR-05` | `FR-02` | Happy Path | `review` with `ask` on a TTY asks once and pushes on Enter | `Passed` |
 | `PR-06` | `FR-02` | Edge Case | Non-interactive approve with `ask` does not prompt or push and prints the reminder | `Passed` |
 | `PR-07` | `FR-02` | Happy Path | `auto` pushes without asking; `never` neither pushes nor prints | `Passed` |

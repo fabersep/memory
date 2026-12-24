@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
+  gitPullFfOnly,
   allocateFlatBudgets,
   CLOSING_LINE,
   compileGlobalL0,
@@ -672,4 +673,96 @@ test('SPC-148, SPC-149: project-scope zero results hint at active spaces; scope 
   const unscoped = JSON.parse(srv.handleToolCall('memory_search', { query: 'zebra' }).content[0].text);
   assert.equal(unscoped.results.length, 1);
   assert.ok(!unscoped.metadata.warnings.some((w: string) => w.startsWith('scope "project"')));
+});
+
+test('SPC-163, SPC-164, SPC-165: an empty space remote is a known state; a broken space still fails', async () => {
+  const tmp = makeTempDir();
+  const { homeDir, userHome, personalDir } = initDefaultSpace(tmp);
+  commitMarkdownFile(personalDir, 'zebra-rule.md', `---\nsummary: Zebra crossing rule\ntype: rule\n---\n\nZebra body.\n`);
+  const emptyBare = path.join(tmp, 'empty.git');
+  git(['init', '--bare', '-b', 'main', emptyBare]);
+  const clonePath = path.join(tmp, 'acme-clone');
+  git(['clone', '-q', emptyBare, clonePath]);
+
+  const cfg = loadConfig(homeDir);
+  cfg.spaces = [
+    ...(cfg.spaces || []),
+    { uuid: 'u-empty', name: 'acme', path: clonePath, remote: emptyBare, everywhere: true, submitMode: 'auto' },
+  ];
+  saveConfig(cfg, homeDir);
+
+  // SPC-163: doctor says WARN with a one-line hint, no FAIL for the space
+  const doc = runCli(['doctor'], { homeDir, userHome });
+  assert.match(doc.stdout, /\[WARN\] Spaces/);
+  assert.ok(!/\[FAIL\] Spaces/.test(doc.stdout));
+  assert.match(doc.stdout, /Space "acme" remote is empty/);
+  assert.match(doc.stdout, /Push a first commit to that remote/);
+  assert.ok(!/Space "acme".*(missing|not a Git)/.test(doc.stdout));
+
+  // SPC-164: sync and memory_search give no warning about the empty remote
+  const synced = runCli(['sync'], { homeDir, userHome });
+  assert.equal(synced.status, 0, synced.stderr);
+  assert.ok(!/no such ref|acme\]/.test(synced.stdout + synced.stderr));
+  const srv = new FaberMemoryMcpServer({ homeDir, cwd: tmp });
+  srv.startNonBlockingSync();
+  await srv.waitForStartupSyncForTest();
+  const res = JSON.parse(srv.handleToolCall('memory_search', { query: 'zebra' }).content[0].text);
+  assert.equal(res.results.length, 1);
+  assert.ok(!res.metadata.warnings.some((w: string) => /no such ref|acme/.test(w)), JSON.stringify(res.metadata.warnings));
+
+  // The space is read once its remote receives a first commit.
+  const seed = path.join(tmp, 'seed');
+  git(['clone', '-q', emptyBare, seed]);
+  git(['-C', seed, 'config', 'user.name', 'Seed']);
+  git(['-C', seed, 'config', 'user.email', 'seed@example.com']);
+  commitMarkdownFile(seed, 'late.md', `---\nsummary: Late rule\ntype: rule\n---\n\nBody.\n`);
+  git(['-C', seed, 'push', '-q', 'origin', 'HEAD:main']);
+  assert.equal(runCli(['sync'], { homeDir, userHome }).status, 0);
+  assert.ok(fs.existsSync(path.join(clonePath, 'late.md')));
+
+  // SPC-165: a space folder that is not a Git repository still FAILs
+  const cfg2 = loadConfig(homeDir);
+  cfg2.spaces = [
+    ...(cfg2.spaces || []).filter((s) => s.name !== 'acme'),
+    { uuid: 'u-broken', name: 'broken', path: path.join(tmp, 'missing'), everywhere: true, submitMode: 'auto' },
+  ];
+  saveConfig(cfg2, homeDir);
+  const doc2 = runCli(['doctor'], { homeDir, userHome });
+  assert.match(doc2.stdout, /\[FAIL\] Spaces/);
+});
+
+test('SPC-163: a legacy team root with an empty remote is a doctor WARN, not a FAIL', () => {
+  const tmp = makeTempDir();
+  const { homeDir, userHome } = initDefaultSpace(tmp);
+  const emptyBare = path.join(tmp, 'team.git');
+  git(['init', '--bare', '-b', 'main', emptyBare]);
+  const clonePath = path.join(tmp, 'team-clone');
+  git(['clone', '-q', emptyBare, clonePath]);
+  const cfg = loadConfig(homeDir);
+  delete cfg.spaces;
+  cfg.roots.team = { scope: 'team', uuid: 'u-team', path: clonePath, remote: emptyBare } as never;
+  saveConfig(cfg, homeDir);
+  const doc = runCli(['doctor'], { homeDir, userHome });
+  assert.match(doc.stdout, /\[WARN\] Config & Git roots/);
+  assert.match(doc.stdout, /team root remote is empty/);
+  assert.match(doc.stdout, /Push a first commit to the team remote/);
+  assert.ok(!/Space "team" remote is empty/.test(doc.stdout));
+  assert.ok(!/no valid HEAD commit/.test(doc.stdout));
+});
+
+test('SPC-164: an unreachable remote of an empty space is waited for once', async () => {
+  const tmp = makeTempDir();
+  const emptyBare = path.join(tmp, 'empty.git');
+  git(['init', '--bare', '-b', 'main', emptyBare]);
+  const clonePath = path.join(tmp, 'clone');
+  git(['clone', '-q', emptyBare, clonePath]);
+  const countFile = path.join(tmp, 'calls.txt');
+  const slow = path.join(tmp, 'slow-upload-pack.sh');
+  fs.writeFileSync(slow, `#!/bin/sh\necho x >> "${countFile}"\nsleep 3\n`, { mode: 0o755 });
+  git(['-C', clonePath, 'config', 'remote.origin.uploadpack', slow]);
+
+  const res = await gitPullFfOnly(clonePath, 1000);
+  assert.equal(res.ok, false);
+  assert.equal(res.timedOut, true);
+  assert.equal(fs.readFileSync(countFile, 'utf8').trim().split('\n').length, 1);
 });

@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {
+  canonicalProjectId,
   generateUuid,
   getConfigPath,
   getDefaultSpacePath,
@@ -285,7 +286,7 @@ export function normalizeRemoteForIdentity(rawUrl: string): string | null {
   if (scp && !url.includes('://')) {
     const host = scp[1].toLowerCase();
     const repoPath = scp[2].replace(/^\/+/, '').replace(/\/+$/, '').replace(/\.git$/i, '');
-    return `${host}/${repoPath}`;
+    return canonicalProjectId(`${host}/${repoPath}`);
   }
 
   try {
@@ -293,7 +294,7 @@ export function normalizeRemoteForIdentity(rawUrl: string): string | null {
     const host = parsed.host.toLowerCase(); // includes port if non-default
     const repoPath = parsed.pathname.replace(/^\/+/, '').replace(/\/+$/, '').replace(/\.git$/i, '');
     if (!host || !repoPath) return null;
-    return `${host}/${repoPath}`;
+    return canonicalProjectId(`${host}/${repoPath}`);
   } catch {
     return null;
   }
@@ -484,7 +485,7 @@ export function addSpace(
   let defaultBranch = 'main';
   if (remote) {
     // Check remote reachability first (SPC-16)
-    const probe = gitSync(['ls-remote', remote]);
+    const probe = gitSync(['ls-remote', '--', remote]);
     if (!probe.ok) {
       return {
         ok: false,
@@ -502,7 +503,7 @@ export function addSpace(
       messages.push(`Reused existing Git repository at ${folder}.`);
     } else if (remoteHasCommits) {
       fs.mkdirSync(path.dirname(folder), { recursive: true });
-      const cloned = gitSync(['clone', remote, folder]);
+      const cloned = gitSync(['clone', '--', remote, folder]);
       if (!cloned.ok) {
         return {
           ok: false,

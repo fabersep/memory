@@ -3,12 +3,12 @@ id: feature.metrics-and-stats.acceptance_criteria
 type: acceptance_criteria
 feature: metrics-and-stats
 status: verified
-last_updated: 2026-11-27
+last_updated: 2026-12-24
 ---
 
 # FaberSEP Memory v0.2: Metrics, Stats & Doctor — Acceptance Criteria (BDD)
 
-> **Approved 2026-11-27.**
+> **Approved 2026-11-27.** `AC-22d` was **approved 2026-12-24**.
 >
 > **Purpose:** Defines the testable behavioral contract for `@fabersep/memory` v0.2 (`02-metrics-and-stats`) using atomic **GIVEN / WHEN / THEN** scenarios. Serves as the shared verification truth for developers, reviewers, and AI coding agents.
 >
@@ -51,6 +51,7 @@ last_updated: 2026-11-27
 | `AC-22a` | `FR-06` | Edge Case | `faber-memory doctor` reports `WARN` with hints for dirty root, stale L0, stale proposal, and L0 churn and exits 0 | `Passed` |
 | `AC-22b` | `FR-06` | Edge Case | `faber-memory doctor` reports `WARN` and exits 0 on a team-only setup with no personal root | `Passed` |
 | `AC-22c` | `FR-06` | Edge Case | `doctor` warns when an engine instruction file loads a second memory index | `Passed` |
+| `AC-22d` | `FR-06` | Edge Case | `doctor` lists Codex in the wired engines when it is wired | `Passed` |
 | `AC-23a` | `FR-06` | Error Handling | `faber-memory doctor` reports `FAIL` for missing L0 and hygiene violation, exits 1, and modifies nothing on disk | `Passed` |
 | `AC-23b` | `FR-06` | Error Handling | `faber-memory doctor` catches corrupt `config.json`, reports `FAIL`, exits 1, and modifies nothing on disk | `Passed` |
 | `AC-24a` | `FR-06` | Happy Path | `faber-memory doctor --json` outputs structured check results and exits 0 when only warnings exist | `Passed` |
@@ -245,6 +246,11 @@ last_updated: 2026-11-27
 - **GIVEN:** `~/.claude/CLAUDE.md` under `FABER_USER_HOME` holds the managed block and, outside it, `@~/.other-memory/memory/MEMORY.md`; `~/.gemini/GEMINI.md` holds the managed block and, outside it, a line naming `~/.other-memory/memory/MEMORY.md`
 - **WHEN:** the user runs `faber-memory doctor`
 - **THEN:** "Engine wiring" is `WARN`, its details name both extra paths per engine, the hint says to remove them, and neither file changes
+
+#### Scenario AC-22d: `doctor` lists Codex in the wired engines when it is wired
+- **GIVEN:** `FABER_USER_HOME` holds `~/.codex/AGENTS.md` with the managed block and `~/.codex/config.toml` with a `[mcp_servers.faber-memory]` table (or neither, or only one of them)
+- **WHEN:** the user runs `faber-memory doctor`
+- **THEN:** "Engine wiring" details list `codex (L0+MCP)` when both are present, `codex (MCP)` or `codex (L0)` when only one is, and no `codex` entry when neither is; no file changes
 
 #### Scenario AC-23a: Missing L0 and hygiene violation report `FAIL` without modifying disk
 - **GIVEN:** A configured setup whose compiled `MEMORY.md` is missing and whose personal root contains an entry with a secret hygiene violation.

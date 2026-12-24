@@ -92,3 +92,28 @@ test('02/AC-22c: doctor warns when an engine instruction file loads a second mem
   assert.match(check?.hint || '', /Remove the other memory index lines/);
   assert.deepEqual([fs.readFileSync(claudeMd), fs.readFileSync(geminiMd)], before);
 });
+
+test('02/AC-22d: doctor lists Codex in the wired engines only when it is wired', () => {
+  const tmp = makeTempDir('v03-ac22d-');
+  const { homeDir } = personalWithRule(tmp);
+  const userHome = path.join(tmp, 'user');
+  const wiring = () => runDoctor({ homeDir, userHome, cwd: tmp }).checks.find((ch) => ch.id === 'engine-wiring');
+  const wired = () => wiring()?.details.find((d) => d.startsWith('Wired engines:')) ?? '';
+
+  assert.equal(runCli(['init', '--engine', 'claude-code'], { homeDir, userHome }).status, 0);
+  assert.ok(!/codex/.test(wired()), wired());
+
+  assert.equal(runCli(['init', '--engine', 'codex'], { homeDir, userHome }).status, 0);
+  assert.match(wired(), /codex \(L0\+MCP\)/);
+
+  const toml = path.join(userHome, '.codex', 'config.toml');
+  const agents = path.join(userHome, '.codex', 'AGENTS.md');
+  const tomlBefore = fs.readFileSync(toml);
+  fs.writeFileSync(toml, '[other]\nx = 1\n');
+  assert.match(wired(), /codex \(L0\)/);
+  fs.writeFileSync(toml, tomlBefore);
+  fs.writeFileSync(agents, 'no block here\n');
+  assert.match(wired(), /codex \(MCP\)/);
+  assert.deepEqual(fs.readFileSync(toml), tomlBefore);
+  assert.equal(fs.readFileSync(agents, 'utf8'), 'no block here\n');
+});

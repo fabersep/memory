@@ -162,3 +162,4 @@ flowchart TD
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | 2026-12-24 | discussion | whole spec | claude-sonnet-5-5 (medium) | agy / gemini-4-neon-medium | done | private |
 | 2026-12-24 | approval | whole spec | claude-sonnet-5-5 (medium) | — | approved by the two-model discussion; the owner decides at the pull request | private |
+| 2026-12-24 | approval | whole spec, including the default thresholds of `OQ-01` and `OQ-02` | — | — | approved by owner | — |

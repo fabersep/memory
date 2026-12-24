@@ -14,7 +14,7 @@ import { getRemoteUrl, gitCommitFiles, gitSync } from './git.js';
 import { scanHygiene } from './hygiene.js';
 import {
   getAheadInfo,
-  getPushMode,
+  isAutoPushOn,
   getUnpushedReminder,
   isReadOnlyRoot,
   pullRebaseBeforeCommit,
@@ -655,9 +655,8 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
 
         let pushResult: { ok: boolean; message: string } | null = null;
         if (personalCommitted && config.roots.personal && !isReadOnlyRoot(config.roots.personal)) {
-          const mode = getPushMode(config.roots.personal);
           const aheadBefore = getAheadInfo(config.roots.personal.path);
-          if (aheadBefore.hasRemote && aheadBefore.ahead > 0 && mode === 'auto') {
+          if (aheadBefore.hasRemote && aheadBefore.ahead > 0 && isAutoPushOn(config.roots.personal)) {
             pushResult = await pushPersonalRoot(config.roots.personal, homeDir);
           }
         }
@@ -694,7 +693,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           sendJson(res, 400, { error: 'Personal memory root is not configured.' });
           return;
         }
-        const pushRes = await pushPersonalRoot(config.roots.personal, homeDir);
+        const pushRes = await pushPersonalRoot(config.roots.personal, homeDir, { byUser: true });
         const aheadInfo = getAheadInfo(config.roots.personal.path);
         const unpushedReminder = getUnpushedReminder(config, homeDir);
         sendJson(res, pushRes.ok ? 200 : 409, {
@@ -1105,7 +1104,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           gitCommitFiles(root.path, [existing.filePath], `memory: update ${existing.id}`);
           compileGlobalL0(config, { homeDir });
           message = `Updated and committed ${existing.id} to personal memory.`;
-          if (getPushMode(root) === 'auto') {
+          if (isAutoPushOn(root)) {
             const aheadNow = getAheadInfo(root.path);
             if (aheadNow.hasRemote && aheadNow.ahead > 0) {
               pushResult = await pushPersonalRoot(root, homeDir);
@@ -1236,7 +1235,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           }
           compileGlobalL0(config, { homeDir });
           message = `Deleted ${existing.id} from personal memory.`;
-          if (getPushMode(root) === 'auto') {
+          if (isAutoPushOn(root)) {
             const aheadNow = getAheadInfo(root.path);
             if (aheadNow.hasRemote && aheadNow.ahead > 0) {
               pushResult = await pushPersonalRoot(root, homeDir);
@@ -1305,7 +1304,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         }
         let pushResult: { ok: boolean; message: string } | null = null;
         const root = config.roots.personal;
-        if (root && getPushMode(root) === 'auto') {
+        if (root && isAutoPushOn(root)) {
           const aheadNow = getAheadInfo(root.path);
           if (aheadNow.hasRemote && aheadNow.ahead > 0) pushResult = await pushPersonalRoot(root, homeDir);
         }

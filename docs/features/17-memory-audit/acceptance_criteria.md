@@ -41,7 +41,7 @@ last_updated: 2026-12-24
 | `MAU-23` | `FR-04` | Edge Case | Self `superseded_by`, `<id>.md#anchor` links and case differences | `Verified` | `test/v17-memory-audit.test.ts` |
 | `MAU-24` | `FR-06` | Edge Case | Empty `review_at` is absent; `2026-02-30` is invalid | `Verified` | `test/v17-memory-audit.test.ts` |
 | `MAU-25` | `FR-07`, `§6` | Edge Case | More than 2,000 active entries: pair checks are cut and `truncated` is `true` | `Verified` | `test/v17-memory-audit.test.ts` |
-| `MAU-26` | `FR-06` | Compatibility | The web UI save keeps `review_at`; search results do not use it | `Pending` | `partial: test/v17-memory-audit.test.ts` (serialization, approved update, search; the web save path is a one-line pass-through, not run) |
+| `MAU-26` | `FR-06` | Compatibility | The web UI save keeps `review_at`; search results do not use it | `Verified` | `test/v17-memory-audit.test.ts`, `test/v04-web-ui.test.ts` |
 | `MAU-27` | `FR-08` | Edge Case | `doctor` lists at most five due ids, counts the rest and gives the audit hint | `Verified` | `test/v17-memory-audit.test.ts` |
 
 ---

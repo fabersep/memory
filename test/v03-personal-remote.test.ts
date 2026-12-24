@@ -658,6 +658,31 @@ test('PR-25: a refused link leaves the previous personal root active', () => {
   assert.equal(loadConfig(homeDir).roots.personal?.path, personal);
 });
 
+test('PR-25: a read-only host stays read-only when another folder is linked', () => {
+  const tmp = makeTempDir('v03-pr25b-');
+  const bare = seededRemote(tmp);
+  const homeDir = path.join(tmp, 'home');
+  assert.equal(runCli(['setup', '--read-only', bare, path.join(tmp, 'clone')], { homeDir }).status, 0);
+  const before = configText(homeDir);
+  const empty = bareRemote(path.join(tmp, 'empty.git'));
+  const res = runCli(['setup', path.join(tmp, 'other'), '--remote', empty], { homeDir });
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /read-only host/);
+  assert.equal(configText(homeDir), before);
+  assert.equal(refs(empty), '');
+});
+
+test('PR-29: an address that Git would read as an option is refused', () => {
+  const tmp = makeTempDir('v03-pr29b-');
+  const { homeDir, personal } = initPersonal(tmp);
+  const marker = path.join(tmp, 'ran');
+  const res = runCli(['remote', 'add', `-u=touch ${marker}`], { homeDir });
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /is not a Git URL/);
+  assert.equal(git(['-C', personal, 'remote']), '');
+  assert.equal(fs.existsSync(marker), false);
+});
+
 test('PR-26: linking stops when it cannot tell whether the folder is clean', () => {
   const tmp = makeTempDir('v03-pr26-');
   const { homeDir, personal } = initPersonal(tmp);

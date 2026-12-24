@@ -13,6 +13,7 @@ import {
   getHomeDir,
   loadConfig,
   saveConfig,
+  syncLegacyRootsFromSpaces,
 } from './config.js';
 import {
   countRecentDirectSaves,
@@ -254,6 +255,8 @@ function createPersonalRoot(config: UserConfig, personalPath: string): void {
   if (existingIdx >= 0) spaces[existingIdx] = { ...spaces[existingIdx], ...defaultSpace };
   else spaces.unshift(defaultSpace);
   config.spaces = spaces;
+  // The root keeps what the space holds (read-only, push mode) even before the config is saved.
+  syncLegacyRootsFromSpaces(config);
 }
 
 // Notes already in a chosen folder are not active until they are in Git HEAD.

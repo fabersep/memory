@@ -354,8 +354,10 @@ function everHeldFiles(repoDir: string): boolean | null {
   return res.ok ? /[^\0\n]/.test(res.stdout) : null;
 }
 
-// Printed commands are meant to be pasted into a shell.
+// Printed commands are meant to be pasted into a shell. cmd.exe knows only double quotes, which a
+// Windows path cannot contain.
 function shellWord(value: string): string {
+  if (process.platform === 'win32') return `"${value}"`;
   return /^[\p{L}\p{N}._\/:+-]+$/u.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
 }
 
@@ -437,6 +439,7 @@ export async function addPersonalRemote(
   const root = config.roots.personal;
   if (!root) return refuse('Personal memory root is not configured; run faber-memory init first.');
   if (isReadOnlyRoot(root)) return refuse(READ_ONLY_MESSAGE);
+  if (url.startsWith('-')) return refuse(`${url} is not a Git URL.`); // Git would read it as an option.
   const dir = root.path;
   const git = (...args: string[]) => gitSync(['-C', dir, ...args]);
   const blocker = getLinkBlocker(dir);

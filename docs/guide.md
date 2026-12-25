@@ -202,6 +202,14 @@ A rule or preference the agent proposes on its own (for example one you stated i
 
 Shortcuts: `review --approve-all`, `approve <id1> <id2>`, `reject <id>`, `reject --all`. The new L0 applies to new sessions; reviewing at the end of a session keeps the running session's prompt cache intact.
 
+### A long queue: marks and Analyze
+
+The Review page of `faber-memory web` marks proposals that need care, without a model: the same text is already saved, a newer proposal updates the same entry, the entry changed or was retired after the proposal was made, or approving would replace a long text with a much shorter one. **Approve all** leaves marked proposals undecided.
+
+**Analyze** asks a model to label every pending proposal, with a short summary and a reason: **Must** (agents go wrong without it), **Worth** (useful), **Revise** (keep, but not as written; often with a suggested text) or **Drop** (duplicate, outdated or of one-time use). **Apply suggestions** fills in the decisions you have not made yet. Nothing is saved or removed until you press **Commit Batch**.
+
+The **Settings** page picks the client, model and effort for the analysis and for the category tree, and the language of the summaries. **Test** checks the values with one short call. By default the analysis uses the client of the tree with a mid-range model at medium effort.
+
 ### Memories you dictate
 
 When you tell the agent "remember this" (in any language), it passes `source: "user"` and your exact words (`user_quote`) to `memory_propose`. For **personal** memory this skips review:

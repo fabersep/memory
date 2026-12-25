@@ -22,11 +22,13 @@ export const BUILTIN_CLIENTS: readonly ClientDefinition[] = [
     modelFlag: ['--model'],
     // No built-in tools, and no MCP servers from the user's configuration.
     disableToolsArgs: ['--tools', '', '--strict-mcp-config'],
+    effortArgs: ['--effort', '{effort}'],
+    isolateArgs: ['--safe-mode'],
     promptMode: 'stdin',
     outputFormat: 'text',
     models: [
       { id: 'haiku', label: 'Claude Haiku', cheapest: true },
-      { id: 'sonnet', label: 'Claude Sonnet' },
+      { id: 'sonnet', label: 'Claude Sonnet', balanced: true },
       { id: 'opus', label: 'Claude Opus' },
     ],
     builtIn: true,
@@ -43,7 +45,8 @@ export const BUILTIN_CLIENTS: readonly ClientDefinition[] = [
     outputFormat: 'text',
     models: [
       { id: 'gemini-4-hydrogen-medium', label: 'Gemini 4 Hydrogen (Medium)', cheapest: true },
-      { id: 'gemini-4-neon-medium', label: 'Gemini 4 Neon (Medium)' },
+      { id: 'gemini-helium-low', label: 'Gemini Helium (Low)' },
+      { id: 'gemini-4-neon-medium', label: 'Gemini 4 Neon (Medium)', balanced: true },
     ],
     builtIn: true,
   },
@@ -54,11 +57,12 @@ export const BUILTIN_CLIENTS: readonly ClientDefinition[] = [
     args: ['exec', '--skip-git-repo-check'],
     modelFlag: ['-m'],
     disableToolsArgs: ['--sandbox', 'read-only'],
+    effortArgs: ['-c', 'model_reasoning_effort={effort}'],
     promptMode: 'stdin',
     outputFormat: 'text',
     models: [
       { id: 'gpt-6-luna', label: 'GPT-6 Luna', cheapest: true },
-      { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol' },
+      { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol', balanced: true },
     ],
     builtIn: true,
   },
@@ -93,6 +97,12 @@ export function validateClientDefinition(raw: unknown, index?: number): string[]
     errors.push(
       `${prefix} (${String(obj.name || 'unnamed')}) "disableToolsArgs" must be an array of strings.`,
     );
+  }
+  for (const field of ['effortArgs', 'isolateArgs'] as const) {
+    const value = obj[field];
+    if (value !== undefined && (!Array.isArray(value) || value.some((a) => typeof a !== 'string'))) {
+      errors.push(`${prefix} (${String(obj.name || 'unnamed')}) "${field}" must be an array of strings.`);
+    }
   }
   if (obj.promptMode !== undefined && obj.promptMode !== 'stdin' && obj.promptMode !== 'arg') {
     errors.push(`${prefix} (${String(obj.name || 'unnamed')}) "promptMode" must be "stdin" or "arg".`);
@@ -129,6 +139,11 @@ export function getCheapestModel(def: ClientDefinition): string | undefined {
   return marked ? marked.id : def.models[0].id;
 }
 
+/** 18 FR-05: the mid-range model of a client, or its cheapest when none is marked. */
+export function getBalancedModel(def: ClientDefinition): string | undefined {
+  return def.models?.find((m) => m.balanced)?.id ?? getCheapestModel(def);
+}
+
 export function isClientUnrestricted(def: ClientDefinition): boolean {
   if (def.builtIn) return false;
   return !def.disableToolsArgs || def.disableToolsArgs.length === 0;
@@ -143,6 +158,9 @@ export function clientDefinitionHash(def: ClientDefinition): string {
     promptMode: def.promptMode || 'stdin',
     disableToolsArgs: def.disableToolsArgs || [],
     outputFormat: def.outputFormat || 'text',
+    // Only when set, so confirmations given before these fields existed stay valid.
+    ...(def.effortArgs ? { effortArgs: def.effortArgs } : {}),
+    ...(def.isolateArgs ? { isolateArgs: def.isolateArgs } : {}),
   });
   return crypto.createHash('sha256').update(canonical, 'utf8').digest('hex').slice(0, 16);
 }
@@ -206,6 +224,10 @@ export function createCliModelClient(
   def: ClientDefinition,
   options: {
     model?: string;
+    /** 18 FR-05: passed only when the client has an effort setting. */
+    effort?: string;
+    /** 18 FR-06: leave the user's own instruction files out, where the client can. */
+    isolate?: boolean;
     timeoutMs?: number;
     checkHygiene?: HygieneChecker;
     env?: NodeJS.ProcessEnv;
@@ -234,6 +256,13 @@ export function createCliModelClient(
       const args: string[] = [...(def.args || []), ...(def.disableToolsArgs || [])];
       if (model && def.modelFlag && def.modelFlag.length > 0) {
         args.push(...def.modelFlag, model);
+      }
+      if (options.effort && def.effortArgs) {
+        const effort = options.effort;
+        args.push(...def.effortArgs.map((a) => a.replace('{effort}', effort)));
+      }
+      if (options.isolate && def.isolateArgs) {
+        args.push(...def.isolateArgs);
       }
       const promptMode = def.promptMode || 'stdin';
       if (promptMode === 'arg') {

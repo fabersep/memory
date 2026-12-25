@@ -46,6 +46,8 @@ src/
   web.ts          # Loopback-only local HTTP server (review --web / web), token/cookie auth, CSRF/CSP, idle shutdown
   web-assets.ts   # Self-contained HTML/CSS/JS assets for the local web UI (zero runtime deps, zero external CDNs)
   tree.ts         # Memory adapter for category trees (memory-tree.json from HEAD, tree proposals, status/build/update)
+  model-settings.ts # Client, model and effort per job (tree, pending analysis), Settings page values, one-call test (feature 18)
+  proposal-analysis.ts # Fixed checks and optional model labels for pending proposals, background job, saved result (feature 18)
   tree-command.ts # CLI subcommands for `tree`, `config set-tree-*`, and interactive `init` tree questions (feature 10)
   summary-tree/   # Reusable, memory-agnostic summary tree library (types, validation, fingerprints, deterministic rendering, CLI clients, build/update) — imports zero memory modules
   cli.ts          # CLI entrypoint (init, compile, sync, review, web, approve, reject, status, stats, doctor, import, history, restore, tree, serve, config, reset)

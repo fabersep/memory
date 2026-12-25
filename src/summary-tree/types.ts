@@ -85,6 +85,8 @@ export interface KnownModel {
   id: string;
   label?: string;
   cheapest?: boolean;
+  /** 18 FR-05: mid-range model, the default where judgement matters more than price. */
+  balanced?: boolean;
 }
 
 export interface ClientDefinition {
@@ -95,6 +97,10 @@ export interface ClientDefinition {
   modelFlag?: string[];
   promptMode?: 'stdin' | 'arg';
   disableToolsArgs?: string[];
+  /** 18 FR-05: arguments that set the effort; `{effort}` is replaced. Absent when the client has no such setting. */
+  effortArgs?: string[];
+  /** 18 FR-06: arguments that keep the user's own instruction files out of the call. */
+  isolateArgs?: string[];
   outputFormat?: 'text' | 'json-result';
   models?: KnownModel[];
   timeoutMs?: number;

@@ -90,6 +90,15 @@ export interface TreePreferences {
   model?: string;
 }
 
+/** 18 FR-05: model used to analyze pending proposals. Unset fields fall back to defaults. */
+export interface AnalysisPreferences {
+  client?: string;
+  model?: string;
+  effort?: string;
+  /** Language of the summaries and reasons (default English). */
+  language?: string;
+}
+
 export interface RootConfig {
   uuid: string;
   path: string;
@@ -136,6 +145,10 @@ export interface UserConfig {
   treeClient?: string;
   /** Feature 10 FR-15: chosen tree model name. */
   treeModel?: string;
+  /** 18 FR-05: effort for tree calls; unset leaves the client's own default. */
+  treeEffort?: string;
+  /** 18 FR-05: model settings of the pending-proposal analysis. */
+  analysis?: AnalysisPreferences;
   /** Feature 10 FR-07/FR-15: user-defined CLI model clients. */
   treeClients?: ClientDefinition[];
   /** Feature 10 FR-15: per-space auto-update map (fallback to SpaceConfig.treeAutoUpdate). */

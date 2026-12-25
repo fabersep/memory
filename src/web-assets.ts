@@ -52,6 +52,9 @@ export function getWebIndexHtml(): string {
           <button class="tab" data-view="tree" role="tab" aria-selected="false">
             Tree
           </button>
+          <button class="tab" data-view="settings" role="tab" aria-selected="false">
+            Settings
+          </button>
         </nav>
       </div>
       <div class="topbar-right">
@@ -80,6 +83,19 @@ export function getWebIndexHtml(): string {
             <button id="btn-commit-batch" class="btn btn-primary" disabled>Commit Batch</button>
           </div>
         </div>
+        <section id="analysis-bar" class="analysis-bar" aria-label="Analysis of pending proposals">
+          <div class="analysis-text">
+            <strong id="analysis-title">Analyze the queue</strong>
+            <span id="analysis-note" class="kpi-sub"></span>
+            <ul id="analysis-warnings" class="result-lines kpi-sub hidden"></ul>
+          </div>
+          <div class="review-actions">
+            <button id="btn-analysis-settings" class="btn btn-ghost">Settings</button>
+            <button id="btn-analysis-stop" class="btn btn-secondary hidden">Stop</button>
+            <button id="btn-analysis-start" class="btn btn-secondary" disabled>Analyze</button>
+            <button id="btn-analysis-apply" class="btn btn-primary hidden">Apply suggestions</button>
+          </div>
+        </section>
         <div id="commit-result" class="result-card hidden"></div>
         <div id="proposal-list" class="proposal-list"></div>
       </section>
@@ -210,6 +226,37 @@ export function getWebIndexHtml(): string {
             <pre id="tree-preview-output" class="code-preview"></pre>
           </section>
         </div>
+      </section>
+
+      <!-- SETTINGS VIEW (18 FR-05) -->
+      <section id="view-settings" class="view hidden" aria-label="Settings">
+        <form id="settings-form" class="space-form">
+          <div class="spaces-grid settings-grid">
+            <section class="panel" data-job="tree">
+              <div class="panel-header"><h2>Category tree</h2></div>
+              <p class="kpi-sub">Sorts entries into categories. A small, cheap model is enough.</p>
+              <div id="settings-tree" class="space-form"></div>
+            </section>
+            <section class="panel" data-job="analysis">
+              <div class="panel-header"><h2>Analysis of pending proposals</h2></div>
+              <p class="kpi-sub">Judges what is worth saving. A mid-range model gives better labels.</p>
+              <div id="settings-analysis" class="space-form"></div>
+              <label class="field">
+                <span>Language of summaries and reasons</span>
+                <input id="settings-language" class="input" type="text" list="settings-languages" autocomplete="off">
+                <datalist id="settings-languages">
+                  <option value="English"></option><option value="Turkish"></option><option value="German"></option>
+                  <option value="French"></option><option value="Spanish"></option><option value="Portuguese"></option>
+                  <option value="Japanese"></option><option value="Chinese"></option>
+                </datalist>
+                <span class="field-hint">Saved memories keep their own language.</span>
+              </label>
+            </section>
+          </div>
+          <div class="review-actions">
+            <button type="submit" id="btn-settings-save" class="btn btn-primary">Save settings</button>
+          </div>
+        </form>
       </section>
     </main>
   </div>
@@ -524,6 +571,25 @@ kbd {
 .result-lines { margin: 6px 0 0; padding-left: 18px; }
 .result-note { font-size: 12.5px; color: var(--text-muted); margin-top: 8px; }
 
+.analysis-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 16px; margin-bottom: 16px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+}
+.analysis-text { display: flex; flex-direction: column; gap: 2px; min-width: 240px; flex: 1; }
+.label-heading { display: flex; align-items: baseline; gap: 8px; margin: 10px 0 0; font-size: 15px; }
+.label-heading .kpi-sub { font-weight: 400; }
+.analysis-summary { margin: 8px 0 2px; font-size: 15px; font-weight: 600; }
+.analysis-reason { margin: 0 0 8px; color: var(--text-muted); }
+.mark-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; font-size: 12.5px; }
+.pill-must { background: var(--ok-soft); color: var(--ok); }
+.pill-worth { background: var(--accent-soft); color: var(--accent); }
+.pill-revise { background: var(--warn-soft); color: var(--warn); }
+.pill-drop { background: var(--danger-soft); color: var(--danger); }
+.revised-box { margin-top: 10px; }
+.proposal-full { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+.settings-grid { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; }
+
 .proposal-list { display: flex; flex-direction: column; gap: 14px; }
 .proposal-card {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
@@ -731,6 +797,10 @@ export function getWebClientJs(): string {
     searchTimer: null,
     spaces: [],
     projects: [],
+    expanded: new Set(),
+    analysis: null,
+    analysisTimer: null,
+    settings: null,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -837,7 +907,7 @@ export function getWebClientJs(): string {
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-selected', String(active));
     });
-    ['review', 'browse', 'spaces', 'health', 'tree'].forEach((v) => {
+    ['review', 'browse', 'spaces', 'health', 'tree', 'settings'].forEach((v) => {
       const el = $('view-' + v);
       if (el) el.classList.toggle('hidden', v !== view);
     });
@@ -846,6 +916,9 @@ export function getWebClientJs(): string {
     }
     if (view === 'tree') {
       loadTreeView();
+    }
+    if (view === 'settings') {
+      loadSettings().catch((e) => showBanner('danger', e.message));
     }
     if (view === 'spaces') {
       loadSpaces().catch((e) => showBanner('danger', e.message));
@@ -858,7 +931,7 @@ export function getWebClientJs(): string {
   async function loadTreeView(spaceName) {
     try {
       const qs = spaceName ? '?space=' + encodeURIComponent(spaceName) : '';
-      const data = await apiJson('/api/tree' + qs);
+      const data = await apiGet('/api/tree' + qs);
       treeSpace = data.space;
       treeDraft = data.tree;
       const sel = $('tree-space-select');
@@ -872,7 +945,7 @@ export function getWebClientJs(): string {
       renderTreeEditor(data.status?.staleSlugs || []);
       updateTreePreview();
     } catch (err) {
-      showBanner('err', err.message || 'Failed to load category tree.');
+      showBanner('danger', err.message || 'Failed to load category tree.');
     }
   }
 
@@ -937,10 +1010,10 @@ export function getWebClientJs(): string {
     if (saveBtn) {
       saveBtn.onclick = async () => {
         try {
-          const res = await apiJson('/api/tree/save', { method: 'POST', body: JSON.stringify({ space: treeSpace, tree: treeDraft }) });
+          const res = await apiPost('/api/tree/save', { space: treeSpace, tree: treeDraft });
           showBanner('ok', 'Saved tree proposal ' + res.proposal.id + '.');
         } catch (err) {
-          showBanner('err', err.message || 'Failed to save tree proposal.');
+          showBanner('danger', err.message || 'Failed to save tree proposal.');
         }
       };
     }
@@ -949,7 +1022,7 @@ export function getWebClientJs(): string {
   async function updateTreePreview() {
     if (!treeDraft) return;
     try {
-      const res = await apiJson('/api/tree/preview', { method: 'POST', body: JSON.stringify({ space: treeSpace, tree: treeDraft }) });
+      const res = await apiPost('/api/tree/preview', { space: treeSpace, tree: treeDraft });
       const pill = $('tree-size-pill');
       if (pill) pill.textContent = '~' + res.estimatedTokens + ' / ' + res.treeBudget + ' tokens';
       const pre = $('tree-preview-output');
@@ -1171,9 +1244,281 @@ export function getWebClientJs(): string {
     $('btn-approve-all').disabled = state.readOnly || state.proposals.length === 0;
   }
 
+  // ---------- 18: analysis of the queue ----------
+
+  const LABELS = [
+    ['must', 'Must', 'agents go wrong without it'],
+    ['worth', 'Worth', 'useful, nothing breaks without it'],
+    ['revise', 'Revise', 'keep, but not as written'],
+    ['drop', 'Drop', 'duplicate, outdated or of one-time use'],
+  ];
+
+  function labelRank(p) {
+    const i = LABELS.findIndex((l) => p.analysis && l[0] === p.analysis.label);
+    return i === -1 ? LABELS.length : i;
+  }
+
+  function hasLabels() {
+    return state.proposals.some((p) => p.analysis);
+  }
+
+  function marksHtml(p) {
+    return (p.checks || []).map((c) => '<div class="alert alert-warn">' + escapeHtml(c.message) + '</div>').join('');
+  }
+
+  function analysisHtml(p, disabledAttr) {
+    const a = p.analysis;
+    if (!a) return '';
+    const label = LABELS[labelRank(p)];
+    const related = a.related.length
+      ? '<div class="mark-row"><span class="kpi-sub">Related:</span>' +
+          a.related.map((r) => '<span class="pill pill-muted">' + escapeHtml(r) + '</span>').join('') + '</div>'
+      : '';
+    const revised = a.revised
+      ? '<div class="compare-box revised-box">' +
+          '<div class="compare-label">Suggested text</div>' +
+          '<div class="proposal-summary">' + escapeHtml(a.revised.summary) + '</div>' +
+          (state.expanded.has(p.id) ? '<div class="md-body">' + renderMarkdown(a.revised.body) + '</div>' : '') +
+          '<div class="mark-row"><button class="btn btn-secondary" data-act="use-revised"' + disabledAttr + '>Use this version</button>' +
+          '<span class="kpi-sub">Changes the pending text only. You still approve it.</span></div>' +
+        '</div>'
+      : '';
+    return '<p class="analysis-summary"><span class="pill pill-' + label[0] + '">' + label[1] + '</span> ' + escapeHtml(a.summary) + '</p>' +
+      '<p class="analysis-reason">' + escapeHtml(a.reason) + '</p>' + related + revised;
+  }
+
+  function groupHeadingHtml(p, idx) {
+    if (!hasLabels()) return '';
+    const rank = labelRank(p);
+    if (idx > 0 && labelRank(state.proposals[idx - 1]) === rank) return '';
+    const n = state.proposals.filter((x) => labelRank(x) === rank).length;
+    const label = LABELS[rank] || ['', 'Not analyzed', 'new or changed since the last analysis'];
+    return '<h2 class="label-heading">' + label[1] + ' (' + n + ') <span class="kpi-sub">' + label[2] + '</span></h2>';
+  }
+
+  function openSuggestions() {
+    return state.proposals.filter((p) => p.suggested && !state.decisions.has(p.id));
+  }
+
+  function renderAnalysisBar() {
+    const info = state.analysis;
+    if (!info) return;
+    const running = info.job.status === 'running';
+    const plan = info.plan;
+    $('btn-analysis-start').classList.toggle('hidden', running);
+    $('btn-analysis-stop').classList.toggle('hidden', !running);
+    $('btn-analysis-start').disabled = state.readOnly || !plan || !plan.ready;
+    $('btn-analysis-start').textContent = hasLabels() ? 'Analyze again' : 'Analyze';
+    $('btn-analysis-apply').classList.toggle('hidden', running || state.readOnly || openSuggestions().length === 0);
+
+    let title = 'Analyze the queue';
+    let note = '';
+    if (running) {
+      title = 'Analyzing ' + info.job.total + ' proposals';
+      note = info.job.done + ' done. This can take a few minutes; you can go on reviewing.';
+    } else {
+      if (hasLabels()) {
+        title = LABELS.map((l, i) => state.proposals.filter((p) => labelRank(p) === i).length + ' ' + l[1]).join(', ');
+      }
+      if (plan && plan.ready) {
+        note = 'Analyze sends ' + plan.proposals + ' proposals and ' + plan.entries + ' saved entries (about ' +
+          plan.estimatedTokens.toLocaleString('en-US') + ' tokens) to ' + plan.client +
+          (plan.model ? ', ' + plan.model : '') + (plan.effort ? ', ' + plan.effort + ' effort' : '') + '.';
+      } else if (plan) {
+        note = plan.problem || '';
+      }
+      if (info.job.status === 'failed') note = 'The last analysis did not finish: ' + info.job.error + ' ' + note;
+    }
+    $('analysis-title').textContent = title;
+    $('analysis-note').textContent = note;
+    const warnings = !running && hasLabels() && info.last ? info.last.warnings : [];
+    $('analysis-warnings').classList.toggle('hidden', warnings.length === 0);
+    $('analysis-warnings').innerHTML = warnings.map((w) => '<li>' + escapeHtml(w) + '</li>').join('');
+  }
+
+  async function loadAnalysis() {
+    clearTimeout(state.analysisTimer);
+    const wasRunning = state.analysis && state.analysis.job.status === 'running';
+    state.analysis = await apiGet('/api/analysis');
+    if (state.analysis.job.status === 'running') {
+      state.analysisTimer = setTimeout(() => {
+        loadAnalysis().catch((e) => showBanner('danger', e.message));
+      }, 2000);
+    } else if (wasRunning) {
+      await loadProposals();
+    }
+    renderAnalysisBar();
+  }
+
+  async function analysisAction(action) {
+    try {
+      await apiPost('/api/analysis/' + action, {});
+    } catch (err) {
+      showBanner('danger', err.message);
+    }
+    await loadAnalysis().catch((e) => showBanner('danger', e.message));
+  }
+
+  function applySuggestions() {
+    if (state.readOnly) return;
+    const open = openSuggestions();
+    for (const p of open) state.decisions.set(p.id, p.suggested);
+    renderProposals();
+    showBanner('ok', 'Set ' + open.length + ' suggested decisions. Nothing is saved until you commit the batch.');
+  }
+
+  async function useRevised(id) {
+    const p = state.proposals.find((x) => x.id === id);
+    if (!p || !p.analysis || !p.analysis.revised || state.readOnly) return;
+    try {
+      await apiPost('/api/proposals/' + encodeURIComponent(id) + '/edit', p.analysis.revised);
+      state.decisions.delete(id);
+      state.expanded.add(id);
+      await loadProposals();
+      showBanner('ok', 'The pending text was replaced. Read it below and approve it if it is right.');
+    } catch (err) {
+      showBanner('danger', err.message);
+    }
+  }
+
+  // ---------- 18 FR-05: settings ----------
+
+  const OTHER_MODEL = '?other';
+
+  function modelsNote(client) {
+    if (client.modelsState === 'loading') return 'Asking ' + client.label + ' for its models…';
+    if (client.modelsState === 'live') return 'Models listed by ' + client.label + '.';
+    if (client.modelsState === 'failed') return client.label + ' did not list its models; these are the known ones.';
+    return client.installed ? 'Known models. ' + client.label + ' has no command that lists them.' : 'Known models.';
+  }
+
+  // Each client is asked once per opening of the page; the known models show until it answers.
+  async function loadClientModels(name) {
+    const client = state.settings.clients.find((c) => c.name === name);
+    if (!client || !client.listsModels || client.modelsState) return;
+    client.modelsState = 'loading';
+    try {
+      const res = await apiGet('/api/settings/models?client=' + encodeURIComponent(name));
+      client.models = res.models;
+      client.modelsState = res.live ? 'live' : 'failed';
+    } catch {
+      client.modelsState = 'failed';
+    }
+    for (const job of ['tree', 'analysis']) {
+      // A name being typed is not redrawn.
+      if (state.settings[job].client === name && !state.settings[job].custom) renderSettingsJob(job);
+    }
+  }
+
+  function settingsFields(job) {
+    const s = state.settings;
+    const cur = s[job];
+    const client = s.clients.find((c) => c.name === cur.client);
+    const models = client ? client.models : [];
+    const opt = (value, text, selected) =>
+      '<option value="' + escapeHtml(value) + '"' + (selected ? ' selected' : '') + '>' + escapeHtml(text) + '</option>';
+    let html = '<label class="field"><span>Client</span><select class="select" data-field="client">' +
+      s.clients.map((c) => opt(c.name, c.label + (c.installed ? '' : ' (not installed)'), c.name === cur.client)).join('') +
+      opt('none', 'None (no model)', cur.client === 'none') + '</select></label>';
+    if (client) {
+      html += '<label class="field"><span>Model</span>' +
+        (cur.custom
+          ? '<input class="input" data-field="model" type="text" autocomplete="off" placeholder="Model name" value="' + escapeHtml(cur.model) + '">' +
+            '<button type="button" class="btn btn-ghost" data-pick="' + job + '">Pick from the list</button>'
+          : '<select class="select" data-field="model">' +
+              (cur.model && !models.some((m) => m.id === cur.model) ? opt(cur.model, cur.model + (client.modelsState === 'live' ? ' (not in the list)' : ''), true) : '') +
+              models.map((m) => opt(m.id, m.label, m.id === cur.model)).join('') +
+              opt(OTHER_MODEL, 'Another model name…', false) + '</select>') +
+        '<span class="field-hint">' + escapeHtml(modelsNote(client)) + '</span></label>';
+      if (client.supportsEffort) {
+        html += '<label class="field"><span>Effort</span><select class="select" data-field="effort">' +
+          (job === 'tree' ? opt('', 'Client default', !cur.effort) : '') +
+          s.efforts.map((e) => opt(e, e, e === cur.effort)).join('') + '</select>' +
+          '<span class="field-hint">Higher effort is slower and uses more of your quota.</span></label>';
+      }
+      html += '<div class="mark-row"><button type="button" class="btn btn-secondary" data-test="' + job + '">Test</button>' +
+        '<span class="kpi-sub" id="test-' + job + '" role="status"></span></div>';
+    }
+    return html;
+  }
+
+  function renderSettingsJob(job) {
+    const box = $('settings-' + job);
+    box.innerHTML = settingsFields(job);
+    box.querySelectorAll('[data-field]').forEach((el) => {
+      el.disabled = state.readOnly;
+      el.addEventListener('change', () => {
+        const cur = state.settings[job];
+        if (el.value === OTHER_MODEL) {
+          cur.custom = true;
+          renderSettingsJob(job);
+          box.querySelector('[data-field=model]').focus();
+          return;
+        }
+        cur[el.dataset.field] = el.value.trim();
+        if (el.dataset.field !== 'client') return;
+        cur.custom = false;
+        const client = state.settings.clients.find((c) => c.name === el.value);
+        cur.model = client && client.defaults ? client.defaults[job] || '' : '';
+        renderSettingsJob(job);
+      });
+    });
+    const pick = box.querySelector('[data-pick]');
+    if (pick) {
+      pick.addEventListener('click', () => {
+        state.settings[job].custom = false;
+        renderSettingsJob(job);
+      });
+    }
+    const test = box.querySelector('[data-test]');
+    if (test) {
+      test.disabled = state.readOnly;
+      test.addEventListener('click', () => testSettings(job, test));
+    }
+    loadClientModels(state.settings[job].client);
+  }
+
+  async function loadSettings() {
+    state.settings = await apiGet('/api/settings');
+    renderSettingsJob('tree');
+    renderSettingsJob('analysis');
+    $('settings-language').value = state.settings.analysis.language;
+    $('settings-language').disabled = state.readOnly;
+    $('btn-settings-save').disabled = state.readOnly;
+  }
+
+  async function testSettings(job, btn) {
+    btn.disabled = true;
+    $('test-' + job).textContent = 'Asking the model…';
+    let message;
+    try {
+      const res = await apiPost('/api/settings/test', state.settings[job]);
+      message = (res.ok ? 'Works. ' : 'Failed: ') + res.message;
+    } catch (err) {
+      message = 'Failed: ' + err.message;
+    }
+    btn.disabled = false;
+    const el = $('test-' + job);
+    if (el) el.textContent = message;
+  }
+
+  async function saveSettings(ev) {
+    ev.preventDefault();
+    try {
+      state.settings.analysis.language = $('settings-language').value.trim();
+      await apiPost('/api/settings', { tree: state.settings.tree, analysis: state.settings.analysis });
+      await loadSettings();
+      await loadAnalysis();
+      showBanner('ok', 'Settings saved.');
+    } catch (err) {
+      showBanner('danger', err.message);
+    }
+  }
+
   function renderProposals() {
     $('tab-review-count').textContent = String(state.proposals.length);
     updateReviewCounts();
+    renderAnalysisBar();
 
     const container = $('proposal-list');
     if (state.proposals.length === 0) {
@@ -1195,6 +1540,7 @@ export function getWebClientJs(): string {
     container.innerHTML = state.proposals.map((p, idx) => {
       const decision = state.decisions.get(p.id) || 'skip';
       const focused = idx === state.focusedIndex ? ' focused' : '';
+      const open = !p.analysis || state.expanded.has(p.id);
       const disabledAttr = state.readOnly ? ' disabled' : '';
       const tagsHtml = (p.tags || []).map((t) => '<span class="pill pill-muted">#' + escapeHtml(t) + '</span>').join('');
       const reasonHtml = p.forceNew && p.reason
@@ -1236,6 +1582,7 @@ export function getWebClientJs(): string {
       }
 
       return (
+        groupHeadingHtml(p, idx) +
         '<article class="proposal-card decision-' + decision + focused + '" data-id="' + escapeHtml(p.id) + '" data-index="' + idx + '">' +
           '<div class="proposal-head">' +
             '<div class="proposal-meta">' +
@@ -1253,12 +1600,19 @@ export function getWebClientJs(): string {
               '<button class="btn btn-skip' + (decision === 'skip' ? ' selected' : '') + '" data-act="skip"' + disabledAttr + '>Skip</button>' +
             '</div>' +
           '</div>' +
-          '<div class="proposal-summary">' + escapeHtml(p.summary) + '</div>' +
-          targetHtml +
+          analysisHtml(p, disabledAttr) +
+          marksHtml(p) +
           userHtml +
-          reasonHtml +
           errHtml +
-          bodyHtml +
+          (p.analysis
+            ? '<button class="btn btn-ghost" data-act="toggle" aria-expanded="' + open + '">' + (open ? 'Hide full text' : 'Show full text') + '</button>'
+            : '') +
+          (open
+            ? '<div class="' + (p.analysis ? 'proposal-full' : '') + '">' +
+                '<div class="proposal-summary">' + escapeHtml(p.summary) + '</div>' +
+                targetHtml + reasonHtml + bodyHtml +
+              '</div>'
+            : '') +
         '</article>'
       );
     }).join('');
@@ -1274,6 +1628,11 @@ export function getWebClientJs(): string {
         const act = btn.dataset.act;
         if (act === 'edit') {
           openProposalEditModal(id);
+        } else if (act === 'toggle') {
+          if (!state.expanded.delete(id)) state.expanded.add(id);
+          renderProposals();
+        } else if (act === 'use-revised') {
+          useRevised(id);
         } else {
           state.decisions.set(id, act);
           renderProposals();
@@ -1374,7 +1733,7 @@ export function getWebClientJs(): string {
           state.proposals[idx] = { ...state.proposals[idx], ...res.proposal };
         }
         closeEditModal();
-        renderProposals();
+        await loadProposals();
         showBanner('ok', 'Proposal updated.');
       } else {
         payload.status = $('edit-status').value;
@@ -1499,7 +1858,8 @@ export function getWebClientJs(): string {
 
   async function loadProposals() {
     const data = await apiGet('/api/proposals');
-    state.proposals = data.proposals || [];
+    // Stable sort: inside a label the queue order stays.
+    state.proposals = (data.proposals || []).sort((a, b) => labelRank(a) - labelRank(b));
     state.awaitingCommit = data.awaitingCommit || [];
     const validIds = new Set(state.proposals.map((p) => p.id));
     for (const key of [...state.decisions.keys()]) {
@@ -1725,7 +2085,7 @@ export function getWebClientJs(): string {
   async function loadAll() {
     await loadHealth();
     await loadSpaces().catch((e) => showBanner('warn', 'Spaces: ' + e.message));
-    await Promise.all([loadProposals(), loadMemories()]);
+    await Promise.all([loadProposals(), loadMemories(), loadAnalysis()]);
   }
 
   function setupEvents() {
@@ -1751,9 +2111,20 @@ export function getWebClientJs(): string {
     });
     $('btn-approve-all').addEventListener('click', () => {
       if (state.readOnly) return;
-      for (const p of state.proposals) state.decisions.set(p.id, 'approve');
+      const marked = state.proposals.filter((p) => (p.checks || []).length > 0);
+      for (const p of state.proposals) {
+        if (!marked.includes(p)) state.decisions.set(p.id, 'approve');
+      }
       renderProposals();
+      if (marked.length > 0) {
+        showBanner('warn', marked.length + ' proposal(s) with a warning were left undecided. Look at them one by one.');
+      }
     });
+    $('btn-analysis-start').addEventListener('click', () => analysisAction('start'));
+    $('btn-analysis-stop').addEventListener('click', () => analysisAction('stop'));
+    $('btn-analysis-apply').addEventListener('click', applySuggestions);
+    $('btn-analysis-settings').addEventListener('click', () => setView('settings'));
+    $('settings-form').addEventListener('submit', saveSettings);
     $('btn-commit-batch').addEventListener('click', commitBatch);
     $('btn-edit-close').addEventListener('click', closeEditModal);
     $('btn-edit-cancel').addEventListener('click', closeEditModal);

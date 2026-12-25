@@ -40,4 +40,5 @@ last_updated: 2026-12-24
 - [03-personal-remote](features/03-personal-remote/prd.md) — Personal Git remote linking, push-after-approve, unpushed reminders, and read-only host mode v0.3 (`FR-01`–`FR-05`, 33 BDD scenarios).
 - [04-web-ui](features/04-web-ui/prd.md) — Optional loopback-only local web UI (`review --web` / `web`) for proposal review, active memory browsing/search, and health summary v0.4 (`FR-01`–`FR-07`, 20 BDD scenarios).
 - [10-category-tree-index](features/10-category-tree-index/prd.md) — Category tree index keeping every listed entry reachable from the startup index at any store size, backed by a reusable summary tree library.
+- [18-pending-review-analysis](features/18-pending-review-analysis/prd.md) — Marks and optional model labels for pending proposals in the web review view, and a Settings page for the model of each job.
 - [11-spaces](features/11-spaces/prd.md) — Named spaces (default space plus named spaces enabled everywhere or per project), project indexes, move, and portable settings export/import.

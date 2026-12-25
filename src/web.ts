@@ -26,12 +26,23 @@ import {
   approveTreeProposal,
   CACHE_GUIDANCE_NOTE,
   findProposalById,
+  listAllProposals,
   reconcileAwaitingCommitProposals,
   rejectProposal,
   rejectTreeProposal,
   retargetProposal,
   saveProposal,
 } from './proposals.js';
+import { applyModelSettings, getModelSettings, listClientModels, parseJobModelInput, testModel } from './model-settings.js';
+import {
+  AnalysisJob,
+  checkProposals,
+  loadAnalysis,
+  loadReviewContext,
+  planAnalysis,
+  currentItem,
+  suggestDecision,
+} from './proposal-analysis.js';
 import {
   CATEGORY_ID_PREFIX,
   entriesToTreeItems,
@@ -372,6 +383,9 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
     resolveClose = resolve;
   });
 
+  const analysisJob = new AnalysisJob();
+  const stopModelCalls = new AbortController();
+
   const clearIdleTimer = () => {
     if (idleTimer) {
       clearTimeout(idleTimer);
@@ -383,6 +397,8 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
     if (closed) return Promise.resolve();
     closed = true;
     clearIdleTimer();
+    analysisJob.stop();
+    stopModelCalls.abort();
     return new Promise<void>((resolve) => {
       server.close(() => {
         resolveClose(reason);
@@ -520,11 +536,20 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         for (const e of loaded.allEntries) {
           entryMap.set(`${e.scope}:${e.id}`, e);
         }
+        const checks = checkProposals(config, reviewable, loadReviewContext(config, reviewable));
+        const analysis = loadAnalysis(homeDir);
+        const labels = new Map(analysis?.items.map((i) => [i.id, i]));
         const enriched = reviewable.map((p) => {
+          const item = labels.get(p.id);
+          const freshItem = item ? currentItem(item, p) : null;
+          const marks = checks.get(p.id) || [];
           const targetId = p.targetId || (p.action !== 'create' ? p.entryId : undefined);
           const current = targetId ? entryMap.get(`${p.scope}:${targetId}`) : undefined;
           return {
             ...p,
+            checks: marks,
+            analysis: freshItem,
+            suggested: suggestDecision(p, marks, freshItem?.label),
             currentEntry: current
               ? {
                   id: current.id,
@@ -539,6 +564,85 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           };
         });
         sendJson(res, 200, { proposals: enriched, awaitingCommit });
+        return;
+      }
+
+      // GET /api/analysis (18 FR-02): job state, what a run would send, and the last result's facts
+      if (method === 'GET' && pathname === '/api/analysis') {
+        const job = analysisJob.getState();
+        const last = loadAnalysis(homeDir);
+        const reviewable = listAllProposals(homeDir).filter((p) => p.status !== 'awaiting_commit');
+        sendJson(res, 200, {
+          job,
+          // While one runs the page only polls the state; the plan is not needed then.
+          plan: job.status === 'running' ? null : planAnalysis(loadConfig(homeDir), reviewable),
+          last: last
+            ? { finishedAt: last.finishedAt, client: last.client, model: last.model || null, warnings: last.warnings }
+            : null,
+        });
+        return;
+      }
+
+      // POST /api/analysis/start and /api/analysis/stop (18 FR-02)
+      if (method === 'POST' && (pathname === '/api/analysis/start' || pathname === '/api/analysis/stop')) {
+        const ro = effectiveReadOnly();
+        if (ro.readOnly) {
+          sendJson(res, 403, { error: ro.reason });
+          return;
+        }
+        if (pathname === '/api/analysis/stop') {
+          analysisJob.stop();
+          sendJson(res, 200, { ok: true });
+          return;
+        }
+        const config = loadConfig(homeDir);
+        const reviewable = listAllProposals(homeDir).filter((p) => p.status !== 'awaiting_commit');
+        const plan = planAnalysis(config, reviewable);
+        if (!plan.ready) {
+          sendJson(res, 400, { error: plan.problem });
+          return;
+        }
+        if (!analysisJob.start(config, reviewable, homeDir)) {
+          sendJson(res, 409, { error: 'An analysis is already running.' });
+          return;
+        }
+        sendJson(res, 202, { ok: true, job: analysisJob.getState() });
+        return;
+      }
+
+      // GET /api/settings (18 FR-05)
+      if (method === 'GET' && pathname === '/api/settings') {
+        sendJson(res, 200, getModelSettings(loadConfig(homeDir)));
+        return;
+      }
+
+      // GET /api/settings/models?client=<name> (18 FR-05)
+      if (method === 'GET' && pathname === '/api/settings/models') {
+        const name = url.searchParams.get('client') || '';
+        sendJson(res, 200, await listClientModels(loadConfig(homeDir), name, { signal: stopModelCalls.signal }));
+        return;
+      }
+
+      // POST /api/settings and /api/settings/test (18 FR-05)
+      if (method === 'POST' && (pathname === '/api/settings' || pathname === '/api/settings/test')) {
+        const ro = effectiveReadOnly();
+        if (ro.readOnly) {
+          sendJson(res, 403, { error: ro.reason });
+          return;
+        }
+        const body = await readJsonBody(req);
+        const config = loadConfig(homeDir);
+        if (pathname === '/api/settings/test') {
+          sendJson(res, 200, await testModel(config, parseJobModelInput(body), { signal: stopModelCalls.signal }));
+          return;
+        }
+        const errors = applyModelSettings(config, body);
+        if (errors.length > 0) {
+          sendJson(res, 400, { error: errors.join(' ') });
+          return;
+        }
+        saveConfig(config, homeDir);
+        sendJson(res, 200, { ok: true, settings: getModelSettings(config) });
         return;
       }
 

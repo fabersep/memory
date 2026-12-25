@@ -791,6 +791,7 @@ export function createModelClientFromConfig(
   }
   const client = createCliModelClient(resolved.activeDef, {
     model: resolved.activeModel,
+    effort: config.treeEffort,
     timeoutMs: options.timeoutMs,
     checkHygiene: makeMemoryHygieneChecker(),
   });

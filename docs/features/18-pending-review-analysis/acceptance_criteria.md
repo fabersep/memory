@@ -50,6 +50,9 @@ Tests are in `test/v19-pending-analysis.test.ts` and carry the scenario id in th
 | `PRA-30` | `FR-03` | Apply suggestions | `Verified` | manual run in a browser on a queue of 31 proposals, 2026-12-25 |
 | `PRA-31` | `FR-04` | Use this version | `Verified` | manual run in a browser on a queue of 31 proposals, 2026-12-25 |
 | `PRA-32` | `FR-03` | Approve all | `Verified` | manual run in a browser on a queue of 31 proposals, 2026-12-25 |
+| `PRA-33` | `FR-05` | Live model list | `Verified` | test `PRA-33, PRA-34` |
+| `PRA-34` | `FR-05` | No live list | `Verified` | test `PRA-33, PRA-34` |
+| `PRA-35` | `FR-05` | Client not installed | `Verified` | test `PRA-35` |
 
 ---
 
@@ -214,3 +217,18 @@ Tests are in `test/v19-pending-analysis.test.ts` and carry the scenario id in th
 - **GIVEN:** a queue in which some proposals carry marks
 - **WHEN:** the user approves all
 - **THEN:** the marked ones stay undecided and the page says how many
+
+#### Scenario PRA-33: Live model list
+- **GIVEN:** an installed client that can list its models
+- **WHEN:** its models are asked for
+- **THEN:** the models it lists are offered, without those it marks as hidden
+
+#### Scenario PRA-34: No live list
+- **GIVEN:** a client that fails, does not answer in time, or has no command for it
+- **WHEN:** its models are asked for
+- **THEN:** the known models are offered and marked as not listed by the client
+
+#### Scenario PRA-35: Client not installed
+- **GIVEN:** a saved client and model, and the client is no longer installed
+- **WHEN:** the settings are shown
+- **THEN:** the saved model is still shown

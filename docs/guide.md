@@ -208,7 +208,7 @@ The Review page of `faber-memory web` marks proposals that need care, without a 
 
 **Analyze** asks a model to label every pending proposal, with a short summary and a reason: **Must** (agents go wrong without it), **Worth** (useful), **Revise** (keep, but not as written; often with a suggested text) or **Drop** (duplicate, outdated or of one-time use). **Apply suggestions** fills in the decisions you have not made yet. Nothing is saved or removed until you press **Commit Batch**.
 
-The **Settings** page picks the client, model and effort for the analysis and for the category tree, and the language of the summaries. **Test** checks the values with one short call. By default the analysis uses the client of the tree with a mid-range model at medium effort.
+The **Settings** page picks the client, model and effort for the analysis and for the category tree, and the language of the summaries. Antigravity and Codex are asked for their current models; for other clients the page offers known names. **Test** checks the values with one short call. By default the analysis uses the client of the tree with a mid-range model at medium effort.
 
 ### Memories you dictate
 

@@ -1383,6 +1383,33 @@ export function getWebClientJs(): string {
 
   // ---------- 18 FR-05: settings ----------
 
+  const OTHER_MODEL = '?other';
+
+  function modelsNote(client) {
+    if (client.modelsState === 'loading') return 'Asking ' + client.label + ' for its models…';
+    if (client.modelsState === 'live') return 'Models listed by ' + client.label + '.';
+    if (client.modelsState === 'failed') return client.label + ' did not list its models; these are the known ones.';
+    return client.installed ? 'Known models. ' + client.label + ' has no command that lists them.' : 'Known models.';
+  }
+
+  // Each client is asked once per opening of the page; the known models show until it answers.
+  async function loadClientModels(name) {
+    const client = state.settings.clients.find((c) => c.name === name);
+    if (!client || !client.listsModels || client.modelsState) return;
+    client.modelsState = 'loading';
+    try {
+      const res = await apiGet('/api/settings/models?client=' + encodeURIComponent(name));
+      client.models = res.models;
+      client.modelsState = res.live ? 'live' : 'failed';
+    } catch {
+      client.modelsState = 'failed';
+    }
+    for (const job of ['tree', 'analysis']) {
+      // A name being typed is not redrawn.
+      if (state.settings[job].client === name && !state.settings[job].custom) renderSettingsJob(job);
+    }
+  }
+
   function settingsFields(job) {
     const s = state.settings;
     const cur = s[job];
@@ -1395,9 +1422,14 @@ export function getWebClientJs(): string {
       opt('none', 'None (no model)', cur.client === 'none') + '</select></label>';
     if (client) {
       html += '<label class="field"><span>Model</span>' +
-        '<input class="input" data-field="model" type="text" autocomplete="off" list="models-' + job + '" value="' + escapeHtml(cur.model) + '">' +
-        '<datalist id="models-' + job + '">' + models.map((m) => opt(m.id, m.label, false)).join('') + '</datalist>' +
-        '<span class="field-hint">Known: ' + escapeHtml(models.map((m) => m.id).join(', ') || 'none') + '. Any other model name works too.</span></label>';
+        (cur.custom
+          ? '<input class="input" data-field="model" type="text" autocomplete="off" placeholder="Model name" value="' + escapeHtml(cur.model) + '">' +
+            '<button type="button" class="btn btn-ghost" data-pick="' + job + '">Pick from the list</button>'
+          : '<select class="select" data-field="model">' +
+              (cur.model && !models.some((m) => m.id === cur.model) ? opt(cur.model, cur.model + (client.modelsState === 'live' ? ' (not in the list)' : ''), true) : '') +
+              models.map((m) => opt(m.id, m.label, m.id === cur.model)).join('') +
+              opt(OTHER_MODEL, 'Another model name…', false) + '</select>') +
+        '<span class="field-hint">' + escapeHtml(modelsNote(client)) + '</span></label>';
       if (client.supportsEffort) {
         html += '<label class="field"><span>Effort</span><select class="select" data-field="effort">' +
           (job === 'tree' ? opt('', 'Client default', !cur.effort) : '') +
@@ -1417,18 +1449,33 @@ export function getWebClientJs(): string {
       el.disabled = state.readOnly;
       el.addEventListener('change', () => {
         const cur = state.settings[job];
+        if (el.value === OTHER_MODEL) {
+          cur.custom = true;
+          renderSettingsJob(job);
+          box.querySelector('[data-field=model]').focus();
+          return;
+        }
         cur[el.dataset.field] = el.value.trim();
         if (el.dataset.field !== 'client') return;
+        cur.custom = false;
         const client = state.settings.clients.find((c) => c.name === el.value);
         cur.model = client && client.defaults ? client.defaults[job] || '' : '';
         renderSettingsJob(job);
       });
     });
+    const pick = box.querySelector('[data-pick]');
+    if (pick) {
+      pick.addEventListener('click', () => {
+        state.settings[job].custom = false;
+        renderSettingsJob(job);
+      });
+    }
     const test = box.querySelector('[data-test]');
     if (test) {
       test.disabled = state.readOnly;
       test.addEventListener('click', () => testSettings(job, test));
     }
+    loadClientModels(state.settings[job].client);
   }
 
   async function loadSettings() {

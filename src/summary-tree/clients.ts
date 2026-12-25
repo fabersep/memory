@@ -41,11 +41,11 @@ export const BUILTIN_CLIENTS: readonly ClientDefinition[] = [
     args: ['--mode', 'plan'],
     modelFlag: ['--model'],
     disableToolsArgs: ['--sandbox'],
+    listModels: { args: ['models'], format: 'tab-lines' },
     promptMode: 'stdin',
     outputFormat: 'text',
     models: [
-      { id: 'gemini-4-hydrogen-medium', label: 'Gemini 4 Hydrogen (Medium)', cheapest: true },
-      { id: 'gemini-helium-low', label: 'Gemini Helium (Low)' },
+      { id: 'gemini-helium-low', label: 'Gemini Helium (Low)', cheapest: true },
       { id: 'gemini-4-neon-medium', label: 'Gemini 4 Neon (Medium)', balanced: true },
     ],
     builtIn: true,
@@ -58,6 +58,7 @@ export const BUILTIN_CLIENTS: readonly ClientDefinition[] = [
     modelFlag: ['-m'],
     disableToolsArgs: ['--sandbox', 'read-only'],
     effortArgs: ['-c', 'model_reasoning_effort={effort}'],
+    listModels: { args: ['debug', 'models'], format: 'codex-json' },
     promptMode: 'stdin',
     outputFormat: 'text',
     models: [

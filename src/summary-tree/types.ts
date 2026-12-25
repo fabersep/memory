@@ -99,6 +99,8 @@ export interface ClientDefinition {
   disableToolsArgs?: string[];
   /** 18 FR-05: arguments that set the effort; `{effort}` is replaced. Absent when the client has no such setting. */
   effortArgs?: string[];
+  /** 18 FR-05: command that prints the client's models. Absent when the client has none. */
+  listModels?: { args: string[]; format: 'tab-lines' | 'codex-json' };
   /** 18 FR-06: arguments that keep the user's own instruction files out of the call. */
   isolateArgs?: string[];
   outputFormat?: 'text' | 'json-result';

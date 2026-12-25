@@ -13,6 +13,7 @@ import {
   getModelSettings,
   gitInitSoloRepo,
   listAllProposals,
+  listClientModels,
   loadAnalysis,
   loadConfig,
   loadReviewContext,
@@ -354,6 +355,37 @@ test('PRA-22: settings are saved together or not at all', () => {
   assert.deepEqual(view.tree, good);
   assert.deepEqual(view.analysis, { client: 'codex', model: 'my/own-model', effort: 'low', language: 'Türkçe' });
   assert.equal(view.clients.find((c) => c.name === 'agy')?.supportsEffort, false);
+});
+
+test('PRA-33, PRA-34: models come from the client; without an answer the known ones are offered', async () => {
+  const env = setup();
+  const agy = fakeClient(env.tmp, 'agy', `console.error('Fetching...');console.log('new-model-low\\tNew (Low)\\n--bad\\tBad\\nnew-model-high\\tNew (High)')`);
+  assert.deepEqual(await listClientModels(env.config, 'agy', { envPath: agy.bin }), {
+    models: [{ id: 'new-model-low', label: 'New (Low)' }, { id: 'new-model-high', label: 'New (High)' }],
+    live: true,
+  });
+  const codex = fakeClient(env.tmp, 'codex', `console.log(JSON.stringify({models:[{slug:'a',display_name:'A',visibility:'list'},{slug:'b',display_name:'B',visibility:'hide'}]}))`);
+  assert.deepEqual((await listClientModels(env.config, 'codex', { envPath: codex.bin })).models, [{ id: 'a', label: 'A' }]);
+
+  const known = getModelSettings(env.config, '').clients.find((c) => c.name === 'agy')?.models.map((m) => m.id);
+  const failing = fakeClient(path.join(env.tmp, 'f'), 'agy', 'process.exit(1)');
+  const hanging = fakeClient(path.join(env.tmp, 'h'), 'agy', 'setTimeout(()=>{},60000)');
+  for (const options of [{ envPath: failing.bin }, { envPath: hanging.bin, timeoutMs: 300 }]) {
+    const got = await listClientModels(env.config, 'agy', options);
+    assert.equal(got.live, false);
+    assert.deepEqual(got.models.map((m) => m.id), known);
+  }
+  const claude = fakeClient(env.tmp, 'claude', '');
+  assert.equal((await listClientModels(env.config, 'claude', { envPath: claude.bin })).live, false);
+  assert.ok(!fs.existsSync(claude.log));
+});
+
+test('PRA-35: the saved model is shown when its client is not installed', () => {
+  const env = setup();
+  const saved = { client: 'codex', model: 'my-model', effort: 'low' };
+  const view = getModelSettings({ ...env.config, treeClient: 'codex', treeModel: 'my-model', analysis: saved }, '');
+  assert.equal(view.tree.model, 'my-model');
+  assert.equal(view.analysis.model, 'my-model');
 });
 
 // ---------- Web ----------

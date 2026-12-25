@@ -33,7 +33,7 @@ import {
   retargetProposal,
   saveProposal,
 } from './proposals.js';
-import { applyModelSettings, getModelSettings, parseJobModelInput, testModel } from './model-settings.js';
+import { applyModelSettings, getModelSettings, listClientModels, parseJobModelInput, testModel } from './model-settings.js';
 import {
   AnalysisJob,
   checkProposals,
@@ -613,6 +613,13 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
       // GET /api/settings (18 FR-05)
       if (method === 'GET' && pathname === '/api/settings') {
         sendJson(res, 200, getModelSettings(loadConfig(homeDir)));
+        return;
+      }
+
+      // GET /api/settings/models?client=<name> (18 FR-05)
+      if (method === 'GET' && pathname === '/api/settings/models') {
+        const name = url.searchParams.get('client') || '';
+        sendJson(res, 200, await listClientModels(loadConfig(homeDir), name, { signal: stopModelCalls.signal }));
         return;
       }
 

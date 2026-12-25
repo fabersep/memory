@@ -51,7 +51,7 @@ Today about 30 pending proposals and 40 active entries, about 20,000 input token
 - **NG-02:** No analysis on its own: a model runs only when the user presses Analyze or Test.
 - **NG-03:** No check while an agent is proposing (refusing or replacing a proposal at that moment); a later feature may add it.
 - **NG-04:** No analysis in the terminal `review` command and no new MCP tool.
-- **NG-05:** No live list of models from a client; the page offers the known models and a free name.
+- **NG-05:** No choice of models by the tool: the page shows what a client lists and does not rate or filter it, apart from entries the client itself marks as hidden.
 - **NG-06:** No merge of several proposals into one by the tool; the analysis can say that they belong together and offer the joined text on one of them.
 
 ---
@@ -95,7 +95,9 @@ Each pending proposal is compared with the committed entries of the place it wou
 - Without an analysis the view stays as before, with the marks added.
 
 ### FR-05: Model settings
-- A **Settings** page sets, for the category tree and for the analysis, the client, the model and the effort. It lists the known clients, says which are installed, and offers the known models of a client and a free model name.
+- A **Settings** page sets, for the category tree and for the analysis, the client, the model and the effort. It lists the known clients and says which are installed.
+- The models of a client are asked from the client itself when the page opens, without calling a model. Until it answers, when it fails or takes longer than 15 seconds, or when it has no such command, the page offers the known models and says which list it shows. A chosen model that is not in the list stays chosen, and any other name can be typed.
+- The chosen model is shown and kept also when its client is not installed.
 - Clients whose model name already holds the effort, or that have no effort setting, show no effort choice. An effort that is not set leaves the client's own default in place.
 - For the analysis the default is the client of the tree with its mid-range model at medium effort. When the tree is set to use no model, the analysis uses none until one is chosen.
 - The language of summaries and reasons is a setting; the default is English. Suggested summary and text of an entry stay in the language of the proposal.
@@ -153,7 +155,7 @@ flowchart TD
 | The user applies and commits suggestions | Let the model reject clear duplicates itself | Removing a proposal cannot be undone, and labels can be wrong. | private |
 | Fourth label is called Drop | Call it Skip | Skip already means "leave for later" in the review view. | private |
 | Own model setting for the analysis | Use the tree's model | The tree works well with the cheapest model; judging entries needs a better one, and runs rarely. | private |
-| Known models plus a free name | Read the list from each client | Not every client can list its models, and it is slow. | private |
+| Ask each client for its models | A fixed list in the package | New models appear often, and a fixed list soon offers retired ones and misses new ones. | private |
 
 ---
 

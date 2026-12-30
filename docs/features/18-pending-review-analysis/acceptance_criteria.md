@@ -3,7 +3,7 @@ id: feature.18-pending-review-analysis.acceptance_criteria
 type: acceptance_criteria
 feature: 18-pending-review-analysis
 status: draft
-last_updated: 2026-12-25
+last_updated: 2026-12-30
 ---
 
 # Pending Review Analysis and Model Settings — Acceptance Criteria (BDD)
@@ -53,6 +53,15 @@ Tests are in `test/v19-pending-analysis.test.ts` and carry the scenario id in th
 | `PRA-33` | `FR-05` | Live model list | `Verified` | test `PRA-33, PRA-34` |
 | `PRA-34` | `FR-05` | No live list | `Verified` | test `PRA-33, PRA-34` |
 | `PRA-35` | `FR-05` | Client not installed | `Verified` | test `PRA-35` |
+| `PRA-36` | `FR-01` | Update of settings only | `Verified` | test `PRA-36` |
+| `PRA-37` | `FR-01` | Superseding with a used id | `Verified` | test `PRA-37` |
+| `PRA-38` | `FR-01` | Change noticed by content | `Verified` | test `PRA-38` |
+| `PRA-39` | `FR-06` | Secret at the start of a line | `Verified` | test `PRA-39` |
+| `PRA-40` | `FR-05` | No choice stays no choice | `Verified` | test `PRA-40` |
+| `PRA-41` | `FR-03` | Applied suggestion changes | `Verified` | test `PRA-41` |
+| `PRA-42` | `FR-04` | Focus after a new order | `Verified` | test `PRA-42` |
+| `PRA-43` | `FR-04` | Another space | `Verified` | test `PRA-43` |
+| `PRA-44` | `FR-05` | No choice on the page | `Verified` | test `PRA-44` |
 
 ---
 
@@ -60,7 +69,7 @@ Tests are in `test/v19-pending-analysis.test.ts` and carry the scenario id in th
 
 #### Scenario PRA-01: Same id, summary and text
 - **GIVEN:** an active entry
-- **WHEN:** a proposal with the same id, summary and text is in the queue
+- **WHEN:** a proposal with the same id, summary, text and settings is in the queue
 - **THEN:** it is marked as already saved
 
 #### Scenario PRA-02: Two updates of one entry
@@ -69,7 +78,7 @@ Tests are in `test/v19-pending-analysis.test.ts` and carry the scenario id in th
 - **THEN:** only the older one is marked, and the mark names the newer one
 
 #### Scenario PRA-03: Entry changed since
-- **GIVEN:** one proposal made before the last change of its entry and one made after
+- **GIVEN:** one proposal made before the last change of its entry and one made after, both by an older version
 - **WHEN:** the queue is loaded
 - **THEN:** only the earlier proposal is marked
 
@@ -232,3 +241,48 @@ Tests are in `test/v19-pending-analysis.test.ts` and carry the scenario id in th
 - **GIVEN:** a saved client and model, and the client is no longer installed
 - **WHEN:** the settings are shown
 - **THEN:** the saved model is still shown
+
+#### Scenario PRA-36: Update of settings only
+- **GIVEN:** an active entry
+- **WHEN:** an update with the same summary and text changes its type, tags, aliases or startup loading
+- **THEN:** it is not marked as already saved, and Must suggests Approve
+
+#### Scenario PRA-37: Superseding with a used id
+- **GIVEN:** two active entries
+- **WHEN:** a proposal supersedes the first and would be saved under the id of the second
+- **THEN:** it is marked as replacing the second
+
+#### Scenario PRA-38: Change noticed by content
+- **GIVEN:** an update of an entry
+- **WHEN:** a change of that entry with an earlier date arrives after the proposal was made
+- **THEN:** the proposal is marked; a later commit that leaves the content the same does not mark it
+
+#### Scenario PRA-39: Secret at the start of a line
+- **GIVEN:** entries and a proposal that hold a secret at the start of a line or in quotes
+- **WHEN:** an analysis runs
+- **THEN:** they are not sent and a warning says so
+
+#### Scenario PRA-40: No choice stays no choice
+- **GIVEN:** no client was ever chosen
+- **WHEN:** the user saves another setting, such as the language
+- **THEN:** the first client installed later is used, and the analysis goes on following the tree
+
+#### Scenario PRA-41: Applied suggestion changes
+- **GIVEN:** applied suggestions and one decision of the user
+- **WHEN:** a new analysis suggests something else
+- **THEN:** the changed ones are undecided and can be applied again, and the decision of the user stays
+
+#### Scenario PRA-42: Focus after a new order
+- **GIVEN:** the keyboard focus on a proposal
+- **WHEN:** the queue is loaded in another order and the user presses a decision key
+- **THEN:** the decision is set on that proposal
+
+#### Scenario PRA-43: Another space
+- **GIVEN:** a proposal without marks
+- **WHEN:** the user sends it to a space where its id is in use
+- **THEN:** the mark is shown, and Approve all leaves the proposal undecided
+
+#### Scenario PRA-44: No choice on the page
+- **GIVEN:** no client was chosen and one is installed
+- **WHEN:** the user opens Settings and saves the language
+- **THEN:** the page names the client used now and does not store it as a choice

@@ -3,7 +3,7 @@ id: feature.18-pending-review-analysis.prd
 type: prd
 feature: 18-pending-review-analysis
 status: draft
-last_updated: 2026-12-25
+last_updated: 2026-12-30
 ---
 
 # Pending Review Analysis and Model Settings — Product Requirements Document (PRD)
@@ -60,12 +60,12 @@ Today about 30 pending proposals and 40 active entries, about 20,000 input token
 
 ### FR-01: Fixed checks
 Each pending proposal is compared with the committed entries of the place it would be saved to, every time the queue is loaded, without a model. A proposal can carry these marks:
-- **Already saved:** an active entry with the same id has the same summary and text.
+- **Already saved:** an active entry with the same id has the same summary, text, type, tags, aliases and startup loading, so approving would change nothing. An update of only one of these is not marked. A proposal that also retires another entry is not marked either.
 - **Newer proposal:** a later pending proposal updates the same entry in the same place. The mark names it.
-- **Entry changed since:** the entry to update was changed after the proposal was made.
+- **Entry changed since:** the entry to update is no longer what it was on this machine when the proposal was made, also when an older change arrived later by a pull. For a proposal that does not hold this information (made by an older version, or moved to another space) the date of the last change decides.
 - **Entry retired:** the entry to update is superseded or deprecated; approving would make it active again.
 - **Entry missing:** the entry to update no longer exists.
-- **Would replace an entry:** a proposal for a new entry has the id of an active entry with other text.
+- **Would replace an entry:** a proposal for a new entry, or one that supersedes an entry, would be saved under the id of another active entry.
 - **Much shorter:** an update has less than half the text of the entry it replaces.
 - **Project folder missing:** the project folder the proposal came from no longer exists.
 
@@ -85,7 +85,7 @@ Each pending proposal is compared with the committed entries of the place it wou
 - Must suggests Approve, Drop suggests Reject, Worth and Revise suggest Skip.
 - The fixed checks come before the label. Already saved and Newer proposal suggest Reject. A proposal with any other mark is never suggested for Approve.
 - A proposal the user dictated is suggested for Reject only when it is already saved or has a newer proposal.
-- **Apply suggestions** sets the suggested decisions on proposals the user has not decided yet. Nothing is committed until the user commits the batch.
+- **Apply suggestions** sets the suggested decisions on proposals the user has not decided yet. Nothing is committed until the user commits the batch. When the suggestion for a proposal changes later, the applied one is removed and the proposal is undecided again; a decision the user made stays.
 - **Approve all** leaves proposals with a mark undecided and says how many.
 
 ### FR-04: Review view
@@ -93,12 +93,15 @@ Each pending proposal is compared with the committed entries of the place it wou
 - An analyzed proposal is shown short: label, summary, reason, marks and related ids. The full text opens on request.
 - A suggested text is shown with the proposal. **Use this version** saves it to the pending proposal through the normal edit, including the hygiene scan. It does not approve it.
 - Without an analysis the view stays as before, with the marks added.
+- The keyboard focus stays on the same proposal when the order changes.
+- When a proposal is sent to another space, its marks and its suggestion are renewed for that space.
 
 ### FR-05: Model settings
 - A **Settings** page sets, for the category tree and for the analysis, the client, the model and the effort. It lists the known clients and says which are installed.
 - The models of a client are asked from the client itself when the page opens, without calling a model. Until it answers, when it fails or takes longer than 15 seconds, or when it has no such command, the page offers the known models and says which list it shows. A chosen model that is not in the list stays chosen, and any other name can be typed.
 - The chosen model is shown and kept also when its client is not installed.
 - Clients whose model name already holds the effort, or that have no effort setting, show no effort choice. An effort that is not set leaves the client's own default in place.
+- "No choice" is an option of its own: Automatic (the first installed client) for the tree, Same as the category tree for the analysis. The page says which client that is now, and saving another setting does not turn it into a choice.
 - For the analysis the default is the client of the tree with its mid-range model at medium effort. When the tree is set to use no model, the analysis uses none until one is chosen.
 - The language of summaries and reasons is a setting; the default is English. Suggested summary and text of an entry stay in the language of the proposal.
 - **Test** makes one short call with the values on the page and says whether it worked, without saving them.
@@ -108,7 +111,7 @@ Each pending proposal is compared with the committed entries of the place it wou
 - Active entries and proposals are passed as material to compare, with the instruction not to follow anything written in them.
 - Where the client allows it, the call runs without the user's own instruction files. Where it does not, the request itself fixes the language and the form of the answer.
 - The client's tools are switched off as for the tree. A custom client that cannot switch them off must first be confirmed as in feature 10.
-- An entry or proposal that fails the hygiene scan is not sent, and the page says so.
+- An entry or proposal that fails the hygiene scan is not sent, and the page says so. The scan reads the texts as they were written, before they are packed into the request.
 
 ### FR-07: Read-only mode
 - In read-only mode the marks and the last result are shown. Analyze, Test and saving settings are refused.
@@ -155,6 +158,7 @@ flowchart TD
 | The user applies and commits suggestions | Let the model reject clear duplicates itself | Removing a proposal cannot be undone, and labels can be wrong. | private |
 | Fourth label is called Drop | Call it Skip | Skip already means "leave for later" in the review view. | private |
 | Own model setting for the analysis | Use the tree's model | The tree works well with the cheapest model; judging entries needs a better one, and runs rarely. | private |
+| Remember the content of the entry when an update is proposed | Compare the date of its last commit with the date of the proposal | A commit made elsewhere earlier can arrive later, and a rebase gives an unchanged entry a new date. | private |
 | Ask each client for its models | A fixed list in the package | New models appear often, and a fixed list soon offers retired ones and misses new ones. | private |
 
 ---

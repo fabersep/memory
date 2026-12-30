@@ -159,13 +159,19 @@ export interface ModelSettingsView {
     defaults: { tree: string; analysis: string };
   }[];
   efforts: readonly string[];
+  /** The client used while none is chosen: the first installed one, or '' when there is none. */
+  autoClient: string;
+  /** An empty client means no choice: automatic for the tree, the tree's client for the analysis. */
   tree: { client: string; model: string; effort: string };
   analysis: { client: string; model: string; effort: string; language: string };
 }
 
 export function getModelSettings(config: UserConfig, envPath?: string): ModelSettingsView {
   const tree = resolveTreeClient(config, envPath);
-  const analysis = resolveAnalysisModel(config, envPath);
+  const configured = getConfiguredTreeClient(config);
+  const treeChosen = configured.disabled || Boolean(configured.client);
+  const own = config.analysis || {};
+  const analysis = own.client ? resolveAnalysisModel(config, envPath) : undefined;
   const nameOf = (r: ResolvedTreeClient) => (r.disabled ? 'none' : r.activeDef?.name || 'none');
   return {
     clients: tree.detected.map((d) => ({
@@ -181,15 +187,16 @@ export function getModelSettings(config: UserConfig, envPath?: string): ModelSet
       },
     })),
     efforts: EFFORT_LEVELS,
+    autoClient: tree.detected.find((d) => d.installed)?.definition.name || '',
     tree: {
-      client: nameOf(tree),
-      model: tree.activeModel || '',
+      client: treeChosen ? nameOf(tree) : '',
+      model: (treeChosen ? tree.activeModel : configured.model) || '',
       effort: config.treeEffort || '',
     },
     analysis: {
-      client: nameOf(analysis.resolved),
-      model: analysis.model || '',
-      effort: config.analysis?.effort || DEFAULT_ANALYSIS_EFFORT,
+      client: analysis ? nameOf(analysis.resolved) : '',
+      model: (analysis ? analysis.model : own.model) || '',
+      effort: own.effort || DEFAULT_ANALYSIS_EFFORT,
       language: getAnalysisLanguage(config),
     },
   };
@@ -202,8 +209,9 @@ function text(value: unknown): string {
 function checkJob(config: UserConfig, label: string, input: JobModelInput): string[] {
   const errors: string[] = [];
   const { allDefs } = resolveTreeClient(config);
-  if (input.client !== 'none' && !allDefs.some((d) => d.name === input.client)) {
-    errors.push(`${label}: unknown client "${input.client || ''}".`);
+  if (input.client === undefined) errors.push(`${label}: the client is missing.`);
+  else if (input.client && input.client !== 'none' && !allDefs.some((d) => d.name === input.client)) {
+    errors.push(`${label}: unknown client "${input.client}".`);
   }
   if (input.model && !MODEL_NAME.test(input.model)) errors.push(`${label}: the model name is not valid.`);
   if (input.effort && !EFFORT_LEVELS.includes(input.effort)) {
@@ -214,7 +222,7 @@ function checkJob(config: UserConfig, label: string, input: JobModelInput): stri
 
 export function parseJobModelInput(raw: unknown): JobModelInput {
   const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
-  return { client: text(obj.client), model: text(obj.model), effort: text(obj.effort) };
+  return { client: typeof obj.client === 'string' ? obj.client.trim() : undefined, model: text(obj.model), effort: text(obj.effort) };
 }
 
 /** Applies the values of the Settings page to `config`. Returns errors and changes nothing when there are any. */
@@ -230,17 +238,19 @@ export function applyModelSettings(config: UserConfig, raw: unknown): string[] {
   ];
   if (errors.length > 0) return errors;
 
-  const client = tree.client as string;
+  const client = tree.client;
   const treeModel = client === 'none' ? '' : tree.model;
-  config.treeClient = client;
+  if (client) config.treeClient = client;
+  else delete config.treeClient;
   if (treeModel) config.treeModel = treeModel;
   else delete config.treeModel;
-  config.tree = { client, ...(treeModel ? { model: treeModel } : {}) };
+  if (client || treeModel) config.tree = { ...(client ? { client } : {}), ...(treeModel ? { model: treeModel } : {}) };
+  else delete config.tree;
   if (tree.effort) config.treeEffort = tree.effort;
   else delete config.treeEffort;
 
   config.analysis = {
-    client: analysis.client,
+    ...(analysis.client ? { client: analysis.client } : {}),
     ...(analysis.model && analysis.client !== 'none' ? { model: analysis.model } : {}),
     ...(analysis.effort ? { effort: analysis.effort } : {}),
     ...(language ? { language } : {}),

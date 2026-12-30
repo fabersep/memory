@@ -223,6 +223,8 @@ export interface Proposal {
   error?: string;
   projectRootPath?: string;
   targetFilePath?: string;
+  /** 18 FR-01: hash of the committed target entry when this was proposed. */
+  targetHash?: string;
   /** 06 FR-04: set to "user" when the user dictated this memory. */
   source?: ProposalSource;
   /** 06 FR-04: the user's verbatim words. */

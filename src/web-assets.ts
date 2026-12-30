@@ -787,6 +787,7 @@ export function getWebClientJs(): string {
     proposals: [],
     awaitingCommit: [],
     decisions: new Map(),
+    applied: new Set(), // decisions that Apply suggestions set, not the user
     focusedIndex: 0,
     editTarget: null, // { kind: 'proposal', id } | { kind: 'memory', scope, id }
     deleteTarget: null, // { scope, id }
@@ -1214,14 +1215,14 @@ export function getWebClientJs(): string {
 
   async function retargetProposal(id, space) {
     try {
-      const res = await apiPost('/api/proposals/' + encodeURIComponent(id) + '/retarget', { space });
-      const idx = state.proposals.findIndex((x) => x.id === id);
-      if (idx !== -1 && res.proposal) state.proposals[idx] = { ...state.proposals[idx], ...res.proposal };
+      await apiPost('/api/proposals/' + encodeURIComponent(id) + '/retarget', { space });
+      // The marks and the suggestion belong to the place it is saved to.
+      await loadProposals();
       showBanner('ok', 'This proposal now goes to ' + spaceLabel(space) + '.');
     } catch (err) {
       showBanner('danger', err.message);
+      renderProposals();
     }
-    renderProposals();
   }
 
   function updateFieldHints() {
@@ -1296,6 +1297,22 @@ export function getWebClientJs(): string {
     return '<h2 class="label-heading">' + label[1] + ' (' + n + ') <span class="kpi-sub">' + label[2] + '</span></h2>';
   }
 
+  function decide(id, decision) {
+    state.decisions.set(id, decision);
+    state.applied.delete(id);
+  }
+
+  // An applied suggestion lasts only while it is still the suggestion; the user's own decisions stay.
+  function dropOutdatedDecisions() {
+    const byId = new Map(state.proposals.map((p) => [p.id, p]));
+    for (const id of [...state.decisions.keys()]) {
+      const p = byId.get(id);
+      if (p && !(state.applied.has(id) && p.suggested !== state.decisions.get(id))) continue;
+      state.decisions.delete(id);
+      state.applied.delete(id);
+    }
+  }
+
   function openSuggestions() {
     return state.proposals.filter((p) => p.suggested && !state.decisions.has(p.id));
   }
@@ -1362,7 +1379,10 @@ export function getWebClientJs(): string {
   function applySuggestions() {
     if (state.readOnly) return;
     const open = openSuggestions();
-    for (const p of open) state.decisions.set(p.id, p.suggested);
+    for (const p of open) {
+      state.decisions.set(p.id, p.suggested);
+      state.applied.add(p.id);
+    }
     renderProposals();
     showBanner('ok', 'Set ' + open.length + ' suggested decisions. Nothing is saved until you commit the batch.');
   }
@@ -1373,6 +1393,7 @@ export function getWebClientJs(): string {
     try {
       await apiPost('/api/proposals/' + encodeURIComponent(id) + '/edit', p.analysis.revised);
       state.decisions.delete(id);
+      state.applied.delete(id);
       state.expanded.add(id);
       await loadProposals();
       showBanner('ok', 'The pending text was replaced. Read it below and approve it if it is right.');
@@ -1410,6 +1431,23 @@ export function getWebClientJs(): string {
     }
   }
 
+  // What a job uses: the values on the page, or what no choice stands for.
+  function effectiveJob(job) {
+    const s = state.settings;
+    const cur = s[job];
+    if (cur.client) return cur;
+    const name = job === 'tree' ? s.autoClient || 'none' : effectiveJob('tree').client;
+    const client = s.clients.find((c) => c.name === name);
+    return { client: name, model: cur.model || (client ? client.defaults[job] : ''), effort: cur.effort };
+  }
+
+  function noChoiceHint(job) {
+    const now = effectiveJob(job);
+    const client = state.settings.clients.find((c) => c.name === now.client);
+    if (client) return 'Now ' + client.label + (now.model ? ', ' + now.model : '') + '.';
+    return job === 'tree' ? 'No client is installed yet; the first one you install is used.' : 'The tree uses no model now.';
+  }
+
   function settingsFields(job) {
     const s = state.settings;
     const cur = s[job];
@@ -1418,8 +1456,10 @@ export function getWebClientJs(): string {
     const opt = (value, text, selected) =>
       '<option value="' + escapeHtml(value) + '"' + (selected ? ' selected' : '') + '>' + escapeHtml(text) + '</option>';
     let html = '<label class="field"><span>Client</span><select class="select" data-field="client">' +
+      opt('', job === 'tree' ? 'Automatic (first installed)' : 'Same as the category tree', !cur.client) +
       s.clients.map((c) => opt(c.name, c.label + (c.installed ? '' : ' (not installed)'), c.name === cur.client)).join('') +
-      opt('none', 'None (no model)', cur.client === 'none') + '</select></label>';
+      opt('none', 'None (no model)', cur.client === 'none') + '</select>' +
+      (cur.client ? '' : '<span class="field-hint">' + escapeHtml(noChoiceHint(job)) + '</span>') + '</label>';
     if (client) {
       html += '<label class="field"><span>Model</span>' +
         (cur.custom
@@ -1436,6 +1476,8 @@ export function getWebClientJs(): string {
           s.efforts.map((e) => opt(e, e, e === cur.effort)).join('') + '</select>' +
           '<span class="field-hint">Higher effort is slower and uses more of your quota.</span></label>';
       }
+    }
+    if (effectiveJob(job).client !== 'none') {
       html += '<div class="mark-row"><button type="button" class="btn btn-secondary" data-test="' + job + '">Test</button>' +
         '<span class="kpi-sub" id="test-' + job + '" role="status"></span></div>';
     }
@@ -1457,6 +1499,7 @@ export function getWebClientJs(): string {
         }
         cur[el.dataset.field] = el.value.trim();
         if (el.dataset.field !== 'client') return;
+        if (job === 'tree' && !state.settings.analysis.client) renderSettingsJob('analysis');
         cur.custom = false;
         const client = state.settings.clients.find((c) => c.name === el.value);
         cur.model = client && client.defaults ? client.defaults[job] || '' : '';
@@ -1492,7 +1535,7 @@ export function getWebClientJs(): string {
     $('test-' + job).textContent = 'Asking the model…';
     let message;
     try {
-      const res = await apiPost('/api/settings/test', state.settings[job]);
+      const res = await apiPost('/api/settings/test', effectiveJob(job));
       message = (res.ok ? 'Works. ' : 'Failed: ') + res.message;
     } catch (err) {
       message = 'Failed: ' + err.message;
@@ -1634,7 +1677,7 @@ export function getWebClientJs(): string {
         } else if (act === 'use-revised') {
           useRevised(id);
         } else {
-          state.decisions.set(id, act);
+          decide(id, act);
           renderProposals();
         }
       });
@@ -1858,13 +1901,14 @@ export function getWebClientJs(): string {
 
   async function loadProposals() {
     const data = await apiGet('/api/proposals');
+    const focused = state.proposals[state.focusedIndex];
     // Stable sort: inside a label the queue order stays.
     state.proposals = (data.proposals || []).sort((a, b) => labelRank(a) - labelRank(b));
     state.awaitingCommit = data.awaitingCommit || [];
-    const validIds = new Set(state.proposals.map((p) => p.id));
-    for (const key of [...state.decisions.keys()]) {
-      if (!validIds.has(key)) state.decisions.delete(key);
-    }
+    dropOutdatedDecisions();
+    // The order can change; the focus stays on the same proposal.
+    const focusedNow = focused ? state.proposals.findIndex((p) => p.id === focused.id) : -1;
+    if (focusedNow !== -1) state.focusedIndex = focusedNow;
     if (state.focusedIndex >= state.proposals.length) state.focusedIndex = 0;
     renderProposals();
   }
@@ -2113,7 +2157,7 @@ export function getWebClientJs(): string {
       if (state.readOnly) return;
       const marked = state.proposals.filter((p) => (p.checks || []).length > 0);
       for (const p of state.proposals) {
-        if (!marked.includes(p)) state.decisions.set(p.id, 'approve');
+        if (!marked.includes(p)) decide(p.id, 'approve');
       }
       renderProposals();
       if (marked.length > 0) {
@@ -2166,13 +2210,13 @@ export function getWebClientJs(): string {
         state.focusedIndex = Math.max(0, state.focusedIndex - 1);
         renderProposals();
       } else if (!state.readOnly && ev.key === 'a') {
-        state.decisions.set(current.id, 'approve');
+        decide(current.id, 'approve');
         renderProposals();
       } else if (!state.readOnly && ev.key === 'r') {
-        state.decisions.set(current.id, 'reject');
+        decide(current.id, 'reject');
         renderProposals();
       } else if (!state.readOnly && ev.key === 's') {
-        state.decisions.set(current.id, 'skip');
+        decide(current.id, 'skip');
         renderProposals();
       } else if (!state.readOnly && ev.key === 'e') {
         ev.preventDefault();

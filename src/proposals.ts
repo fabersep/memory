@@ -1,3 +1,4 @@
+import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
@@ -218,8 +219,27 @@ export function retargetProposal(
   proposal.rootUuid = targetSpace.uuid;
   proposal.space = targetSpace.name;
   proposal.scope = isDefaultSpace(targetSpace) ? 'personal' : 'team';
+  delete proposal.targetHash; // it describes the entry of the old space
   saveProposal(proposal, homeDir);
   return { ok: true, proposal };
+}
+
+/** 18 FR-01: identifies the committed content of an entry, wherever and whenever it was committed. */
+export function hashCommittedEntry(repoDir: string, relPath: string): string | undefined {
+  const raw = readHeadFile(repoDir, relPath);
+  return raw === null ? undefined : crypto.createHash('sha256').update(raw).digest('hex').slice(0, 16);
+}
+
+function hashProposalTarget(config: UserConfig, p: Proposal): string | undefined {
+  if (p.action === 'create' || !p.targetId) return undefined;
+  if (p.scope === 'project') {
+    return p.projectRootPath
+      ? hashCommittedEntry(p.projectRootPath, path.posix.join(PROJECT_MEMORY_REL_DIR, `${p.targetId}.md`))
+      : undefined;
+  }
+  const space = resolveProposalSpace(config, p);
+  const relPath = space ? findHeadEntryPath(space.path, p.targetId) : null;
+  return space && relPath ? hashCommittedEntry(space.path, relPath) : undefined;
 }
 
 export function createProposal(
@@ -228,6 +248,8 @@ export function createProposal(
   homeDir = getHomeDir(),
 ): Proposal {
   const proposal = buildProposal(config, input);
+  const targetHash = hashProposalTarget(config, proposal);
+  if (targetHash) proposal.targetHash = targetHash;
   saveProposal(proposal, homeDir);
   return proposal;
 }

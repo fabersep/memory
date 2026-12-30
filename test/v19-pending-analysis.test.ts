@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as http from 'node:http';
 import * as path from 'node:path';
 import test from 'node:test';
+import * as vm from 'node:vm';
 import {
   AnalysisLabel,
   applyModelSettings,
@@ -70,6 +71,8 @@ function propose(env: { config: UserConfig; homeDir: string }, input: Partial<Pr
   );
   if (createdAt) {
     p.createdAt = createdAt;
+    // As proposed by an older version: only the date can tell whether the entry changed since.
+    delete p.targetHash;
     saveProposal(p, env.homeDir);
   }
   return p;
@@ -150,6 +153,55 @@ test('PRA-07: a project proposal whose folder is gone is marked', () => {
   assert.deepEqual(codes(env)[p.id], []);
   fs.renameSync(project, `${project}-moved`);
   assert.deepEqual(codes(env)[p.id], ['project-missing']);
+});
+
+test('PRA-36: an update that changes only type, tags, aliases or startup loading is not already saved', () => {
+  const env = setup();
+  commitMarkdownFile(env.repo, 'tagged.md', entry('Tagged', LONG_BODY, 'tags: [ci]\naliases: [checks]\nl0: line\n'));
+  const same: Partial<ProposalInput> = { action: 'update', targetId: 'tagged', summary: 'Tagged', body: LONG_BODY, tags: ['ci'], l0: 'line' };
+  const check = (input: Partial<ProposalInput>) => {
+    const p = propose(env, input);
+    const checks = checkProposals(env.config, [p], loadReviewContext(env.config, [p])).get(p.id) || [];
+    return [checks.map((c) => c.code), suggestDecision(p, checks, 'must')];
+  };
+  assert.deepEqual(check(same), [['already-saved'], 'reject']);
+  for (const change of [{ type: 'preference' }, { tags: ['ci', 'merge'] }, { aliases: ['other'] }, { l0: 'body' }] as Partial<ProposalInput>[]) {
+    assert.deepEqual(check({ ...same, ...change }), [[], 'approve'], JSON.stringify(change));
+  }
+  // A new entry with that id would change the saved one, so it is never suggested for Approve.
+  assert.deepEqual(check({ entryId: 'tagged', summary: 'Tagged', body: LONG_BODY }), [['would-replace'], 'skip']);
+});
+
+test('PRA-37: superseding one entry with the id of another active entry is marked', () => {
+  const env = setup();
+  commitMarkdownFile(env.repo, 'other.md', entry('Other rule', 'Other text.'));
+  const replaces = propose(env, { action: 'supersede', targetId: 'tests-first', entryId: 'other', body: LONG_BODY });
+  const merges = propose(env, { action: 'supersede', targetId: 'tests-first', entryId: 'other', summary: 'Other rule', body: 'Other text.' });
+  const fresh = propose(env, { action: 'supersede', targetId: 'tests-first', entryId: 'brand-new', body: LONG_BODY });
+  const got = codes(env);
+  assert.deepEqual(got[replaces.id], ['would-replace']);
+  assert.deepEqual(got[merges.id], ['would-replace']); // the text is saved, but tests-first would still be retired
+  assert.deepEqual(got[fresh.id], []);
+});
+
+test('PRA-38: a change is noticed by content, not by the date of its commit', () => {
+  const env = setup();
+  const p = createProposal(env.config, { action: 'update', targetId: 'tests-first', summary: 'S', type: 'rule', body: LONG_BODY, scope: 'personal' }, env.homeDir);
+  const setDate = (createdAt: string) => saveProposal({ ...p, createdAt }, env.homeDir);
+  setDate('2020-01-01T00:00:00.000Z'); // the commit is newer than the proposal, its content is the same
+  assert.deepEqual(codes(env)[p.id], []);
+  commitMarkdownFile(env.repo, 'tests-first.md', entry('Run tests first', `${LONG_BODY} From a teammate.`));
+  setDate('2099-01-01T00:00:00.000Z'); // the commit is older than the proposal, but arrived after it
+  assert.deepEqual(codes(env)[p.id], ['entry-changed']);
+
+  const project = path.join(env.tmp, 'project');
+  gitInitSoloRepo(project);
+  fs.mkdirSync(path.join(project, '.faber', 'memory'), { recursive: true });
+  commitMarkdownFile(project, '.faber/memory/local.md', entry('Local', LONG_BODY));
+  const local = createProposal(env.config, { action: 'update', targetId: 'local', summary: 'S', type: 'rule', body: LONG_BODY, scope: 'project', projectRootPath: project }, env.homeDir);
+  assert.deepEqual(codes(env)[local.id], []);
+  commitMarkdownFile(project, '.faber/memory/local.md', entry('Local', `${LONG_BODY} Changed.`));
+  assert.deepEqual(codes(env)[local.id], ['entry-changed']);
 });
 
 // ---------- FR-03 ----------
@@ -281,6 +333,22 @@ test('PRA-19: a proposal that fails the hygiene scan is not sent, and a warning 
   assert.match(result.warnings.join(' '), /1 proposals were not sent/);
 });
 
+test('PRA-39: a secret at the start of a line or in quotes is found in entries and proposals', async () => {
+  const env = setup();
+  const token = `ghp_${'b'.repeat(36)}`;
+  const quoted = `password: "${'Zx9'.repeat(6)}"`;
+  commitMarkdownFile(env.repo, 'leaky-token.md', entry('Leaky token', `Use this:\n${token}\nend`));
+  commitMarkdownFile(env.repo, 'leaky-quote.md', entry('Leaky quote', `Use this:\n${quoted}`));
+  const ok = propose(env, { summary: 'Fine' });
+  propose(env, { summary: 'Leaky', body: `Use this:\n${token}` });
+  const client = new ScriptedModelClient([answer([{ id: ok.id }])]);
+  const { result } = await runAnalysis(env.config, listAllProposals(env.homeDir), { client });
+  assert.equal(client.calls.length, 1);
+  assert.ok(!client.calls[0].prompt.includes(token) && !client.calls[0].prompt.includes('Zx9Zx9'));
+  assert.ok(client.calls[0].prompt.includes('Run tests first'));
+  assert.match(result.warnings.join(' '), /1 proposals were not sent.*2 saved entries were not sent/);
+});
+
 /** A stand-in client command that records its arguments and answers from a script body. */
 function fakeClient(tmp: string, name: string, body: string): { bin: string; log: string } {
   const bin = path.join(tmp, `bin-${name}`);
@@ -386,6 +454,201 @@ test('PRA-35: the saved model is shown when its client is not installed', () => 
   const view = getModelSettings({ ...env.config, treeClient: 'codex', treeModel: 'my-model', analysis: saved }, '');
   assert.equal(view.tree.model, 'my-model');
   assert.equal(view.analysis.model, 'my-model');
+});
+
+test('PRA-40: saving another setting keeps "no choice" for the tree and the analysis', async () => {
+  const env = setup();
+  const before = getModelSettings(env.config, '');
+  assert.deepEqual([before.autoClient, before.tree.client, before.analysis.client], ['', '', '']);
+  assert.deepEqual(applyModelSettings(env.config, { tree: before.tree, analysis: { ...before.analysis, language: 'Turkish' } }), []);
+  saveConfig(env.config, env.homeDir);
+  const saved = loadConfig(env.homeDir);
+  assert.deepEqual([saved.treeClient, saved.tree, saved.analysis?.client, saved.analysis?.language], [undefined, undefined, undefined, 'Turkish']);
+
+  // A client installed later is used by both, and the analysis goes on following the tree.
+  const codex = fakeClient(env.tmp, 'codex', '');
+  const later = getModelSettings(saved, codex.bin);
+  assert.deepEqual([later.autoClient, later.tree.client, later.analysis.client], ['codex', '', '']);
+  assert.equal(resolveAnalysisModel(saved, codex.bin).def?.name, 'codex');
+  assert.deepEqual(applyModelSettings(saved, { tree: { client: 'claude', model: 'haiku' }, analysis: later.analysis }), []);
+  assert.equal(resolveAnalysisModel(saved, '').def?.name, 'claude');
+
+  // "None" stays a choice of its own, and a request without clients changes nothing.
+  assert.deepEqual(applyModelSettings(saved, { tree: { client: 'none' }, analysis: later.analysis }), []);
+  assert.equal(getModelSettings(saved, codex.bin).tree.client, 'none');
+  const text = JSON.stringify(saved);
+  assert.ok(applyModelSettings(saved, {}).length > 0);
+  assert.equal(JSON.stringify(saved), text);
+});
+
+// ---------- Page script ----------
+
+type Handler = (ev?: unknown) => unknown;
+
+/** Runs the real page script on a stand-in document; `api` answers its requests. */
+async function openPage(api: (method: string, url: string, body: any) => unknown) {
+  const element = () => {
+    const classes = new Set<string>();
+    const handlers: Record<string, Handler> = {};
+    const el: any = {
+      value: '', textContent: '', innerHTML: '', className: '', disabled: false, dataset: {}, style: {}, options: [], handlers,
+      classList: {
+        add: (c: string) => classes.add(c),
+        remove: (c: string) => classes.delete(c),
+        contains: (c: string) => classes.has(c),
+        toggle: (c: string, on: boolean) => (on ? classes.add(c) : classes.delete(c)),
+      },
+      addEventListener: (name: string, fn: Handler) => (handlers[name] = fn),
+      setAttribute: () => {}, getAttribute: () => null, focus: () => {}, reset: () => {}, querySelector: () => null,
+      querySelectorAll: (selector: string) =>
+        selector !== 'select[data-retarget]'
+          ? []
+          : [...String(el.innerHTML).matchAll(/data-retarget="([^"]+)"/g)].map((m) => {
+              const select = element();
+              select.dataset.retarget = m[1];
+              selects.set(m[1], select);
+              return select;
+            }),
+    };
+    return el;
+  };
+  const selects = new Map<string, any>();
+  const elements = new Map<string, any>();
+  const $ = (id: string) => {
+    if (!elements.has(id)) elements.set(id, element());
+    return elements.get(id);
+  };
+  // In the real page the dialogs start hidden.
+  $('edit-modal').classList.add('hidden');
+  $('delete-modal').classList.add('hidden');
+  const doc = { ...element(), documentElement: element(), getElementById: $ };
+  let pending = 0;
+  const fetch = async (url: string, init: { method?: string; body?: string } = {}) => {
+    pending++;
+    try {
+      const data = await api(init.method || 'GET', url, init.body ? JSON.parse(init.body) : undefined);
+      return { ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(data ?? {})) };
+    } finally {
+      pending--;
+    }
+  };
+  vm.runInNewContext(getWebClientJs(), { document: doc, window: {}, fetch, console, setTimeout, clearTimeout, URLSearchParams });
+  const settle = async () => {
+    for (let quiet = 0; quiet < 5; quiet = pending === 0 ? quiet + 1 : 0) await new Promise((r) => setTimeout(r, 2));
+  };
+  await settle();
+  return {
+    $,
+    async fire(id: string, name = 'click') {
+      await $(id).handlers[name]({ preventDefault: () => {} });
+      await settle();
+    },
+    async key(key: string) {
+      await doc.handlers.keydown({ key, target: {}, preventDefault: () => {} });
+      await settle();
+    },
+    async retarget(id: string, space: string) {
+      const select = selects.get(id);
+      select.value = space;
+      await select.handlers.change();
+      await settle();
+    },
+  };
+}
+
+/** The API of a queue that a test changes between requests; keeps the last committed decisions. */
+function queueApi(queue: { proposals: any[]; onRetarget?: () => void }) {
+  const seen: { decisions?: Record<string, string> } = {};
+  const api = (method: string, url: string, body: any) => {
+    if (url === '/api/health') return { initialView: 'review' };
+    if (url === '/api/spaces') return { spaces: [{ name: 'personal', label: 'Personal' }, { name: 'acme', label: 'Acme' }] };
+    if (url === '/api/proposals') return { proposals: queue.proposals };
+    if (url === '/api/analysis') return { job: { status: 'idle' }, plan: null, last: null };
+    if (method === 'POST' && url.endsWith('/retarget')) queue.onRetarget?.();
+    if (method === 'POST' && url === '/api/review/commit') seen.decisions = body.decisions;
+    return {};
+  };
+  return { api, seen };
+}
+
+function queued(id: string, label: string | null, suggested: string | null, checks: unknown[] = []) {
+  return {
+    id, entryId: id, scope: 'personal', space: 'personal', action: 'create', type: 'rule', summary: id, body: id, tags: [], checks, suggested,
+    analysis: label ? { label, summary: 's', reason: 'r', related: [] } : null,
+  };
+}
+
+test('PRA-41: an applied suggestion ends when the suggestion changes; a decision of the user stays', async () => {
+  const queue = {
+    proposals: [queued('kept', 'must', 'approve'), queued('was-must', 'must', 'approve'), queued('was-worth', 'worth', 'skip'), queued('mine', 'worth', 'skip')],
+  };
+  const { api, seen } = queueApi(queue);
+  const page = await openPage(api);
+  for (const key of ['j', 'j', 'j', 'a']) await page.key(key); // the user approves "mine"
+  await page.fire('btn-analysis-apply');
+  assert.ok(page.$('btn-analysis-apply').classList.contains('hidden'));
+
+  queue.proposals = [queued('kept', 'must', 'approve'), queued('was-must', 'drop', 'reject'), queued('was-worth', 'must', 'approve'), queued('mine', 'drop', 'reject')];
+  await page.fire('btn-refresh');
+  assert.ok(!page.$('btn-analysis-apply').classList.contains('hidden'));
+  await page.fire('btn-commit-batch');
+  assert.deepEqual(seen.decisions, { kept: 'approve', 'was-must': 'skip', 'was-worth': 'skip', mine: 'approve' });
+
+  await page.fire('btn-analysis-apply');
+  await page.fire('btn-commit-batch');
+  assert.deepEqual(seen.decisions, { kept: 'approve', 'was-must': 'reject', 'was-worth': 'approve', mine: 'approve' });
+});
+
+test('PRA-42: the keyboard focus stays on its proposal when the order changes', async () => {
+  const queue = { proposals: [queued('one', null, null), queued('two', null, null), queued('three', null, null)] };
+  const { api, seen } = queueApi(queue);
+  const page = await openPage(api);
+  await page.key('j'); // focus on "two"
+  queue.proposals = [queued('one', 'must', 'approve'), queued('two', 'drop', 'reject'), queued('three', 'worth', 'skip')];
+  await page.fire('btn-refresh'); // now shown as one, three, two
+  await page.key('a');
+  await page.fire('btn-commit-batch');
+  assert.deepEqual(seen.decisions, { one: 'skip', two: 'approve', three: 'skip' });
+
+  // The proposal before it is gone: the focus moves with "two", not to its neighbor.
+  queue.proposals = [queued('two', 'worth', 'skip'), queued('three', 'drop', 'reject')];
+  await page.fire('btn-refresh');
+  await page.key('r');
+  await page.fire('btn-commit-batch');
+  assert.deepEqual(seen.decisions, { two: 'reject', three: 'skip' });
+});
+
+test('PRA-43: after a proposal goes to another space its marks and suggestion are those of that space', async () => {
+  const queue: { proposals: any[]; onRetarget?: () => void } = { proposals: [queued('moved', null, null), queued('other', null, null)] };
+  queue.onRetarget = () => {
+    queue.proposals = [{ ...queued('moved', null, null, [{ code: 'would-replace', message: 'Replaces an entry there.' }]), space: 'acme' }, queued('other', null, null)];
+  };
+  const { api, seen } = queueApi(queue);
+  const page = await openPage(api);
+  await page.retarget('moved', 'acme');
+  assert.match(page.$('proposal-list').innerHTML, /Replaces an entry there\./);
+  await page.fire('btn-approve-all');
+  await page.fire('btn-commit-batch');
+  assert.deepEqual(seen.decisions, { moved: 'skip', other: 'approve' });
+});
+
+test('PRA-44: the Settings page sends "no choice" back as it was and names what is used now', async () => {
+  const env = setup();
+  const codex = fakeClient(env.tmp, 'codex', '');
+  let saved: any;
+  const { api } = queueApi({ proposals: [] });
+  const page = await openPage((method, url, body) => {
+    if (url.startsWith('/api/settings/models')) return { models: [], live: false };
+    if (url !== '/api/settings') return api(method, url, body);
+    if (method === 'POST') saved = body;
+    return getModelSettings(env.config, codex.bin);
+  });
+  await page.fire('btn-analysis-settings');
+  assert.match(page.$('settings-tree').innerHTML, /Automatic \(first installed\).*Now Codex/s);
+  assert.match(page.$('settings-analysis').innerHTML, /Same as the category tree.*Now Codex/s);
+  page.$('settings-language').value = 'Turkish';
+  await page.fire('settings-form', 'submit');
+  assert.deepEqual([saved.tree.client, saved.analysis.client, saved.analysis.language], ['', '', 'Turkish']);
 });
 
 // ---------- Web ----------

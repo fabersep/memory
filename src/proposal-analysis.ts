@@ -6,7 +6,7 @@ import { estimateTokens } from './compiler.js';
 import { getHomeDir, getStateDir } from './config.js';
 import { gitSync } from './git.js';
 import { getAnalysisLanguage, resolveAnalysisModel } from './model-settings.js';
-import { resolveProposalSpace } from './proposals.js';
+import { hashCommittedEntry, resolveProposalSpace } from './proposals.js';
 import { getSpaces, isDefaultSpace } from './spaces.js';
 import { loadScopeFromHead, loadSpaceFromHead, PROJECT_MEMORY_REL_DIR } from './store.js';
 import { createCliModelClient, ModelClient } from './summary-tree/index.js';
@@ -123,6 +123,27 @@ function lastChangeMs(store: Store, entry: MemoryEntry): number {
   return res.ok ? Date.parse(res.stdout.trim()) : Number.NaN;
 }
 
+/** Compares with what the entry was when this was proposed: a commit date does not say when a change arrived here. */
+function changedSinceProposed(store: Store, entry: MemoryEntry, p: Proposal): boolean {
+  if (p.targetHash) return hashCommittedEntry(store.repoDir, entry.filePath) !== p.targetHash;
+  return lastChangeMs(store, entry) > Date.parse(p.createdAt); // proposed by an older version, or moved to another space
+}
+
+function sameSet(a: string[] = [], b: string[] = []): boolean {
+  return JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+}
+
+/** Whether approving would leave type, tags, aliases and startup loading as they are. */
+function sameSettings(entry: MemoryEntry, p: Proposal): boolean {
+  return (
+    entry.type === p.type &&
+    entry.l0 === (p.l0 || (p.scope === 'project' ? 'none' : 'line')) &&
+    sameSet(entry.tags, p.tags) &&
+    // An update that names no aliases keeps the current ones.
+    ((p.action === 'update' && p.aliases === undefined) || sameSet(entry.aliases, p.aliases))
+  );
+}
+
 /** FR-01: marks that need no model. */
 export function checkProposals(
   config: UserConfig,
@@ -148,21 +169,25 @@ export function checkProposals(
     }
     const store = context.stores.get(storeKey(config, p));
     const existing = store?.entries.find((e) => e.id === p.entryId);
-    if (existing?.status === 'active' && sameText(existing.summary, p.summary) && sameText(existing.body, p.body)) {
-      checks.push({ code: 'already-saved', message: 'The same text is already saved.', related: existing.id });
-      continue;
-    }
     const targetId = targetOf(p);
-    if (!targetId) {
-      if (existing?.status === 'active') {
-        checks.push({
-          code: 'would-replace',
-          message: 'An active entry with this id exists; approving replaces its text.',
-          related: existing.id,
-        });
-      }
+    const sameContent =
+      existing?.status === 'active' && sameText(existing.summary, p.summary) && sameText(existing.body, p.body);
+    // Superseding another entry changes that one, also when the text is saved already.
+    const retiresAnother = p.action === 'supersede' && targetId !== p.entryId;
+    if (existing && sameContent && sameSettings(existing, p) && !retiresAnother) {
+      checks.push({ code: 'already-saved', message: 'The same entry is already saved.', related: existing.id });
       continue;
     }
+    if (existing?.status === 'active' && existing.id !== targetId) {
+      checks.push({
+        code: 'would-replace',
+        message: sameContent
+          ? 'An active entry with this id has the same text; approving can change its type, tags, aliases or startup loading.'
+          : 'An active entry with this id exists; approving replaces its text.',
+        related: existing.id,
+      });
+    }
+    if (!targetId) continue;
     if (p.action === 'update') {
       const latest = newest.get(`${storeKey(config, p)}:${targetId}`);
       if (latest && latest.id !== p.id) {
@@ -189,7 +214,7 @@ export function checkProposals(
       });
       continue;
     }
-    if (lastChangeMs(store, target) > Date.parse(p.createdAt)) {
+    if (changedSinceProposed(store, target, p)) {
       checks.push({
         code: 'entry-changed',
         message: 'The entry changed after this was proposed; approving can bring back old text.',
@@ -234,6 +259,15 @@ interface EntryBlock {
   full: boolean;
 }
 
+/** The scan reads the values as written: in JSON an escaped line break or quote can hide a secret. */
+function entryText(e: MemoryEntry): string {
+  return [e.id, e.summary, e.body].join('\n');
+}
+
+function proposalText(p: Proposal): string {
+  return [path.basename(p.projectRootPath || ''), p.entryId, p.targetId, p.reason, p.summary, p.body].join('\n');
+}
+
 function selectEntries(
   entries: MemoryEntry[],
   proposals: Proposal[],
@@ -243,7 +277,7 @@ function selectEntries(
   const place = (e: MemoryEntry) => e.space || 'project';
   const full = (e: MemoryEntry) =>
     JSON.stringify({ id: e.id, place: place(e), type: e.type, summary: e.summary, body: e.body });
-  const sendable = entries.filter((e) => checkHygiene(full(e)).length === 0);
+  const sendable = entries.filter((e) => checkHygiene(entryText(e)).length === 0);
   if (sendable.length < entries.length) {
     warnings.push(`${entries.length - sendable.length} saved entries were not sent: they fail the hygiene scan.`);
   }
@@ -408,7 +442,7 @@ function prepareAnalysis(config: UserConfig, all: Proposal[]): PreparedAnalysis 
   const context = loadReviewContext(config, all);
   const checks = checkProposals(config, all, context);
   const json = new Map(all.map((p) => [p.id, proposalJson(p, checks.get(p.id) || [])]));
-  let proposals = all.filter((p) => checkHygiene(json.get(p.id) as string).length === 0);
+  let proposals = all.filter((p) => checkHygiene(proposalText(p)).length === 0);
   if (proposals.length < all.length) {
     warnings.push(`${all.length - proposals.length} proposals were not sent: they fail the hygiene scan.`);
   }

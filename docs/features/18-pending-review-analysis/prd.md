@@ -2,7 +2,7 @@
 id: feature.18-pending-review-analysis.prd
 type: prd
 feature: 18-pending-review-analysis
-status: draft
+status: approved
 last_updated: 2027-01-02
 ---
 
@@ -182,3 +182,5 @@ flowchart TD
 
 | Date | Kind | Scope | Author model | Reviewer model | Outcome | Ledger |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 2027-01-02 | waiver | whole spec | claude-opus-5-6 | — | no discussion held: the owner tried the built feature on a copy of a real queue and had it changed until it fitted | — |
+| 2027-01-02 | approval | whole spec | claude-opus-5-6 | — | approved by owner | — |

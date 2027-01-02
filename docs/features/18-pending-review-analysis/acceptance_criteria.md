@@ -2,7 +2,7 @@
 id: feature.18-pending-review-analysis.acceptance_criteria
 type: acceptance_criteria
 feature: 18-pending-review-analysis
-status: draft
+status: approved
 last_updated: 2027-01-02
 ---
 

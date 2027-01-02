@@ -3,7 +3,7 @@ id: feature.web-ui.acceptance_criteria
 type: acceptance_criteria
 feature: web-ui
 status: approved
-last_updated: 2026-12-05
+last_updated: 2027-01-02
 ---
 
 # FaberSEP Memory v0.4: Local Web UI — Acceptance Criteria (BDD)

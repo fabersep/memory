@@ -366,7 +366,7 @@ export function getWebIndexHtml(): string {
       </div>
       <div class="modal-body">
         <p id="delete-modal-text" style="margin:0;"></p>
-        <p class="kpi-sub" style="margin:0;">This creates a Git removal commit (recoverable from Git history) and updates the startup index.</p>
+        <p id="delete-modal-note" class="kpi-sub" style="margin:0;">This creates a Git removal commit (recoverable from Git history) and updates the startup index.</p>
       </div>
       <div class="modal-footer">
         <button type="button" id="btn-delete-cancel" class="btn btn-secondary">Cancel</button>
@@ -580,15 +580,14 @@ kbd {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
 }
 .analysis-text { display: flex; flex-direction: column; gap: 2px; min-width: 240px; flex: 1; }
-.label-heading { display: flex; align-items: baseline; gap: 8px; margin: 10px 0 0; font-size: 15px; }
-.label-heading .kpi-sub { font-weight: 400; }
-.analysis-summary { margin: 8px 0 2px; font-size: 15px; font-weight: 600; }
-.analysis-reason { margin: 0 0 8px; color: var(--text-muted); }
+.label-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 10px 0 0; }
+.label-heading h2 { margin: 0; font-size: 15px; }
+.label-heading .btn-link { margin-left: auto; }
+.group-toggle { padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.btn-link { padding: 2px 4px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 13px; cursor: pointer; }
+.btn-link:hover { text-decoration: underline; }
+.analysis-reason { margin: 8px 0; color: var(--text-muted); }
 .mark-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; font-size: 12.5px; }
-.pill-must { background: var(--ok-soft); color: var(--ok); }
-.pill-worth { background: var(--accent-soft); color: var(--accent); }
-.pill-revise { background: var(--warn-soft); color: var(--warn); }
-.pill-drop { background: var(--danger-soft); color: var(--danger); }
 .revised-box { margin-top: 10px; }
 .proposal-full { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
 .settings-grid { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; }
@@ -605,6 +604,10 @@ kbd {
 .proposal-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .proposal-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .mono-id { font-family: var(--font-mono); font-size: 13px; font-weight: 650; }
+.proposal-title { flex: 1 1 320px; min-width: 0; }
+.proposal-title h3 { margin: 0 0 4px; font-size: 15px; overflow-wrap: anywhere; }
+.proposal-title p { margin: 0; overflow-wrap: anywhere; }
+.proposal-decide { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
 .proposal-summary { margin: 8px 0 10px; font-size: 15px; font-weight: 600; }
 .proposal-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
@@ -793,7 +796,7 @@ export function getWebClientJs(): string {
     applied: new Set(), // decisions that Apply suggestions set, not the user
     focusedIndex: 0,
     editTarget: null, // { kind: 'proposal', id } | { kind: 'memory', scope, id }
-    deleteTarget: null, // { scope, id }
+    deleteTarget: null, // { proposal } | { scope, id }
     memories: [],
     selectedMemoryKey: null,
     selectedMemoryEntry: null,
@@ -802,6 +805,7 @@ export function getWebClientJs(): string {
     spaces: [],
     projects: [],
     expanded: new Set(),
+    collapsed: new Set(), // label groups the user closed
     analysis: null,
     analysisTimer: null,
     settings: null,
@@ -1273,7 +1277,6 @@ export function getWebClientJs(): string {
   function analysisHtml(p, disabledAttr) {
     const a = p.analysis;
     if (!a) return '';
-    const label = LABELS[labelRank(p)];
     const related = a.related.length
       ? '<div class="mark-row"><span class="kpi-sub">Related:</span>' +
           a.related.map((r) => '<span class="pill pill-muted">' + escapeHtml(r) + '</span>').join('') + '</div>'
@@ -1287,8 +1290,7 @@ export function getWebClientJs(): string {
           '<span class="kpi-sub">Changes the pending text only. You still approve it.</span></div>' +
         '</div>'
       : '';
-    return '<p class="analysis-summary"><span class="pill pill-' + label[0] + '">' + label[1] + '</span> ' + escapeHtml(a.summary) + '</p>' +
-      '<p class="analysis-reason">' + escapeHtml(a.reason) + '</p>' + related + revised;
+    return '<p class="analysis-reason">' + escapeHtml(a.reason) + '</p>' + related + revised;
   }
 
   function groupHeadingHtml(p, idx) {
@@ -1297,10 +1299,83 @@ export function getWebClientJs(): string {
     if (idx > 0 && labelRank(state.proposals[idx - 1]) === rank) return '';
     const n = state.proposals.filter((x) => labelRank(x) === rank).length;
     const label = LABELS[rank] || ['', 'Not analyzed', 'new or changed since the last analysis'];
-    return '<h2 class="label-heading">' + label[1] + ' (' + n + ') <span class="kpi-sub">' + label[2] + '</span></h2>';
+    const closed = state.collapsed.has(rank);
+    const action = groupAction(rank);
+    return '<div class="label-heading">' +
+      '<h2><button class="group-toggle" data-group-toggle="' + rank + '" aria-expanded="' + !closed + '">' +
+        '<span aria-hidden="true">' + (closed ? '▸' : '▾') + '</span> ' + label[1] + ' (' + n + ')</button></h2>' +
+      '<span class="kpi-sub">' + label[2] + '</span>' +
+      (action.targets.length && !state.readOnly
+        ? '<button class="btn-link" data-group-decide="' + rank + '">' + action.text + '</button>'
+        : '') +
+    '</div>';
   }
 
-  const DECISIONS = [['approve', 'Approve'], ['reject', 'Reject'], ['skip', 'Later']];
+  function isShown(p) {
+    return !hasLabels() || !state.collapsed.has(labelRank(p));
+  }
+
+  // One click for a whole group: reject for Drop, approve for the others. Proposals with a warning are left out.
+  function groupAction(rank) {
+    const decision = LABELS[rank] && LABELS[rank][0] === 'drop' ? 'reject' : 'approve';
+    const group = state.proposals.filter((p) => labelRank(p) === rank);
+    const targets = decision === 'reject' ? group : group.filter((p) => (p.checks || []).length === 0);
+    const done = targets.length > 0 && targets.every((p) => state.decisions.get(p.id) === decision);
+    const verb = decision === 'reject' ? 'Reject' : 'Approve';
+    return {
+      decision, targets, done, left: group.length - targets.length,
+      text: done ? 'Undo ' + verb.toLowerCase() + ' all' : verb + ' all ' + targets.length,
+    };
+  }
+
+  function decideGroup(rank) {
+    if (state.readOnly) return;
+    const { decision, targets, done, left } = groupAction(rank);
+    for (const p of targets) {
+      decide(p.id, decision);
+      if (done) state.decisions.delete(p.id);
+    }
+    renderProposals();
+    if (!done && left > 0) showBanner('warn', left + ' proposal(s) with a warning were left out. Look at them one by one.');
+  }
+
+  function toggleGroup(rank) {
+    if (!state.collapsed.delete(rank)) state.collapsed.add(rank);
+    const current = state.proposals[state.focusedIndex];
+    if (current && !isShown(current)) {
+      const next = state.proposals.findIndex(isShown);
+      if (next !== -1) state.focusedIndex = next;
+    }
+    renderProposals();
+  }
+
+  // Moves the focus to the next shown proposal in a direction; stays when there is none.
+  function moveFocus(step) {
+    for (let i = state.focusedIndex + step; i >= 0 && i < state.proposals.length; i += step) {
+      if (!isShown(state.proposals[i])) continue;
+      state.focusedIndex = i;
+      return;
+    }
+  }
+
+  // What a proposal is, in words: kind, place and how agents will see it.
+  function factsText(p) {
+    const target = p.targetId || p.entryId;
+    const what = p.action === 'update' ? 'Changes the ' + p.type + ' ' + target
+      : p.action === 'supersede' ? 'New ' + p.type + ', replaces ' + target
+      : 'New ' + p.type;
+    const where = p.scope === 'project' ? 'only for its project' : (state.spaces.length > 1 && p.space ? 'in ' + spaceLabel(p.space) : '');
+    const seen = p.l0 === 'body' ? 'agents see the full text at startup'
+      : p.l0 === 'none' ? 'agents find it only by search'
+      : 'agents see one line at startup';
+    return [what, where, seen].filter(Boolean).join(' · ');
+  }
+
+  const DECISIONS = [
+    ['approve', 'Approve', 'Saved to memory when you press Commit Batch'],
+    ['reject', 'Reject', 'Deleted when you press Commit Batch'],
+    ['skip', 'Later', 'Stays in the queue'],
+  ];
 
   function decide(id, decision) {
     state.decisions.set(id, decision);
@@ -1359,7 +1434,7 @@ export function getWebClientJs(): string {
       }
       if (hasLabels() && !state.readOnly) {
         const own = state.proposals.filter((p) => p.analysis && p.suggested === 'skip' && !state.decisions.has(p.id)).length;
-        if (own > 0) note = own + ' without a suggested decision: choose Approve or Reject on each card. ' + note;
+        if (own > 0) note = own + ' without a suggested decision: choose on each card, or for a whole group in its heading. ' + note;
       }
       if (info.job.status === 'failed') note = 'The last analysis did not finish: ' + info.job.error + ' ' + note;
     }
@@ -1641,41 +1716,44 @@ export function getWebClientJs(): string {
         bodyHtml = '<div class="md-body">' + renderMarkdown(p.body) + '</div>';
       }
 
+      const heading = groupHeadingHtml(p, idx);
+      if (!isShown(p)) return heading;
       return (
-        groupHeadingHtml(p, idx) +
+        heading +
         '<article class="proposal-card decision-' + decision + focused + '" data-id="' + escapeHtml(p.id) + '" data-index="' + idx + '">' +
           '<div class="proposal-head">' +
-            '<div class="proposal-meta">' +
-              '<span class="mono-id">' + escapeHtml(p.entryId) + '</span>' +
-              entryPill(p) +
-              '<span class="pill pill-muted">' + escapeHtml(p.type) + '</span>' +
-              '<span class="pill pill-muted">' + escapeHtml(p.action) + (p.targetId ? ' -> ' + escapeHtml(p.targetId) : '') + '</span>' +
-              '<span class="pill pill-muted">' + escapeHtml(loadingLabel(p.l0 || 'line')) + '</span>' +
-              tagsHtml +
+            '<div class="proposal-title">' +
+              '<h3>' + escapeHtml(p.analysis ? p.analysis.summary : p.summary) + '</h3>' +
+              '<p class="kpi-sub">' + escapeHtml(factsText(p)) + '</p>' +
             '</div>' +
             '<div class="proposal-actions">' +
-              '<div class="decision-choice" role="radiogroup" aria-label="Decision for ' + escapeHtml(p.entryId) + '">' +
-                DECISIONS.map(([value, text]) =>
-                  '<label class="choice-' + value + (decision === value ? ' selected' : '') + '">' +
-                    '<input type="radio" name="decision-' + escapeHtml(p.id) + '" value="' + value + '"' +
-                    (decision === value ? ' checked' : '') + disabledAttr + '>' + text +
-                  '</label>'
-                ).join('') +
-              '</div>' +
               '<button class="btn btn-secondary" data-act="edit"' + disabledAttr + '>Edit</button>' +
+              '<button class="btn btn-ghost btn-danger-text" data-delete="' + escapeHtml(p.id) + '"' + disabledAttr + '>Delete</button>' +
             '</div>' +
           '</div>' +
           analysisHtml(p, disabledAttr) +
           marksHtml(p) +
           userHtml +
           errHtml +
-          (p.analysis
-            ? '<button class="btn btn-ghost" data-act="toggle" aria-expanded="' + open + '">' + (open ? 'Hide full text' : 'Show full text') + '</button>'
-            : '') +
+          '<div class="proposal-decide">' +
+            '<div class="decision-choice" role="radiogroup" aria-label="Decision for ' + escapeHtml(p.entryId) + '">' +
+              DECISIONS.map(([value, text, hint]) =>
+                '<label class="choice-' + value + (decision === value ? ' selected' : '') + '" title="' + hint + '">' +
+                  '<input type="radio" name="decision-' + escapeHtml(p.id) + '" value="' + value + '"' +
+                  (decision === value ? ' checked' : '') + disabledAttr + '>' + text +
+                '</label>'
+              ).join('') +
+            '</div>' +
+            (p.analysis
+              ? '<button class="btn btn-ghost" data-act="toggle" aria-expanded="' + open + '">' + (open ? 'Hide full text' : 'Show full text') + '</button>'
+              : '') +
+          '</div>' +
           (open
             ? '<div class="' + (p.analysis ? 'proposal-full' : '') + '">' +
-                '<div class="proposal-summary">' + escapeHtml(p.summary) + '</div>' +
+                (p.analysis ? '<div class="proposal-summary">' + escapeHtml(p.summary) + '</div>' : '') +
                 targetHtml + reasonHtml + bodyHtml +
+                '<div class="mark-row"><span class="kpi-sub">ID</span><span class="mono-id">' + escapeHtml(p.entryId) + '</span>' +
+                  '<button class="btn-link" data-copy="' + escapeHtml(p.entryId) + '">Copy</button>' + tagsHtml + '</div>' +
               '</div>'
             : '') +
         '</article>'
@@ -1686,7 +1764,7 @@ export function getWebClientJs(): string {
       const id = card.dataset.id;
       const idx = Number(card.dataset.index);
       card.addEventListener('click', (ev) => {
-        if (ev.target.closest('select, label.target-space')) return;
+        if (ev.target.closest('select, label.target-space, [data-delete], [data-copy]')) return;
         const choice = ev.target.closest('.decision-choice input');
         // A click on the text of a choice comes again as a click on its input.
         if (!choice && ev.target.closest('.decision-choice')) return;
@@ -1775,8 +1853,44 @@ export function getWebClientJs(): string {
   function openDeleteModal(entry) {
     if (state.readOnly || !entry) return;
     state.deleteTarget = { scope: entry.scope, id: entry.id, space: entry.space || '' };
+    $('delete-modal-title').textContent = 'Delete Memory';
+    $('delete-modal-note').textContent = 'This creates a Git removal commit (recoverable from Git history) and updates the startup index.';
     $('delete-modal-text').textContent = 'Delete "' + entry.id + '" (' + entry.scope + ')?';
     $('delete-modal').classList.remove('hidden');
+  }
+
+  function openProposalDeleteModal(id) {
+    const p = state.proposals.find((x) => x.id === id);
+    if (state.readOnly || !p) return;
+    state.deleteTarget = { proposal: id };
+    $('delete-modal-title').textContent = 'Delete Proposal';
+    $('delete-modal-text').textContent = 'Delete "' + p.summary + '" from the queue now?';
+    $('delete-modal-note').textContent = 'It cannot be brought back. Your saved memory does not change.';
+    $('delete-modal').classList.remove('hidden');
+  }
+
+  async function confirmDeleteProposal(id) {
+    try {
+      await apiPost('/api/proposals/' + encodeURIComponent(id) + '/delete', {});
+      closeDeleteModal();
+      showBanner('ok', 'Proposal deleted.');
+      state.proposals = state.proposals.filter((p) => p.id !== id);
+      dropOutdatedDecisions();
+      renderProposals();
+      await Promise.all([loadProposals(), loadAnalysis(), loadHealth()]);
+    } catch (err) {
+      closeDeleteModal();
+      showBanner('danger', err.message);
+    }
+  }
+
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      showBanner('ok', 'Copied ' + text);
+    } catch {
+      showBanner('danger', 'The browser did not allow copying.');
+    }
   }
 
   function closeDeleteModal() {
@@ -1860,6 +1974,7 @@ export function getWebClientJs(): string {
 
   async function confirmDeleteMemory() {
     if (!state.deleteTarget || state.readOnly) return;
+    if (state.deleteTarget.proposal) return confirmDeleteProposal(state.deleteTarget.proposal);
     const { scope, id, space } = state.deleteTarget;
     try {
       const res = await apiPost(
@@ -2193,6 +2308,15 @@ export function getWebClientJs(): string {
         showBanner('warn', marked.length + ' proposal(s) with a warning were left undecided. Look at them one by one.');
       }
     });
+    $('proposal-list').addEventListener('click', (ev) => {
+      const btn = ev.target.closest('[data-group-toggle], [data-group-decide], [data-delete], [data-copy]');
+      if (!btn) return;
+      const d = btn.dataset;
+      if (d.groupToggle) toggleGroup(Number(d.groupToggle));
+      else if (d.groupDecide) decideGroup(Number(d.groupDecide));
+      else if (d.delete) openProposalDeleteModal(d.delete);
+      else copyText(d.copy);
+    });
     $('btn-analysis-start').addEventListener('click', () => analysisAction('start'));
     $('btn-analysis-stop').addEventListener('click', () => analysisAction('stop'));
     $('btn-analysis-apply').addEventListener('click', applySuggestions);
@@ -2236,11 +2360,13 @@ export function getWebClientJs(): string {
       const current = state.proposals[state.focusedIndex];
       if (!current) return;
       if (ev.key === 'j' || ev.key === 'ArrowDown') {
-        state.focusedIndex = Math.min(state.proposals.length - 1, state.focusedIndex + 1);
+        moveFocus(1);
         renderProposals();
       } else if (ev.key === 'k' || ev.key === 'ArrowUp') {
-        state.focusedIndex = Math.max(0, state.focusedIndex - 1);
+        moveFocus(-1);
         renderProposals();
+      } else if (!isShown(current)) {
+        return;
       } else if (!state.readOnly && ev.key === 'a') {
         decide(current.id, 'approve');
         renderProposals();

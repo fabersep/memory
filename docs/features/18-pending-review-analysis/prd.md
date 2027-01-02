@@ -90,10 +90,13 @@ Each pending proposal is compared with the committed entries of the place it wou
 - **Approve all** leaves proposals with a mark undecided and says how many.
 
 ### FR-04: Review view
-- After an analysis the proposals are grouped by label in the order Must, Worth, Revise, Drop, Not analyzed, with the number in each group.
-- An analyzed proposal is shown short: label, summary, reason, marks and related ids. The full text opens on request.
+- After an analysis the proposals are grouped by label in the order Must, Worth, Revise, Drop, Not analyzed, with the number in each group. A group can be closed and opened. The keyboard skips proposals in a closed group.
+- A group heading decides its whole group with one click: Reject for Drop, Approve for the others. Approve leaves out proposals with a mark and says how many. A second click takes it back.
+- An analyzed proposal is shown short: summary, reason, marks and related ids. The full text opens on request.
+- A card says in one line of plain words what the proposal is: new or a change, its type, its place when there is more than one, and how agents will see it. The id (with **Copy**) and the tags stand with the full text.
 - A suggested text is shown with the proposal. **Use this version** saves it to the pending proposal through the normal edit, including the hygiene scan. It does not approve it.
-- The decision on a card is one choice of three, **Approve**, **Reject** or **Later** (the default), and looks like a choice. **Edit** opens a dialog and stays a button.
+- The decision on a card is one choice of three, **Approve**, **Reject** or **Later** (the default), and looks like a choice. **Edit** and **Delete** are buttons at the top right of the card.
+- **Delete** removes one pending proposal at once, after a confirmation. It does what a committed Reject does; saved memory does not change.
 - Without an analysis the view stays as before, with the marks added.
 - The keyboard focus stays on the same proposal when the order changes.
 - When a proposal is sent to another space, its marks and its suggestion are renewed for that space.

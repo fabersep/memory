@@ -547,6 +547,11 @@ async function openPage(api: (method: string, url: string, body: any) => unknown
       await doc.handlers.keydown({ key, target: {}, preventDefault: () => {} });
       await settle();
     },
+    /** A click on a button of the list that carries this data attribute. */
+    async press(data: Record<string, string>) {
+      $('proposal-list').handlers.click({ target: { closest: () => ({ dataset: data }) } });
+      await settle();
+    },
     async retarget(id: string, space: string) {
       const select = selects.get(id);
       select.value = space;
@@ -619,6 +624,73 @@ test('PRA-46: the decision on a card is one choice with Later selected, and Edit
   assert.match(page.$('proposal-list').innerHTML, /<button class="btn btn-secondary" data-act="edit">Edit/);
   await page.key('a');
   assert.deepEqual(checked(), [['approve', true], ['reject', false], ['skip', false]]);
+});
+
+test('PRA-47: a group heading decides its group, leaves out marked proposals, and takes it back', async () => {
+  const mark = [{ code: 'entry-changed', message: 'changed' }];
+  const queue = { proposals: [queued('w1', 'worth', 'skip'), queued('w2', 'worth', 'skip', mark), queued('d', 'drop', 'skip', mark)] };
+  const { api, seen } = queueApi(queue);
+  const page = await openPage(api);
+  assert.match(page.$('proposal-list').innerHTML, /data-group-decide="1">Approve all 1</);
+  assert.match(page.$('proposal-list').innerHTML, /data-group-decide="3">Reject all 1</);
+  await page.press({ groupDecide: '1' });
+  assert.match(page.$('global-banner').textContent, /^1 proposal/);
+  await page.press({ groupDecide: '3' });
+  await page.fire('btn-commit-batch');
+  assert.deepEqual(seen.decisions, { w1: 'approve', w2: 'skip', d: 'reject' });
+  assert.match(page.$('proposal-list').innerHTML, /data-group-decide="1">Undo approve all</);
+  await page.press({ groupDecide: '1' });
+  assert.match(page.$('analysis-note').textContent, /^2 without a suggested decision/);
+  await page.fire('btn-commit-batch');
+  assert.deepEqual(seen.decisions, { w1: 'skip', w2: 'skip', d: 'reject' });
+});
+
+test('PRA-48: a closed group is hidden, keeps its decisions, and the keyboard skips it', async () => {
+  const queue = { proposals: [queued('m', 'must', 'approve'), queued('w', 'worth', 'skip'), queued('d', 'drop', 'reject')] };
+  const { api, seen } = queueApi(queue);
+  const page = await openPage(api);
+  await page.key('r'); // on "m"
+  await page.press({ groupToggle: '0' });
+  await page.press({ groupToggle: '1' });
+  const cards = () => [...String(page.$('proposal-list').innerHTML).matchAll(/<article [^>]*data-id="(\w+)"/g)].map((m) => m[1]);
+  assert.deepEqual(cards(), ['d']);
+  for (const key of ['k', 'k', 'a']) await page.key(key); // the focus cannot leave "d"
+  await page.press({ groupToggle: '3' });
+  await page.key('r'); // everything is closed: no effect
+  await page.fire('btn-commit-batch');
+  assert.deepEqual(seen.decisions, { m: 'reject', w: 'skip', d: 'approve' });
+  await page.press({ groupToggle: '0' });
+  assert.deepEqual(cards(), ['m']);
+});
+
+test('PRA-49: the page deletes a proposal only after the confirmation', async () => {
+  const queue = { proposals: [queued('one', null, null), queued('two', null, null)] };
+  const posted: string[] = [];
+  const base = queueApi(queue).api;
+  const page = await openPage((method, url, body) => {
+    if (method === 'POST') posted.push(url);
+    if (url === '/api/proposals/one/delete') queue.proposals.shift();
+    return base(method, url, body);
+  });
+  await page.press({ delete: 'one' });
+  assert.ok(!page.$('delete-modal').classList.contains('hidden'));
+  assert.deepEqual(posted, []);
+  await page.fire('btn-delete-cancel');
+  assert.deepEqual(posted, []);
+  await page.press({ delete: 'one' });
+  await page.fire('btn-delete-confirm');
+  assert.deepEqual(posted, ['/api/proposals/one/delete']);
+  assert.ok(page.$('delete-modal').classList.contains('hidden'));
+  assert.doesNotMatch(page.$('proposal-list').innerHTML, /data-id="one"/);
+});
+
+test('PRA-50: a card says in words what the proposal is, and its id can be copied', async () => {
+  const change = { ...queued('two', null, null), action: 'update', targetId: 'old-rule', l0: 'none' };
+  const page = await openPage(queueApi({ proposals: [queued('one', null, null), change] }).api);
+  const html = String(page.$('proposal-list').innerHTML);
+  assert.match(html, /New rule · in Personal · agents see one line at startup/);
+  assert.match(html, /Changes the rule old-rule · in Personal · agents find it only by search/);
+  assert.match(html, /data-copy="one">Copy</);
 });
 
 test('PRA-42: the keyboard focus stays on its proposal when the order changes', async () => {
@@ -764,6 +836,26 @@ test('PRA-26: read-only mode shows marks and refuses analysis, test and saving s
     },
     true,
   );
+});
+
+test('PRA-49: the server deletes one pending proposal without a commit and refuses the rest', async () => {
+  const env = setup();
+  const gone = propose(env, { entryId: 'gone' });
+  const kept = propose(env, { entryId: 'kept' });
+  const waiting = propose(env, { entryId: 'waiting' });
+  saveProposal({ ...waiting, status: 'awaiting_commit' }, env.homeDir);
+  const store = loadConfig(env.homeDir).roots.personal!.path;
+  const files = () => fs.readdirSync(store).sort();
+  const before = files();
+  const remove = (call: any, id: string) => call('POST', `/api/proposals/${id}/delete`, {});
+  await withServer(env.homeDir, env.tmp, async (call) => assert.equal((await remove(call, kept.id)).status, 403), true);
+  await withServer(env.homeDir, env.tmp, async (call) => {
+    assert.equal((await remove(call, gone.id)).status, 200);
+    assert.equal((await remove(call, gone.id)).status, 404);
+    assert.equal((await remove(call, waiting.id)).status, 404);
+  });
+  assert.deepEqual(listAllProposals(env.homeDir).map((p) => p.id).sort(), [kept.id, waiting.id].sort());
+  assert.deepEqual(files(), before);
 });
 
 test('PRA-27: Test calls the client with unsaved values and reports a failure without saving', async () => {

@@ -706,6 +706,26 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         return;
       }
 
+      // POST /api/proposals/:id/delete
+      const deleteProposalMatch = pathname.match(/^\/api\/proposals\/([^/]+)\/delete$/);
+      if (method === 'POST' && deleteProposalMatch) {
+        const ro = effectiveReadOnly();
+        if (ro.readOnly) {
+          sendJson(res, 403, { error: ro.reason });
+          return;
+        }
+        const id = decodeURIComponent(deleteProposalMatch[1]);
+        const pending = reconcileAwaitingCommitProposals(homeDir).find((p) => p.id === id);
+        // An approved project proposal that waits for its commit is no longer in the queue.
+        if (!pending || pending.status === 'awaiting_commit') {
+          sendJson(res, 404, { error: `Proposal "${id}" not found.` });
+          return;
+        }
+        rejectProposal(id, homeDir);
+        sendJson(res, 200, { ok: true });
+        return;
+      }
+
       // POST /api/review/commit
       if (method === 'POST' && pathname === '/api/review/commit') {
         const ro = effectiveReadOnly();

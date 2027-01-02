@@ -64,6 +64,10 @@ Tests are in `test/v19-pending-analysis.test.ts` and carry the scenario id in th
 | `PRA-44` | `FR-05` | No choice on the page | `Verified` | test `PRA-44` |
 | `PRA-45` | `FR-03` | Apply says what it does | `Verified` | test `PRA-45` |
 | `PRA-46` | `FR-04` | Decision is a choice | `Verified` | test `PRA-46` |
+| `PRA-47` | `FR-04` | Decide a whole group | `Verified` | test `PRA-47` |
+| `PRA-48` | `FR-04` | Closed group | `Verified` | test `PRA-48` |
+| `PRA-49` | `FR-04`, `FR-07` | Delete at once | `Verified` | test `PRA-49` |
+| `PRA-50` | `FR-04` | Card in plain words | `Verified` | test `PRA-50` |
 
 ---
 
@@ -298,3 +302,23 @@ Tests are in `test/v19-pending-analysis.test.ts` and carry the scenario id in th
 - **GIVEN:** a pending proposal
 - **WHEN:** the review view opens
 - **THEN:** the card offers Approve, Reject and Later as one choice with Later selected, and Edit as a button
+
+#### Scenario PRA-47: Decide a whole group
+- **GIVEN:** an analyzed group in which one proposal carries a mark
+- **WHEN:** the user presses Approve all in its heading
+- **THEN:** all but the marked one are set to Approve and nothing is committed; a second press sets them back to Later; the Drop group offers Reject all instead
+
+#### Scenario PRA-48: Closed group
+- **GIVEN:** an analyzed queue
+- **WHEN:** the user closes a group
+- **THEN:** its proposals are hidden, keep their decisions, and no keyboard decision reaches them
+
+#### Scenario PRA-49: Delete at once
+- **GIVEN:** a pending proposal
+- **WHEN:** the user presses Delete and confirms
+- **THEN:** it leaves the queue without a commit and saved memory does not change; an unknown id, an approved proposal waiting for its commit and read-only mode are refused
+
+#### Scenario PRA-50: Card in plain words
+- **GIVEN:** a pending proposal
+- **WHEN:** the review view opens
+- **THEN:** the card says what it is, and how agents will see it, in words; its id can be copied from the full text

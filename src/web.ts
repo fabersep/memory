@@ -5,7 +5,7 @@ import * as http from 'node:http';
 import * as path from 'node:path';
 import { refreshInlineIndexBlocksForProjects } from './engine-blocks.js';
 import { BM25Index } from './bm25.js';
-import { compileGlobalL0, estimateTokens } from './compiler.js';
+import { compileGlobalL0, estimateTokens, getStartupState } from './compiler.js';
 import { getCompiledL0Path, getHomeDir, loadConfig } from './config.js';
 import { getActiveDirectSaves, undoDirectSave } from './direct-save.js';
 import { runDoctor } from './doctor.js';
@@ -860,8 +860,10 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         });
 
         const direct = getActiveDirectSaves(homeDir);
+        const startup = getStartupState(config);
         sendJson(res, 200, {
           entries: entries.map((e) => ({
+            startup: startup.loadOf(e),
             addedDirectly: e.scope === 'personal' && direct.has(e.id),
             id: e.id,
             scope: e.scope,
@@ -1114,6 +1116,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           results.push({ id: e.id, scope: e.scope, space: e.space, type: e.type, summary: e.summary, tags: e.tags });
         }
         const direct = getActiveDirectSaves(homeDir);
+        const startup = getStartupState(config);
         const entryByKey = new Map<string, MemoryEntry>();
         for (const e of pool) {
           entryByKey.set(`${e.space || e.scope}:${e.id}`, e);
@@ -1126,6 +1129,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
               addedDirectly: r.scope === 'personal' && direct.has(r.id),
               status: full?.status || 'active',
               l0: full?.l0 || 'line',
+              startup: full ? startup.loadOf(full) : null,
             };
           })
           .filter((r) => {
@@ -1703,6 +1707,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           : { hasRemote: false, ahead: 0 };
         const unpushedReminder = getUnpushedReminder(config, homeDir);
 
+        const startup = getStartupState(config);
         const doctor = runDoctor({ homeDir, cwd, strict: false });
         const stats = computeStats({ homeDir, cwd, days: 30 });
 
@@ -1730,6 +1735,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
             pendingProposals,
             awaitingCommit,
             l0Tokens,
+            startup: { entryTokens: startup.entryTokens, loaded: startup.loaded, leftOut: startup.leftOut },
             tokenBudget: config.tokenBudget,
             aheadInfo,
             unpushedReminder,

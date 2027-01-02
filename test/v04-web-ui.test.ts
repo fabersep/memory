@@ -4,12 +4,14 @@ import * as fs from 'node:fs';
 import * as http from 'node:http';
 import * as path from 'node:path';
 import test from 'node:test';
+import { compileGlobalL0, getStartupState } from '../src/compiler.js';
 import { getCompiledL0Path, loadConfig, saveConfig } from '../src/config.js';
 import { createProposal, listAllProposals } from '../src/proposals.js';
 import { startWebServer } from '../src/web.js';
 import { getWebClientJs } from '../src/web-assets.js';
 import * as vm from 'node:vm';
 import { CLI_BIN, commitMarkdownFile, createBareRemoteWithMain, disableL0Expand, git, makeTempDir, runCli } from './helpers.js';
+import { openPage } from './page.js';
 
 function rawHttpRequest(options: {
   port: number;
@@ -1040,4 +1042,73 @@ test('17/MAU-26: saving an entry in the web UI keeps its review_at', async () =>
   } finally {
     await srv.close();
   }
+});
+
+test('WUI-28: every entry says how it reaches a new session, and the health figures count the rules only', async () => {
+  const { homeDir, personalDir } = setupPersonalEnv();
+  const add = (id: string, l0: string, status = 'active') =>
+    commitMarkdownFile(personalDir, `${id}.md`, `---\nsummary: Summary of ${id}\ntype: rule\nl0: ${l0}\nstatus: ${status}\n---\n\n${'Long text. '.repeat(40)}\n`);
+  add('a-line', 'line');
+  add('b-line', 'line');
+  add('c-search', 'none');
+  add('d-old', 'line', 'deprecated');
+  add('z-always', 'always');
+  const loads = () => {
+    const state = getStartupState(loadConfig(homeDir));
+    return { ...state, line: state.entryTokens };
+  };
+  const all = loads();
+  assert.deepEqual([all.loaded, all.leftOut], [3, 0]);
+
+  // Room for two lines only: the always entry stays, the last listed one is left out.
+  disableL0Expand(homeDir);
+  const config = loadConfig(homeDir);
+  config.tokenBudget = loads().entryTokens - 1;
+  saveConfig(config, homeDir);
+  assert.equal(compileGlobalL0(config, { homeDir }).ok, true);
+  assert.equal(getStartupState(config).output, fs.readFileSync(getCompiledL0Path(homeDir), 'utf8'));
+
+  const srv = await startWebServer({ homeDir, idleTimeoutMinutes: 0 });
+  try {
+    const headers = { Host: `127.0.0.1:${srv.port}`, Cookie: await authenticate(srv.port, srv.token) };
+    const get = async (url: string) => JSON.parse((await rawHttpRequest({ port: srv.port, path: url, headers })).body);
+    const states = (entries: any[]) => Object.fromEntries(entries.map((e) => [e.id, e.startup]));
+    const expected = { 'a-line': 'line', 'b-line': 'left-out', 'c-search': 'search', 'z-always': 'line' };
+    assert.deepEqual(states((await get('/api/memories')).entries), expected);
+    assert.deepEqual(states((await get('/api/memories?status=all')).entries), { ...expected, 'd-old': null });
+    assert.deepEqual(states((await get('/api/memories/search?q=summary')).entries), expected);
+    const { startup, l0Tokens, tokenBudget } = (await get('/api/health')).status;
+    assert.deepEqual([startup.loaded, startup.leftOut], [2, 1]);
+    assert.ok(startup.entryTokens <= tokenBudget && startup.entryTokens < l0Tokens);
+
+    // With room for more than the lines, whole texts fill the budget.
+    config.tokenBudget = 1500;
+    config.l0Expand = true;
+    saveConfig(config, homeDir);
+    assert.equal(states((await get('/api/memories')).entries)['a-line'], 'full');
+  } finally {
+    await srv.close();
+  }
+});
+
+test('WUI-29: Browse filters by how entries load, with counts, and Health leads to the ones that do not fit', async () => {
+  const entries = [['one', 'line'], ['two', 'left-out'], ['three', 'left-out'], ['four', 'search']].map(([id, startup]) => ({
+    id, startup, scope: 'personal', space: 'personal', type: 'rule', status: 'active', summary: `Summary ${id}`, tags: [],
+  }));
+  const page = await openPage((_method, url) => {
+    if (url === '/api/health') return { status: { tokenBudget: 1500, l0Tokens: 1637, startup: { entryTokens: 1470, loaded: 1, leftOut: 2 } } };
+    if (url.startsWith('/api/memories')) return { entries };
+    return {};
+  });
+  const tabs = () => [...String(page.$('loading-tabs').innerHTML).matchAll(/data-load="([\w-]*)"[^>]*>([^<]+) <strong>(\d+)</g)].map((m) => [m[1], m[2], Number(m[3])]);
+  const cards = () => [...String(page.$('memory-list').innerHTML).matchAll(/data-id="(\w+)"/g)].map((m) => m[1]);
+  assert.deepEqual(tabs(), [['', 'All', 4], ['line', 'One line at startup', 1], ['left-out', 'Does not fit', 2], ['search', 'Search only', 1]]);
+  page.$('loading-tabs').handlers.click({ target: { closest: () => ({ dataset: { load: 'line' } }) } });
+  assert.deepEqual(cards(), ['one']);
+  assert.match(page.$('memory-list').innerHTML, /load-line" title="[^"]+">One line at startup/);
+
+  assert.equal(page.$('startup-mini-pill').textContent, 'Startup: 98% full, 2 left out');
+  assert.match(page.$('health-kpis').innerHTML, /2 more are meant for startup but do not fit/);
+  page.$('health-kpis').handlers.click({ target: { closest: () => ({}) } });
+  assert.deepEqual(cards(), ['two', 'three']);
 });

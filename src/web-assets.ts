@@ -119,12 +119,9 @@ export function getWebIndexHtml(): string {
             <option value="deprecated">Deprecated</option>
             <option value="superseded">Superseded</option>
           </select>
-          <select id="filter-l0" class="select" aria-label="Filter by session loading">
-            <option value="">All visibility</option>
-            <option value="in">Loaded at startup</option>
-            <option value="none">Search only</option>
-          </select>
         </div>
+        <div id="loading-tabs" class="loading-tabs" role="group" aria-label="Filter by how agents get it"></div>
+        <p id="loading-hint" class="kpi-sub loading-hint"></p>
         <div class="browse-split">
           <div id="memory-list" class="memory-list" role="listbox" aria-label="Memory entries"></div>
           <article id="memory-detail" class="memory-detail">
@@ -302,6 +299,7 @@ export function getWebIndexHtml(): string {
                 <span class="tip-bubble">
                   Controls whether AI agents see this memory automatically at the start of every session or only when they search for it.<br><br>
                   <strong>1-line at startup:</strong> Adds one compact line (recommended).<br>
+                  <strong>1-line, never left out:</strong> Its line stays when the startup budget is full.<br>
                   <strong>Full note at startup:</strong> Loads the whole note every time.<br>
                   <strong>Search only:</strong> Saved on disk, retrieved on demand.
                 </span>
@@ -309,6 +307,7 @@ export function getWebIndexHtml(): string {
             </div>
             <select id="edit-l0" class="select">
               <option value="line">1-line at startup (Recommended)</option>
+              <option value="always">1-line at startup, never left out</option>
               <option value="body">Full note at startup</option>
               <option value="none">Search only (on demand)</option>
             </select>
@@ -650,8 +649,18 @@ kbd {
 }
 .memory-item:hover { border-color: var(--border-strong); }
 .memory-item.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
-.memory-item-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px; }
-.memory-item-summary { font-size: 13px; color: var(--text-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.loading-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.loading-tab { padding: 6px 12px; border: 1px solid transparent; border-radius: 8px; background: var(--surface-subtle); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.loading-tab.active { border-color: currentColor; font-weight: 600; }
+.loading-hint { min-height: 1.5em; margin: 0 0 8px; }
+.load-full { background: var(--ok-soft); color: var(--ok); }
+.load-line { background: var(--accent-soft); color: var(--accent); }
+.load-left-out { background: var(--warn-soft); color: var(--warn); }
+.load-category, .load-project { background: var(--project-soft); color: var(--project); }
+.load-search { background: var(--surface-subtle); color: var(--text-muted); }
+.memory-item-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
+.memory-item-id { margin-top: 4px; font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.memory-item-summary { font-size: 13.5px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 .memory-detail {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
@@ -769,15 +778,25 @@ export function getWebClientJs(): string {
   };
 
   const LOADING_HINTS = {
-    line: 'Adds one short line to every new AI session (saves tokens).',
+    line: 'Adds one short line to every new AI session, while the startup budget has room.',
+    always: 'Adds one short line to every new AI session, also when the budget is full. For the most important rules.',
     body: 'Loads the full note into every new AI session. Use sparingly.',
     none: 'Not loaded at startup; agents find it on demand via search.',
   };
 
-  function loadingLabel(mode) {
-    if (mode === 'body') return 'Startup: full';
-    if (mode === 'none') return 'Search only';
-    return 'Startup: 1-line';
+  // How an entry reaches a new session, as the server found it in the startup index.
+  const LOADS = [
+    ['full', 'Full text at startup', 'Every new session starts with the whole text of these.'],
+    ['line', 'One line at startup', 'Every new session starts with one line of each; agents fetch the rest when they need it.'],
+    ['left-out', 'Does not fit', 'Meant for startup, but the startup budget is full, so agents only find them by search. Set others to Search only to make room.'],
+    ['category', 'In a category', 'Agents see the category at startup and open it when they need it.'],
+    ['project', 'With its project', 'Agents get these when they work in the project.'],
+    ['search', 'Search only', 'Not loaded at startup; agents find them by search.'],
+  ];
+
+  function loadPill(m) {
+    const load = LOADS.find((l) => l[0] === m.startup);
+    return load ? '<span class="pill load-' + load[0] + '" title="' + load[2] + '">' + load[1] + '</span>' : '';
   }
 
   const state = {
@@ -792,6 +811,7 @@ export function getWebClientJs(): string {
     editTarget: null, // { kind: 'proposal', id } | { kind: 'memory', scope, id }
     deleteTarget: null, // { proposals: [id] } | { scope, id }
     memories: [],
+    loadFilter: '', // one of LOADS; empty for all
     selectedMemoryKey: null,
     selectedMemoryEntry: null,
     health: null,
@@ -2050,14 +2070,12 @@ export function getWebClientJs(): string {
     const space = spaceSel === 'project' ? '' : spaceSel;
     const type = $('filter-type').value;
     const status = $('filter-status').value;
-    const l0 = $('filter-l0').value;
 
     const params = new URLSearchParams();
     if (scope) params.set('scope', scope);
     if (space) params.set('space', space);
     if (type) params.set('type', type);
     if (status) params.set('status', status);
-    if (l0) params.set('l0', l0);
 
     let data;
     if (q) {
@@ -2071,23 +2089,42 @@ export function getWebClientJs(): string {
     renderMemoryList();
   }
 
+  function renderLoadingTabs() {
+    const count = (key) => state.memories.filter((m) => m.startup === key).length;
+    const shown = LOADS.filter((l) => count(l[0]) > 0 || l[0] === state.loadFilter);
+    const tab = (key, text, n) =>
+      '<button class="loading-tab' + (key ? ' load-' + key : '') + (key === state.loadFilter ? ' active' : '') + '" data-load="' + key + '" aria-pressed="' + (key === state.loadFilter) + '">' +
+        text + ' <strong>' + n + '</strong></button>';
+    $('loading-tabs').innerHTML = tab('', 'All', state.memories.length) + shown.map((l) => tab(l[0], l[1], count(l[0]))).join('');
+    const current = LOADS.find((l) => l[0] === state.loadFilter);
+    $('loading-hint').textContent = current ? current[2] : '';
+  }
+
+  function setLoadFilter(key) {
+    state.loadFilter = key;
+    renderMemoryList();
+  }
+
   function renderMemoryList() {
+    renderLoadingTabs();
     const list = $('memory-list');
-    if (state.memories.length === 0) {
+    const memories = state.memories.filter((m) => !state.loadFilter || m.startup === state.loadFilter);
+    if (memories.length === 0) {
       list.innerHTML = '<div class="empty-state">No matching memories.</div>';
       return;
     }
-    list.innerHTML = state.memories.map((m) => {
+    list.innerHTML = memories.map((m) => {
       const key = (m.space || m.scope) + ':' + m.id;
       const active = state.selectedMemoryKey === key ? ' active' : '';
       return (
         '<button class="memory-item' + active + '" data-scope="' + escapeHtml(m.scope) + '" data-space="' + escapeHtml(m.space || '') + '" data-id="' + escapeHtml(m.id) + '">' +
           '<div class="memory-item-head">' +
-            '<span class="mono-id">' + escapeHtml(m.id) + '</span>' +
-            entryPill(m) +
+            loadPill(m) +
+            (state.spaces.length > 1 || m.scope === 'project' ? entryPill(m) : '') +
             (m.addedDirectly ? '<span class="pill pill-direct" title="Saved on your word, without review">added directly</span>' : '') +
           '</div>' +
           '<div class="memory-item-summary">' + escapeHtml(m.summary) + '</div>' +
+          '<div class="memory-item-id">' + escapeHtml(m.id) + '</div>' +
         '</button>'
       );
     }).join('');
@@ -2130,7 +2167,7 @@ export function getWebClientJs(): string {
             entryPill(e) +
             '<span class="pill pill-muted">' + escapeHtml(e.type) + '</span>' +
             '<span class="pill pill-muted">' + escapeHtml(e.status) + '</span>' +
-            '<span class="pill pill-muted">' + escapeHtml(loadingLabel(e.l0)) + '</span>' +
+            loadPill(state.memories.find((m) => m.id === e.id && (m.space || m.scope) === (e.space || e.scope)) || {}) +
           '</div>' +
           actionsHtml +
         '</div>' +
@@ -2167,8 +2204,10 @@ export function getWebClientJs(): string {
     $('readonly-pill').classList.toggle('hidden', !state.readOnly);
 
     const st = data.status || {};
-    const startupPct = st.tokenBudget > 0 ? Math.min(100, Math.round((st.l0Tokens / st.tokenBudget) * 100)) : 0;
-    $('startup-mini-pill').textContent = 'Startup: ' + (st.l0Tokens || 0) + ' / ' + (st.tokenBudget || 1500) + ' tok';
+    // The budget is for the rules; the fixed text around them comes on top of it.
+    const startup = st.startup || { entryTokens: 0, loaded: 0, leftOut: 0 };
+    const startupPct = st.tokenBudget > 0 ? Math.min(100, Math.round((startup.entryTokens / st.tokenBudget) * 100)) : 0;
+    $('startup-mini-pill').textContent = 'Startup: ' + startupPct + '% full' + (startup.leftOut > 0 ? ', ' + startup.leftOut + ' left out' : '');
 
     const doc = data.doctor || { overall: 'PASS', checks: [] };
     const dot = $('tab-health-dot');
@@ -2191,9 +2230,12 @@ export function getWebClientJs(): string {
     $('health-kpis').innerHTML =
       '<div class="kpi-card">' +
         '<div class="kpi-label">Startup Budget</div>' +
-        '<div class="kpi-value">' + escapeHtml(st.l0Tokens || 0) + ' / ' + escapeHtml(st.tokenBudget || 1500) + '</div>' +
+        '<div class="kpi-value">' + escapeHtml(startup.entryTokens) + ' / ' + escapeHtml(st.tokenBudget || 1500) + '</div>' +
         '<div class="progress-track"><div class="progress-bar ' + barCls + '" style="width:' + startupPct + '%"></div></div>' +
-        '<div class="kpi-sub">' + startupPct + '% of session startup budget</div>' +
+        '<div class="kpi-sub">' + startup.loaded + ' memories load at startup (' + startupPct + '% of the budget). With the fixed text around them: ' + escapeHtml(st.l0Tokens || 0) + ' tokens.</div>' +
+        (startup.leftOut > 0
+          ? '<div class="alert alert-warn">' + startup.leftOut + ' more are meant for startup but do not fit. <button class="btn-link" data-show-left-out>Show them</button></div>'
+          : '') +
       '</div>' +
       '<div class="kpi-card">' +
         '<div class="kpi-label">Active Memories</div>' +
@@ -2326,8 +2368,20 @@ export function getWebClientJs(): string {
       }, 150);
     };
     $('search-input').addEventListener('input', triggerSearch);
+    $('loading-tabs').addEventListener('click', (ev) => {
+      const btn = ev.target.closest('[data-load]');
+      if (btn) setLoadFilter(btn.dataset.load);
+    });
+    $('health-kpis').addEventListener('click', (ev) => {
+      if (!ev.target.closest('[data-show-left-out]')) return;
+      for (const id of ['search-input', 'filter-space', 'filter-type']) $(id).value = '';
+      $('filter-status').value = 'active';
+      setLoadFilter('left-out');
+      setView('browse');
+      loadMemories().catch((e) => showBanner('danger', e.message));
+    });
     $('space-add-form').addEventListener('submit', addSpaceFromForm);
-    ['filter-space', 'filter-type', 'filter-status', 'filter-l0'].forEach((id) => {
+    ['filter-space', 'filter-type', 'filter-status'].forEach((id) => {
       $(id).addEventListener('change', () => loadMemories().catch((e) => showBanner('danger', e.message)));
     });
 

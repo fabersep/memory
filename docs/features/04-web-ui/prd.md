@@ -91,7 +91,8 @@ The terminal `faber-memory review` flow works well for quick keyboard-driven ses
 
 ### FR-04: Active Memory Browser & BM25 Search
 - The **Browse** view loads active entries from committed `HEAD` across all configured roots (`team`, `personal`, and active `project` when launched inside a project repo).
-- Users can filter entries by scope (`all`, `team`, `personal`, `project`), type (`rule`, `decision`, `lesson`, `preference`, `reference`), status (`active`, `deprecated`, `superseded`), and L0 inclusion (`line`/`body` vs `none`).
+- Users can filter entries by scope (`all`, `team`, `personal`, `project`), type (`rule`, `decision`, `lesson`, `preference`, `reference`), status (`active`, `deprecated`, `superseded`), and, with one click, by how an entry reaches a new session.
+- How an entry reaches a new session comes from the compiled startup index, not from its setting alone: **Full text at startup**, **One line at startup**, **Does not fit** (meant for startup, but the budget is full), **In a category** (tree mode), **With its project**, or **Search only**. Each list entry carries this as a colored badge, and buttons above the list filter by it and show the number of entries in each.
 - A search input queries the same pure-JS BM25 index used by MCP `memory_search`, returning ranked matches with scope, type, summary, tags, and shadowed/pending badges.
 - Since feature 11, the scope filter is a space filter: "Active here (all spaces)", each space by its display name, and "This project". Picking a space shows its entries even when it is not on in the folder the server runs in (11 FR-15).
 - Selecting an entry opens a detail view showing its full Markdown content, frontmatter fields (`id`, `scope`, `type`, `status`, startup loading mode, `tags`, `last_verified`, `superseded_by`), outgoing links, and any shadowed warning.
@@ -102,7 +103,7 @@ The terminal `faber-memory review` flow works well for quick keyboard-driven ses
 
 ### FR-05: Compact Status, Doctor & Stats Health Summary
 - The **Health** view (and a compact top-bar summary) presents three read-only panels backed by existing diagnostics:
-  1. **Status:** configured roots (`team`, `personal`, `project`), entry counts per scope, pending proposal count, L0 compiled token estimate vs configured token budget (visual progress bar + percentage), and any personal-remote unpushed reminder or `push_failed` warning (with a **Push now** button when writable and ahead).
+  1. **Status:** configured roots (`team`, `personal`, `project`), entry counts per scope, pending proposal count, token estimate of the startup entries vs configured token budget (visual progress bar + percentage), the number of entries that load and that do not fit (with a link to them in Browse), the total size with the fixed text, and any personal-remote unpushed reminder or `push_failed` warning (with a **Push now** button when writable and ahead).
   2. **Doctor:** runs the read-only `doctor` checks and displays each check's status (`PASS`, `WARN`, `FAIL`), category, summary, and actionable hint without modifying disk or Git state.
   3. **Stats:** displays a compact summary of the local metrics ledger (windowed retrieval/search counts, L0 token budget trend, proposal approval funnel, and entry temperature summary) or a clean empty-state note when no metrics have been recorded yet.
 - Users can trigger a **Refresh** action to re-read `HEAD`, `pre-memory`, `doctor`, and `stats` state without restarting the server.

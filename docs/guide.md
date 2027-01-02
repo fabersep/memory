@@ -75,6 +75,8 @@ faber-memory space remove acme
 
 The **Spaces** tab of `faber-memory web` does the same: it lists every space with its entries, where it is on, its remote and sync state; adds, changes and removes spaces; and turns spaces on or off per remembered project. The Browse tab's space filter shows any space's entries, also one that is off in the current folder.
 
+In the **Browse** tab, buttons above the list show which memories every new session starts with (whole or as one line), which are meant for startup but do not fit the budget, and which are found only by search.
+
 ### Write target and precedence
 
 - `memory_propose` targets the default space unless `space` (an active space) or `scope: "project"` is passed. The legacy `scope: "personal"` and `scope: "team"` values are rejected with a message naming `space`.

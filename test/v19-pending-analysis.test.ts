@@ -599,6 +599,28 @@ test('PRA-41: an applied suggestion ends when the suggestion changes; a decision
   assert.deepEqual(seen.decisions, { kept: 'approve', 'was-must': 'reject', 'was-worth': 'approve', mine: 'approve' });
 });
 
+test('PRA-45: Apply suggestions says what it approves and rejects, and hides when that is nothing', async () => {
+  const queue = { proposals: [queued('m', 'must', 'approve'), queued('d', 'drop', 'reject'), queued('w', 'worth', 'skip')] };
+  const { api } = queueApi(queue);
+  const page = await openPage(api);
+  assert.equal(page.$('btn-analysis-apply').textContent, 'Apply suggestions (approve 1, reject 1)');
+  assert.match(page.$('analysis-note').textContent, /^1 without a suggested decision/);
+  queue.proposals = [queued('w', 'worth', 'skip'), queued('v', 'revise', 'skip')];
+  await page.fire('btn-refresh');
+  assert.ok(page.$('btn-analysis-apply').classList.contains('hidden'));
+  assert.match(page.$('analysis-note').textContent, /^2 without a suggested decision/);
+});
+
+test('PRA-46: the decision on a card is one choice with Later selected, and Edit is a button', async () => {
+  const { api } = queueApi({ proposals: [queued('one', null, null)] });
+  const page = await openPage(api);
+  const checked = () => [...String(page.$('proposal-list').innerHTML).matchAll(/<input type="radio" name="decision-one" value="(\w+)"( checked)?>/g)].map((m) => [m[1], Boolean(m[2])]);
+  assert.deepEqual(checked(), [['approve', false], ['reject', false], ['skip', true]]);
+  assert.match(page.$('proposal-list').innerHTML, /<button class="btn btn-secondary" data-act="edit">Edit/);
+  await page.key('a');
+  assert.deepEqual(checked(), [['approve', true], ['reject', false], ['skip', false]]);
+});
+
 test('PRA-42: the keyboard focus stays on its proposal when the order changes', async () => {
   const queue = { proposals: [queued('one', null, null), queued('two', null, null), queued('three', null, null)] };
   const { api, seen } = queueApi(queue);

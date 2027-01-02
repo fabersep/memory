@@ -3,7 +3,7 @@ id: feature.18-pending-review-analysis.prd
 type: prd
 feature: 18-pending-review-analysis
 status: draft
-last_updated: 2026-12-30
+last_updated: 2027-01-02
 ---
 
 # Pending Review Analysis and Model Settings — Product Requirements Document (PRD)
@@ -82,16 +82,18 @@ Each pending proposal is compared with the committed entries of the place it wou
 - The result is kept on the machine until the next analysis. A proposal changed after the analysis loses its label, except when it was changed to the suggested text.
 
 ### FR-03: Suggested decisions
-- Must suggests Approve, Drop suggests Reject, Worth and Revise suggest Skip.
+- Must suggests Approve, Drop suggests Reject, Worth and Revise suggest Skip (shown as **Later**).
 - The fixed checks come before the label. Already saved and Newer proposal suggest Reject. A proposal with any other mark is never suggested for Approve.
 - A proposal the user dictated is suggested for Reject only when it is already saved or has a newer proposal.
-- **Apply suggestions** sets the suggested decisions on proposals the user has not decided yet. Nothing is committed until the user commits the batch. When the suggestion for a proposal changes later, the applied one is removed and the proposal is undecided again; a decision the user made stays.
+- **Apply suggestions** sets the suggested Approve and Reject decisions on proposals the user has not decided yet. Nothing is committed until the user commits the batch. When the suggestion for a proposal changes later, the applied one is removed and the proposal is undecided again; a decision the user made stays.
+- The button says how many it will approve and reject, and is hidden when there are none. The page says how many analyzed proposals have no suggested decision and wait for the user's choice.
 - **Approve all** leaves proposals with a mark undecided and says how many.
 
 ### FR-04: Review view
 - After an analysis the proposals are grouped by label in the order Must, Worth, Revise, Drop, Not analyzed, with the number in each group.
 - An analyzed proposal is shown short: label, summary, reason, marks and related ids. The full text opens on request.
 - A suggested text is shown with the proposal. **Use this version** saves it to the pending proposal through the normal edit, including the hygiene scan. It does not approve it.
+- The decision on a card is one choice of three, **Approve**, **Reject** or **Later** (the default), and looks like a choice. **Edit** opens a dialog and stays a button.
 - Without an analysis the view stays as before, with the marks added.
 - The keyboard focus stays on the same proposal when the order changes.
 - When a proposal is sent to another space, its marks and its suggestion are renewed for that space.

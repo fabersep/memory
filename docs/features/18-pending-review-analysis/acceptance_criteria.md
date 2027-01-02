@@ -3,7 +3,7 @@ id: feature.18-pending-review-analysis.acceptance_criteria
 type: acceptance_criteria
 feature: 18-pending-review-analysis
 status: draft
-last_updated: 2026-12-30
+last_updated: 2027-01-02
 ---
 
 # Pending Review Analysis and Model Settings — Acceptance Criteria (BDD)
@@ -62,6 +62,8 @@ Tests are in `test/v19-pending-analysis.test.ts` and carry the scenario id in th
 | `PRA-42` | `FR-04` | Focus after a new order | `Verified` | test `PRA-42` |
 | `PRA-43` | `FR-04` | Another space | `Verified` | test `PRA-43` |
 | `PRA-44` | `FR-05` | No choice on the page | `Verified` | test `PRA-44` |
+| `PRA-45` | `FR-03` | Apply says what it does | `Verified` | test `PRA-45` |
+| `PRA-46` | `FR-04` | Decision is a choice | `Verified` | test `PRA-46` |
 
 ---
 
@@ -215,7 +217,7 @@ Tests are in `test/v19-pending-analysis.test.ts` and carry the scenario id in th
 #### Scenario PRA-30: Apply suggestions
 - **GIVEN:** an analyzed queue with one proposal the user already decided
 - **WHEN:** the user applies the suggestions
-- **THEN:** the other proposals get the suggested decision, that one keeps its own, and nothing is committed
+- **THEN:** the other proposals with a suggested Approve or Reject get it, that one keeps its own, and nothing is committed
 
 #### Scenario PRA-31: Use this version
 - **GIVEN:** a proposal with a suggested text
@@ -286,3 +288,13 @@ Tests are in `test/v19-pending-analysis.test.ts` and carry the scenario id in th
 - **GIVEN:** no client was chosen and one is installed
 - **WHEN:** the user opens Settings and saves the language
 - **THEN:** the page names the client used now and does not store it as a choice
+
+#### Scenario PRA-45: Apply says what it does
+- **GIVEN:** an analyzed queue
+- **WHEN:** the review view opens
+- **THEN:** Apply suggestions shows how many it approves and rejects, the page says how many proposals have no suggested decision, and the button is hidden when nothing would be approved or rejected
+
+#### Scenario PRA-46: Decision is a choice
+- **GIVEN:** a pending proposal
+- **WHEN:** the review view opens
+- **THEN:** the card offers Approve, Reject and Later as one choice with Later selected, and Edit as a button

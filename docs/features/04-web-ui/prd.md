@@ -81,7 +81,7 @@ The terminal `faber-memory review` flow works well for quick keyboard-driven ses
 - The **Review** view lists all reviewable pending proposals (reconciling `awaiting_commit` project proposals on load, matching terminal `review`).
 - Each proposal card displays: entry ID, scope (`team` / `personal` / `project`), type, action (`create` / `update` / `supersede` + target ID when present), summary, tags, L0 mode, full Markdown body, and any `force_new` reason or prior `push_failed` error.
 - For `update` or `supersede` proposals, the UI also displays the current committed entry's summary and body alongside the proposed content so the user can compare before deciding.
-- For each proposal, the user can stage a local review decision in the UI: **Approve**, **Reject**, or **Skip** (default), or **Edit** the proposal's summary, type, tags, L0 mode, and body.
+- For each proposal, the user can stage a local review decision in the UI: **Approve**, **Reject**, or **Skip** (default, shown as **Later**), or **Edit** the proposal's summary, type, tags, L0 mode, and body.
 - Saving an edit persists the updated proposal to `pre-memory` after running the deterministic hygiene scan; if hygiene detects secrets or machine-specific paths, the save is blocked and redacted diagnostics with fix hints are displayed inline.
 - Decisions are not committed until the user clicks **Commit Batch** (with a clear summary of counts: N approve, M reject, K skipped):
   - All approved proposals are committed in a single batch using the same approval pipeline as CLI `review` (hygiene re-scan, per-scope Git commit / team worktree / project file, and a single atomic L0 recompile).

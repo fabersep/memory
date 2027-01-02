@@ -73,10 +73,10 @@ export function getWebIndexHtml(): string {
       <section id="view-review" class="view hidden" aria-label="Review Proposals">
         <div class="review-toolbar">
           <div class="review-counts">
-            <span class="count-chip chip-approve">Approved: <strong id="count-approve">0</strong></span>
-            <span class="count-chip chip-reject">Rejected: <strong id="count-reject">0</strong></span>
-            <span class="count-chip chip-skip">Skipped: <strong id="count-skip">0</strong></span>
-            <span class="shortcuts-hint">Keys: <kbd>a</kbd> approve · <kbd>r</kbd> reject · <kbd>s</kbd> skip · <kbd>e</kbd> edit · <kbd>j</kbd>/<kbd>k</kbd> move</span>
+            <span class="count-chip chip-approve">Approve: <strong id="count-approve">0</strong></span>
+            <span class="count-chip chip-reject">Reject: <strong id="count-reject">0</strong></span>
+            <span class="count-chip chip-skip">Later: <strong id="count-skip">0</strong></span>
+            <span class="shortcuts-hint">Keys: <kbd>a</kbd> approve · <kbd>r</kbd> reject · <kbd>s</kbd> later · <kbd>e</kbd> edit · <kbd>j</kbd>/<kbd>k</kbd> move</span>
           </div>
           <div class="review-actions">
             <button id="btn-approve-all" class="btn btn-secondary">Approve all</button>
@@ -528,12 +528,8 @@ html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); f
 .btn-ghost { background: transparent; color: var(--text-muted); }
 .btn-ghost:hover:not(:disabled) { background: var(--surface-subtle); color: var(--text); }
 .btn-danger-text { color: var(--danger); }
-.btn-ok { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
-.btn-ok.selected { background: var(--ok); color: #fff; }
 .btn-reject { background: var(--danger-soft); color: var(--danger); border-color: transparent; }
 .btn-reject.selected { background: var(--danger); color: #fff; }
-.btn-skip { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
-.btn-skip.selected { background: var(--warn); color: #fff; }
 
 .banner {
   margin: 12px 20px 0; padding: 10px 14px; border-radius: var(--radius);
@@ -552,6 +548,13 @@ html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); f
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow);
 }
 .review-counts, .review-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.decision-choice { display: inline-flex; flex-wrap: wrap; margin: 0; padding: 2px; border: 1px solid var(--border-strong); border-radius: 8px; }
+.decision-choice label { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 6px; font-size: 13px; cursor: pointer; }
+.decision-choice input { margin: 0; accent-color: currentColor; }
+.decision-choice input:disabled, .decision-choice label:has(input:disabled) { cursor: not-allowed; }
+.choice-approve.selected { background: var(--ok-soft); color: var(--ok); font-weight: 600; }
+.choice-reject.selected { background: var(--danger-soft); color: var(--danger); font-weight: 600; }
+.choice-skip.selected { background: var(--surface-subtle); font-weight: 600; }
 .count-chip { font-size: 12.5px; padding: 3px 9px; border-radius: 7px; }
 .chip-approve { background: var(--ok-soft); color: var(--ok); }
 .chip-reject { background: var(--danger-soft); color: var(--danger); }
@@ -1297,6 +1300,8 @@ export function getWebClientJs(): string {
     return '<h2 class="label-heading">' + label[1] + ' (' + n + ') <span class="kpi-sub">' + label[2] + '</span></h2>';
   }
 
+  const DECISIONS = [['approve', 'Approve'], ['reject', 'Reject'], ['skip', 'Later']];
+
   function decide(id, decision) {
     state.decisions.set(id, decision);
     state.applied.delete(id);
@@ -1313,8 +1318,14 @@ export function getWebClientJs(): string {
     }
   }
 
+  // "Later" is what an undecided proposal has anyway, so only approve and reject are worth applying.
   function openSuggestions() {
-    return state.proposals.filter((p) => p.suggested && !state.decisions.has(p.id));
+    return state.proposals.filter((p) => p.suggested && p.suggested !== 'skip' && !state.decisions.has(p.id));
+  }
+
+  function suggestionCounts(open) {
+    const approve = open.filter((p) => p.suggested === 'approve').length;
+    return 'approve ' + approve + ', reject ' + (open.length - approve);
   }
 
   function renderAnalysisBar() {
@@ -1326,7 +1337,9 @@ export function getWebClientJs(): string {
     $('btn-analysis-stop').classList.toggle('hidden', !running);
     $('btn-analysis-start').disabled = state.readOnly || !plan || !plan.ready;
     $('btn-analysis-start').textContent = hasLabels() ? 'Analyze again' : 'Analyze';
-    $('btn-analysis-apply').classList.toggle('hidden', running || state.readOnly || openSuggestions().length === 0);
+    const open = openSuggestions();
+    $('btn-analysis-apply').classList.toggle('hidden', running || state.readOnly || open.length === 0);
+    $('btn-analysis-apply').textContent = 'Apply suggestions (' + suggestionCounts(open) + ')';
 
     let title = 'Analyze the queue';
     let note = '';
@@ -1343,6 +1356,10 @@ export function getWebClientJs(): string {
           (plan.model ? ', ' + plan.model : '') + (plan.effort ? ', ' + plan.effort + ' effort' : '') + '.';
       } else if (plan) {
         note = plan.problem || '';
+      }
+      if (hasLabels() && !state.readOnly) {
+        const own = state.proposals.filter((p) => p.analysis && p.suggested === 'skip' && !state.decisions.has(p.id)).length;
+        if (own > 0) note = own + ' without a suggested decision: choose Approve or Reject on each card. ' + note;
       }
       if (info.job.status === 'failed') note = 'The last analysis did not finish: ' + info.job.error + ' ' + note;
     }
@@ -1384,7 +1401,7 @@ export function getWebClientJs(): string {
       state.applied.add(p.id);
     }
     renderProposals();
-    showBanner('ok', 'Set ' + open.length + ' suggested decisions. Nothing is saved until you commit the batch.');
+    showBanner('ok', 'Selected on the cards: ' + suggestionCounts(open) + '. Nothing is saved until you press Commit Batch.');
   }
 
   async function useRevised(id) {
@@ -1637,10 +1654,15 @@ export function getWebClientJs(): string {
               tagsHtml +
             '</div>' +
             '<div class="proposal-actions">' +
-              '<button class="btn btn-ok' + (decision === 'approve' ? ' selected' : '') + '" data-act="approve"' + disabledAttr + '>Approve</button>' +
+              '<div class="decision-choice" role="radiogroup" aria-label="Decision for ' + escapeHtml(p.entryId) + '">' +
+                DECISIONS.map(([value, text]) =>
+                  '<label class="choice-' + value + (decision === value ? ' selected' : '') + '">' +
+                    '<input type="radio" name="decision-' + escapeHtml(p.id) + '" value="' + value + '"' +
+                    (decision === value ? ' checked' : '') + disabledAttr + '>' + text +
+                  '</label>'
+                ).join('') +
+              '</div>' +
               '<button class="btn btn-secondary" data-act="edit"' + disabledAttr + '>Edit</button>' +
-              '<button class="btn btn-reject' + (decision === 'reject' ? ' selected' : '') + '" data-act="reject"' + disabledAttr + '>Reject</button>' +
-              '<button class="btn btn-skip' + (decision === 'skip' ? ' selected' : '') + '" data-act="skip"' + disabledAttr + '>Skip</button>' +
             '</div>' +
           '</div>' +
           analysisHtml(p, disabledAttr) +
@@ -1665,7 +1687,17 @@ export function getWebClientJs(): string {
       const idx = Number(card.dataset.index);
       card.addEventListener('click', (ev) => {
         if (ev.target.closest('select, label.target-space')) return;
+        const choice = ev.target.closest('.decision-choice input');
+        // A click on the text of a choice comes again as a click on its input.
+        if (!choice && ev.target.closest('.decision-choice')) return;
         state.focusedIndex = idx;
+        if (choice) {
+          decide(id, choice.value);
+          renderProposals();
+          const again = container.querySelector('.proposal-card[data-index="' + idx + '"] .decision-choice input:checked');
+          if (again) again.focus();
+          return;
+        }
         const btn = ev.target.closest('button[data-act]');
         if (!btn) { renderProposals(); return; }
         const act = btn.dataset.act;
@@ -1676,9 +1708,6 @@ export function getWebClientJs(): string {
           renderProposals();
         } else if (act === 'use-revised') {
           useRevised(id);
-        } else {
-          decide(id, act);
-          renderProposals();
         }
       });
     });
@@ -2199,7 +2228,10 @@ export function getWebClientJs(): string {
       if (state.view !== 'review' || state.proposals.length === 0) return;
       if (!$('edit-modal').classList.contains('hidden') || !$('delete-modal').classList.contains('hidden')) return;
       const tag = (ev.target && ev.target.tagName) ? ev.target.tagName.toLowerCase() : '';
-      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      const onChoice = tag === 'input' && ev.target.type === 'radio';
+      if ((tag === 'input' && !onChoice) || tag === 'textarea' || tag === 'select') return;
+      // On a choice the arrow keys change the choice, as in any radio group.
+      if (onChoice && ev.key.startsWith('Arrow')) return;
 
       const current = state.proposals[state.focusedIndex];
       if (!current) return;

@@ -75,6 +75,8 @@ faber-memory space remove acme
 
 The **Spaces** tab of `faber-memory web` does the same: it lists every space with its entries, where it is on, its remote and sync state; adds, changes and removes spaces; and turns spaces on or off per remembered project. The Browse tab's space filter shows any space's entries, also one that is off in the current folder.
 
+In the **Browse** tab, buttons above the list show which memories every new session starts with (whole or as one line), which are meant for startup but do not fit the budget, and which are found only by search.
+
 ### Write target and precedence
 
 - `memory_propose` targets the default space unless `space` (an active space) or `scope: "project"` is passed. The legacy `scope: "personal"` and `scope: "team"` values are rejected with a message naming `space`.
@@ -201,6 +203,14 @@ The review shows a progress line (`[ 1 / 17 ]  Approved: 0 | Rejected: 0 | Skipp
 A rule or preference the agent proposes on its own (for example one you stated in passing, without "remember") is staged with `l0: line` even if the agent chose `none`, so after approval it is in the startup index of every session; set it back to `none` in the web UI Review page if it only needs to be searchable. Spaces only; project entries keep `none`.
 
 Shortcuts: `review --approve-all`, `approve <id1> <id2>`, `reject <id>`, `reject --all`. The new L0 applies to new sessions; reviewing at the end of a session keeps the running session's prompt cache intact.
+
+### A long queue: marks and Analyze
+
+The Review page of `faber-memory web` marks proposals that need care, without a model: the same text is already saved, a newer proposal updates the same entry, the entry changed or was retired after the proposal was made, or approving would replace a long text with a much shorter one. **Approve all** leaves marked proposals undecided.
+
+**Analyze** asks a model to label every pending proposal, with a short summary and a reason: **Must** (agents go wrong without it), **Worth** (useful), **Revise** (keep, but not as written; often with a suggested text) or **Drop** (duplicate, outdated or of one-time use). Each label is a group you can close; its heading approves the whole group with one click (**Delete all** for Drop). Tick **Approve** on the proposals you want and press **Commit Batch** to save them; the others stay in the queue. **Delete** removes a proposal at once, after a confirmation. With more than one space, each card names its space or project, and a filter shows one of them.
+
+The **Settings** page picks the client, model and effort for the analysis and for the category tree, and the language of the summaries. Antigravity and Codex are asked for their current models; for other clients the page offers known names. **Test** checks the values with one short call. Until you choose a client, the tree uses the first installed one, and the analysis uses the client of the tree with a mid-range model at medium effort.
 
 ### Memories you dictate
 

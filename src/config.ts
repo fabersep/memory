@@ -181,6 +181,8 @@ export function loadConfig(homeDir = getHomeDir()): UserConfig {
     ...(raw.treeInputCap !== undefined ? { treeInputCap: raw.treeInputCap as number } : {}),
     ...(typeof raw.treeClient === 'string' ? { treeClient: raw.treeClient } : {}),
     ...(typeof raw.treeModel === 'string' ? { treeModel: raw.treeModel } : {}),
+    ...(typeof raw.treeEffort === 'string' ? { treeEffort: raw.treeEffort } : {}),
+    ...(raw.analysis && typeof raw.analysis === 'object' ? { analysis: raw.analysis } : {}),
     ...(raw.treeClients !== undefined ? { treeClients: raw.treeClients } : {}),
     ...(raw.treeAuto && typeof raw.treeAuto === 'object' ? { treeAuto: raw.treeAuto } : {}),
     ...(raw.treeConfirmedClients && typeof raw.treeConfirmedClients === 'object'

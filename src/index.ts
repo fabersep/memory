@@ -28,3 +28,5 @@ export * from './config-export.js';
 export * from './summary-tree/index.js';
 export * from './tree.js';
 export * from './tree-command.js';
+export * from './model-settings.js';
+export * from './proposal-analysis.js';

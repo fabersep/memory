@@ -3,7 +3,7 @@ id: feature.web-ui.acceptance_criteria
 type: acceptance_criteria
 feature: web-ui
 status: approved
-last_updated: 2026-12-05
+last_updated: 2027-01-02
 ---
 
 # FaberSEP Memory v0.4: Local Web UI — Acceptance Criteria (BDD)
@@ -43,6 +43,8 @@ last_updated: 2026-12-05
 | `WUI-25` | `FR-08` | Happy Path | Part of a word finds the entry | `Passed` |
 | `WUI-26` | `FR-08` | Edge Case | Partial search ignores case and accents | `Passed` |
 | `WUI-27` | `FR-08` | Edge Case | BM25 matches come before partial matches | `Passed` |
+| `WUI-28` | `FR-04`, `FR-05` | Happy Path | Every entry says how it reaches a new session; the budget figure counts the entries only | `Passed` |
+| `WUI-29` | `FR-04`, `FR-05` | Happy Path | Browse filters by how entries load, and Health leads to the ones that do not fit | `Passed` |
 
 ---
 
@@ -156,6 +158,16 @@ last_updated: 2026-12-05
 - **GIVEN:** one entry containing the word "deploy" and another containing only "deployment"
 - **WHEN:** an authenticated client searches for `deploy`
 - **THEN:** both are returned and the first one comes first
+
+#### Scenario WUI-28: Every entry says how it reaches a new session
+- **GIVEN:** entries set to `always`, `line` and `none`, a deprecated one, and a budget that is too small for all lines
+- **WHEN:** the client asks for the entries, a search and the health summary
+- **THEN:** each active entry carries its state in the compiled startup index, the `always` entry is not left out, the one that does not fit says so, and the health summary counts the entries only, with the fixed text apart
+
+#### Scenario WUI-29: Browse filters by how entries load
+- **GIVEN:** entries with different states
+- **WHEN:** the user presses one of the buttons above the list, or the link on the Health page
+- **THEN:** only the entries with that state are listed, and every button shows its number of entries
 
 ---
 

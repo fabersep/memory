@@ -186,6 +186,8 @@ export interface RenderedIndex {
   hasClosingLine: boolean;
   /** Feature 10: per-space rendered entry IDs (pinned + shown flat/unplaced) for direct-save check. */
   shownEntryIdsBySpace: Map<string, Set<string>>;
+  /** 04 FR-04: per space, the shown entries whose whole text is in the index. */
+  fullEntryIdsBySpace: Map<string, Set<string>>;
   /** 13 FR-04: entries shown whole in place of their summary line (flat path only). */
   expandedCount: number;
   /** 15 FR-02: true only when every active entry in the compiled sections is shown in full. */
@@ -307,6 +309,7 @@ export function renderSpacesIndex(
       treeWarnings: [],
       hasClosingLine: false,
       shownEntryIdsBySpace: new Map(),
+      fullEntryIdsBySpace: new Map(),
       expandedCount: 0,
       allActiveFullBody: false,
     };
@@ -324,6 +327,8 @@ export function renderSpacesIndex(
   const nearlyFullSpaces: { name: string; used: number; budget: number; pct: number }[] = [];
   const treeWarnings: string[] = [];
   const shownEntryIdsBySpace = new Map<string, Set<string>>();
+  const fullEntryIdsBySpace = new Map<string, Set<string>>();
+  const fullIds = (items: IndexItem[]) => new Set(items.filter((x) => x.text.startsWith('### ')).map((x) => x.entry.id));
   let totalListedTokens = 0;
   let totalTreeTokens = 0;
   let anySectionRendered = false;
@@ -345,6 +350,7 @@ export function renderSpacesIndex(
       }
       totalListedTokens += sec.listedNeed;
       shownEntryIdsBySpace.set(sec.name, new Set(keptAll.map((x) => x.entry.id)));
+      fullEntryIdsBySpace.set(sec.name, fullIds(keptAll));
       if (keptAll.length > 0) {
         anySectionRendered = true;
         blocks.push(`## ${sec.label}\n\n${keptAll.map((x) => x.text).join('\n')}`);
@@ -399,6 +405,7 @@ export function renderSpacesIndex(
       treeWarnings,
       hasClosingLine: false,
       shownEntryIdsBySpace,
+      fullEntryIdsBySpace,
       expandedCount: expansion.count,
       allActiveFullBody,
     };
@@ -443,6 +450,7 @@ export function renderSpacesIndex(
   for (let i = 0; i < prepared.length; i++) {
     const sec = prepared[i];
     const shownIds = new Set<string>(sec.pinnedItems.map((p) => p.entry.id));
+    fullEntryIdsBySpace.set(sec.name, fullIds(sec.pinnedItems));
 
     if (sec.tree) {
       treeSpaces.push(sec.name);
@@ -563,6 +571,7 @@ export function renderSpacesIndex(
     treeWarnings,
     hasClosingLine,
     shownEntryIdsBySpace,
+    fullEntryIdsBySpace,
     expandedCount: 0,
     allActiveFullBody: false,
   };
@@ -764,6 +773,62 @@ export function compileProjectIndex(
     errors: [],
     warnings,
     expandedCount: rendered.expandedCount,
+  };
+}
+
+/**
+ * 04 FR-04: how an active entry reaches a new session: whole, as one line, left out because the
+ * budget is full, through a category of a tree, with the project it is on in, or only by search.
+ */
+export type StartupLoad = 'full' | 'line' | 'left-out' | 'category' | 'project' | 'search';
+
+export interface StartupState {
+  output: string;
+  entryTokens: number;
+  budget: number;
+  /** Null for an entry that is not active. */
+  loadOf(entry: MemoryEntry): StartupLoad | null;
+  loaded: number;
+  leftOut: number;
+}
+
+/** What the startup index holds for the committed entries, with the rules of `compileGlobalL0`; writes nothing. */
+export function getStartupState(config: UserConfig): StartupState {
+  const spaces = getGlobalSpacesInSectionOrder(config);
+  const loadedList = spaces.map((s) => loadSpaceFromHead(s));
+  const trees = loadAndValidateSpaceTrees(spaces, loadedList, config, [], []);
+  const rendered = renderSpacesIndex(
+    spaces.map((s, i) => ({
+      name: s.name,
+      label: getSpaceDisplayName(s),
+      entries: loadedList[i].entries,
+      ...(trees[i] ? { tree: trees[i] } : {}),
+    })),
+    {
+      budget: config.tokenBudget,
+      treeBudget: getTreeLimitsFromConfig(config).treeBudget,
+      expand: isL0ExpandEnabled(config),
+      guidanceScope: 'global',
+      hasProjectEnabledSpaces: projectFoldersWithEnabledSpaces(config).length > 0,
+    },
+  );
+  const globalNames = new Set(spaces.map((s) => s.name));
+  const loadOf = (entry: MemoryEntry): StartupLoad | null => {
+    if (entry.status !== 'active') return null;
+    if (entry.l0 === 'none') return 'search';
+    if (entry.scope === 'project' || !entry.space || !globalNames.has(entry.space)) return 'project';
+    if (rendered.fullEntryIdsBySpace.get(entry.space)?.has(entry.id)) return 'full';
+    if (rendered.shownEntryIdsBySpace.get(entry.space)?.has(entry.id)) return 'line';
+    return rendered.treeSpaces.includes(entry.space) ? 'category' : 'left-out';
+  };
+  const loads = loadedList.flatMap((l) => l.entries).map(loadOf);
+  return {
+    output: rendered.output,
+    entryTokens: rendered.entryTokens,
+    budget: config.tokenBudget,
+    loadOf,
+    loaded: loads.filter((l) => l === 'full' || l === 'line').length,
+    leftOut: loads.filter((l) => l === 'left-out').length,
   };
 }
 

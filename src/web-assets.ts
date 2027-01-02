@@ -52,6 +52,9 @@ export function getWebIndexHtml(): string {
           <button class="tab" data-view="tree" role="tab" aria-selected="false">
             Tree
           </button>
+          <button class="tab" data-view="settings" role="tab" aria-selected="false">
+            Settings
+          </button>
         </nav>
       </div>
       <div class="topbar-right">
@@ -70,16 +73,27 @@ export function getWebIndexHtml(): string {
       <section id="view-review" class="view hidden" aria-label="Review Proposals">
         <div class="review-toolbar">
           <div class="review-counts">
-            <span class="count-chip chip-approve">Approved: <strong id="count-approve">0</strong></span>
-            <span class="count-chip chip-reject">Rejected: <strong id="count-reject">0</strong></span>
-            <span class="count-chip chip-skip">Skipped: <strong id="count-skip">0</strong></span>
-            <span class="shortcuts-hint">Keys: <kbd>a</kbd> approve · <kbd>r</kbd> reject · <kbd>s</kbd> skip · <kbd>e</kbd> edit · <kbd>j</kbd>/<kbd>k</kbd> move</span>
+            <span class="count-chip chip-approve">Approve: <strong id="count-approve">0</strong></span>
+            <select id="review-filter" class="select hidden" aria-label="Show proposals of"></select>
+            <span class="shortcuts-hint">Keys: <kbd>a</kbd> approve · <kbd>d</kbd> delete · <kbd>e</kbd> edit · <kbd>j</kbd>/<kbd>k</kbd> move</span>
           </div>
           <div class="review-actions">
             <button id="btn-approve-all" class="btn btn-secondary">Approve all</button>
             <button id="btn-commit-batch" class="btn btn-primary" disabled>Commit Batch</button>
           </div>
         </div>
+        <section id="analysis-bar" class="analysis-bar" aria-label="Analysis of pending proposals">
+          <div class="analysis-text">
+            <strong id="analysis-title">Analyze the queue</strong>
+            <span id="analysis-note" class="kpi-sub"></span>
+            <ul id="analysis-warnings" class="result-lines kpi-sub hidden"></ul>
+          </div>
+          <div class="review-actions">
+            <button id="btn-analysis-settings" class="btn btn-ghost">Settings</button>
+            <button id="btn-analysis-stop" class="btn btn-secondary hidden">Stop</button>
+            <button id="btn-analysis-start" class="btn btn-secondary" disabled>Analyze</button>
+          </div>
+        </section>
         <div id="commit-result" class="result-card hidden"></div>
         <div id="proposal-list" class="proposal-list"></div>
       </section>
@@ -105,12 +119,9 @@ export function getWebIndexHtml(): string {
             <option value="deprecated">Deprecated</option>
             <option value="superseded">Superseded</option>
           </select>
-          <select id="filter-l0" class="select" aria-label="Filter by session loading">
-            <option value="">All visibility</option>
-            <option value="in">Loaded at startup</option>
-            <option value="none">Search only</option>
-          </select>
         </div>
+        <div id="loading-tabs" class="loading-tabs" role="group" aria-label="Filter by how agents get it"></div>
+        <p id="loading-hint" class="kpi-sub loading-hint"></p>
         <div class="browse-split">
           <div id="memory-list" class="memory-list" role="listbox" aria-label="Memory entries"></div>
           <article id="memory-detail" class="memory-detail">
@@ -211,6 +222,37 @@ export function getWebIndexHtml(): string {
           </section>
         </div>
       </section>
+
+      <!-- SETTINGS VIEW (18 FR-05) -->
+      <section id="view-settings" class="view hidden" aria-label="Settings">
+        <form id="settings-form" class="space-form">
+          <div class="spaces-grid settings-grid">
+            <section class="panel" data-job="tree">
+              <div class="panel-header"><h2>Category tree</h2></div>
+              <p class="kpi-sub">Sorts entries into categories. A small, cheap model is enough.</p>
+              <div id="settings-tree" class="space-form"></div>
+            </section>
+            <section class="panel" data-job="analysis">
+              <div class="panel-header"><h2>Analysis of pending proposals</h2></div>
+              <p class="kpi-sub">Judges what is worth saving. A mid-range model gives better labels.</p>
+              <div id="settings-analysis" class="space-form"></div>
+              <label class="field">
+                <span>Language of summaries and reasons</span>
+                <input id="settings-language" class="input" type="text" list="settings-languages" autocomplete="off">
+                <datalist id="settings-languages">
+                  <option value="English"></option><option value="Turkish"></option><option value="German"></option>
+                  <option value="French"></option><option value="Spanish"></option><option value="Portuguese"></option>
+                  <option value="Japanese"></option><option value="Chinese"></option>
+                </datalist>
+                <span class="field-hint">Saved memories keep their own language.</span>
+              </label>
+            </section>
+          </div>
+          <div class="review-actions">
+            <button type="submit" id="btn-settings-save" class="btn btn-primary">Save settings</button>
+          </div>
+        </form>
+      </section>
     </main>
   </div>
 
@@ -257,6 +299,7 @@ export function getWebIndexHtml(): string {
                 <span class="tip-bubble">
                   Controls whether AI agents see this memory automatically at the start of every session or only when they search for it.<br><br>
                   <strong>1-line at startup:</strong> Adds one compact line (recommended).<br>
+                  <strong>1-line, never left out:</strong> Its line stays when the startup budget is full.<br>
                   <strong>Full note at startup:</strong> Loads the whole note every time.<br>
                   <strong>Search only:</strong> Saved on disk, retrieved on demand.
                 </span>
@@ -264,6 +307,7 @@ export function getWebIndexHtml(): string {
             </div>
             <select id="edit-l0" class="select">
               <option value="line">1-line at startup (Recommended)</option>
+              <option value="always">1-line at startup, never left out</option>
               <option value="body">Full note at startup</option>
               <option value="none">Search only (on demand)</option>
             </select>
@@ -319,7 +363,7 @@ export function getWebIndexHtml(): string {
       </div>
       <div class="modal-body">
         <p id="delete-modal-text" style="margin:0;"></p>
-        <p class="kpi-sub" style="margin:0;">This creates a Git removal commit (recoverable from Git history) and updates the startup index.</p>
+        <p id="delete-modal-note" class="kpi-sub" style="margin:0;">This creates a Git removal commit (recoverable from Git history) and updates the startup index.</p>
       </div>
       <div class="modal-footer">
         <button type="button" id="btn-delete-cancel" class="btn btn-secondary">Cancel</button>
@@ -481,12 +525,8 @@ html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); f
 .btn-ghost { background: transparent; color: var(--text-muted); }
 .btn-ghost:hover:not(:disabled) { background: var(--surface-subtle); color: var(--text); }
 .btn-danger-text { color: var(--danger); }
-.btn-ok { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
-.btn-ok.selected { background: var(--ok); color: #fff; }
 .btn-reject { background: var(--danger-soft); color: var(--danger); border-color: transparent; }
 .btn-reject.selected { background: var(--danger); color: #fff; }
-.btn-skip { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
-.btn-skip.selected { background: var(--warn); color: #fff; }
 
 .banner {
   margin: 12px 20px 0; padding: 10px 14px; border-radius: var(--radius);
@@ -505,10 +545,12 @@ html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); f
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow);
 }
 .review-counts, .review-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.approve-choice { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border: 1px solid var(--border-strong); border-radius: 8px; font-size: 13px; cursor: pointer; }
+.approve-choice input { margin: 0; accent-color: var(--ok); }
+.approve-choice:has(input:disabled) { cursor: not-allowed; }
+.approve-choice.selected { background: var(--ok-soft); color: var(--ok); font-weight: 600; }
 .count-chip { font-size: 12.5px; padding: 3px 9px; border-radius: 7px; }
 .chip-approve { background: var(--ok-soft); color: var(--ok); }
-.chip-reject { background: var(--danger-soft); color: var(--danger); }
-.chip-skip { background: var(--warn-soft); color: var(--warn); }
 .shortcuts-hint { font-size: 12px; color: var(--text-muted); margin-left: 6px; }
 kbd {
   font-family: var(--font-mono); font-size: 11px; padding: 1px 5px;
@@ -524,18 +566,41 @@ kbd {
 .result-lines { margin: 6px 0 0; padding-left: 18px; }
 .result-note { font-size: 12.5px; color: var(--text-muted); margin-top: 8px; }
 
+.analysis-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 16px; margin-bottom: 16px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+}
+.analysis-text { display: flex; flex-direction: column; gap: 2px; min-width: 240px; flex: 1; }
+.label-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 10px 0 0; }
+.label-heading h2 { margin: 0; font-size: 15px; }
+.label-heading .btn-link { margin-left: auto; }
+.group-toggle { padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.btn-link { padding: 2px 4px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 13px; cursor: pointer; }
+.btn-link:hover { text-decoration: underline; }
+.analysis-reason { margin: 8px 0; color: var(--text-muted); }
+.mark-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; font-size: 12.5px; }
+.revised-box { margin-top: 10px; }
+.proposal-full { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+.settings-grid { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; }
+
 .proposal-list { display: flex; flex-direction: column; gap: 14px; }
 .proposal-card {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
   padding: 16px; box-shadow: var(--shadow); transition: border-color 0.12s;
 }
-.proposal-card.focused { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
-.proposal-card.decision-approve { border-left: 4px solid var(--ok); }
-.proposal-card.decision-reject { border-left: 4px solid var(--danger); }
-.proposal-card.decision-skip { border-left: 4px solid var(--border-strong); }
+.proposal-card { border-left: 4px solid var(--border-strong); }
+.proposal-card.approved { border-left-color: var(--ok); }
+.proposal-card.focused:not(.approved) { border-left-color: var(--accent); }
+.proposal-card.focused { border-top-color: var(--accent); border-right-color: var(--accent); border-bottom-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 .proposal-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .proposal-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .mono-id { font-family: var(--font-mono); font-size: 13px; font-weight: 650; }
+.proposal-title { flex: 1 1 320px; min-width: 0; }
+.proposal-title .pill { display: inline-block; margin-bottom: 6px; }
+.proposal-title h3 { margin: 0 0 4px; font-size: 15px; overflow-wrap: anywhere; }
+.proposal-title p { margin: 0; overflow-wrap: anywhere; }
+.proposal-decide { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
 .proposal-summary { margin: 8px 0 10px; font-size: 15px; font-weight: 600; }
 .proposal-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
@@ -584,8 +649,18 @@ kbd {
 }
 .memory-item:hover { border-color: var(--border-strong); }
 .memory-item.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
-.memory-item-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px; }
-.memory-item-summary { font-size: 13px; color: var(--text-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.loading-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.loading-tab { padding: 6px 12px; border: 1px solid transparent; border-radius: 8px; background: var(--surface-subtle); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.loading-tab.active { border-color: currentColor; font-weight: 600; }
+.loading-hint { min-height: 1.5em; margin: 0 0 8px; }
+.load-full { background: var(--ok-soft); color: var(--ok); }
+.load-line { background: var(--accent-soft); color: var(--accent); }
+.load-left-out { background: var(--warn-soft); color: var(--warn); }
+.load-category, .load-project { background: var(--project-soft); color: var(--project); }
+.load-search { background: var(--surface-subtle); color: var(--text-muted); }
+.memory-item-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
+.memory-item-id { margin-top: 4px; font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.memory-item-summary { font-size: 13.5px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 .memory-detail {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
@@ -703,15 +778,25 @@ export function getWebClientJs(): string {
   };
 
   const LOADING_HINTS = {
-    line: 'Adds one short line to every new AI session (saves tokens).',
+    line: 'Adds one short line to every new AI session, while the startup budget has room.',
+    always: 'Adds one short line to every new AI session, also when the budget is full. For the most important rules.',
     body: 'Loads the full note into every new AI session. Use sparingly.',
     none: 'Not loaded at startup; agents find it on demand via search.',
   };
 
-  function loadingLabel(mode) {
-    if (mode === 'body') return 'Startup: full';
-    if (mode === 'none') return 'Search only';
-    return 'Startup: 1-line';
+  // How an entry reaches a new session, as the server found it in the startup index.
+  const LOADS = [
+    ['full', 'Full text at startup', 'Every new session starts with the whole text of these.'],
+    ['line', 'One line at startup', 'Every new session starts with one line of each; agents fetch the rest when they need it.'],
+    ['left-out', 'Does not fit', 'Meant for startup, but the startup budget is full, so agents only find them by search. Set others to Search only to make room.'],
+    ['category', 'In a category', 'Agents see the category at startup and open it when they need it.'],
+    ['project', 'With its project', 'Agents get these when they work in the project.'],
+    ['search', 'Search only', 'Not loaded at startup; agents find them by search.'],
+  ];
+
+  function loadPill(m) {
+    const load = LOADS.find((l) => l[0] === m.startup);
+    return load ? '<span class="pill load-' + load[0] + '" title="' + load[2] + '">' + load[1] + '</span>' : '';
   }
 
   const state = {
@@ -720,17 +805,24 @@ export function getWebClientJs(): string {
     readOnlyReason: '',
     proposals: [],
     awaitingCommit: [],
-    decisions: new Map(),
+    approved: new Set(), // ids of the proposals to save with the next Commit Batch
+    reviewFilter: '', // key of the place whose proposals are shown; empty for all
     focusedIndex: 0,
     editTarget: null, // { kind: 'proposal', id } | { kind: 'memory', scope, id }
-    deleteTarget: null, // { scope, id }
+    deleteTarget: null, // { proposals: [id] } | { scope, id }
     memories: [],
+    loadFilter: '', // one of LOADS; empty for all
     selectedMemoryKey: null,
     selectedMemoryEntry: null,
     health: null,
     searchTimer: null,
     spaces: [],
     projects: [],
+    expanded: new Set(),
+    collapsed: new Set(), // label groups the user closed
+    analysis: null,
+    analysisTimer: null,
+    settings: null,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -837,7 +929,7 @@ export function getWebClientJs(): string {
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-selected', String(active));
     });
-    ['review', 'browse', 'spaces', 'health', 'tree'].forEach((v) => {
+    ['review', 'browse', 'spaces', 'health', 'tree', 'settings'].forEach((v) => {
       const el = $('view-' + v);
       if (el) el.classList.toggle('hidden', v !== view);
     });
@@ -846,6 +938,9 @@ export function getWebClientJs(): string {
     }
     if (view === 'tree') {
       loadTreeView();
+    }
+    if (view === 'settings') {
+      loadSettings().catch((e) => showBanner('danger', e.message));
     }
     if (view === 'spaces') {
       loadSpaces().catch((e) => showBanner('danger', e.message));
@@ -858,7 +953,7 @@ export function getWebClientJs(): string {
   async function loadTreeView(spaceName) {
     try {
       const qs = spaceName ? '?space=' + encodeURIComponent(spaceName) : '';
-      const data = await apiJson('/api/tree' + qs);
+      const data = await apiGet('/api/tree' + qs);
       treeSpace = data.space;
       treeDraft = data.tree;
       const sel = $('tree-space-select');
@@ -872,7 +967,7 @@ export function getWebClientJs(): string {
       renderTreeEditor(data.status?.staleSlugs || []);
       updateTreePreview();
     } catch (err) {
-      showBanner('err', err.message || 'Failed to load category tree.');
+      showBanner('danger', err.message || 'Failed to load category tree.');
     }
   }
 
@@ -937,10 +1032,10 @@ export function getWebClientJs(): string {
     if (saveBtn) {
       saveBtn.onclick = async () => {
         try {
-          const res = await apiJson('/api/tree/save', { method: 'POST', body: JSON.stringify({ space: treeSpace, tree: treeDraft }) });
+          const res = await apiPost('/api/tree/save', { space: treeSpace, tree: treeDraft });
           showBanner('ok', 'Saved tree proposal ' + res.proposal.id + '.');
         } catch (err) {
-          showBanner('err', err.message || 'Failed to save tree proposal.');
+          showBanner('danger', err.message || 'Failed to save tree proposal.');
         }
       };
     }
@@ -949,7 +1044,7 @@ export function getWebClientJs(): string {
   async function updateTreePreview() {
     if (!treeDraft) return;
     try {
-      const res = await apiJson('/api/tree/preview', { method: 'POST', body: JSON.stringify({ space: treeSpace, tree: treeDraft }) });
+      const res = await apiPost('/api/tree/preview', { space: treeSpace, tree: treeDraft });
       const pill = $('tree-size-pill');
       if (pill) pill.textContent = '~' + res.estimatedTokens + ' / ' + res.treeBudget + ' tokens';
       const pre = $('tree-preview-output');
@@ -1141,14 +1236,14 @@ export function getWebClientJs(): string {
 
   async function retargetProposal(id, space) {
     try {
-      const res = await apiPost('/api/proposals/' + encodeURIComponent(id) + '/retarget', { space });
-      const idx = state.proposals.findIndex((x) => x.id === id);
-      if (idx !== -1 && res.proposal) state.proposals[idx] = { ...state.proposals[idx], ...res.proposal };
+      await apiPost('/api/proposals/' + encodeURIComponent(id) + '/retarget', { space });
+      // The marks belong to the place it is saved to.
+      await loadProposals();
       showBanner('ok', 'This proposal now goes to ' + spaceLabel(space) + '.');
     } catch (err) {
       showBanner('danger', err.message);
+      renderProposals();
     }
-    renderProposals();
   }
 
   function updateFieldHints() {
@@ -1157,23 +1252,407 @@ export function getWebClientJs(): string {
   }
 
   function updateReviewCounts() {
-    let approved = 0, rejected = 0, skipped = 0;
-    for (const p of state.proposals) {
-      const d = state.decisions.get(p.id) || 'skip';
-      if (d === 'approve') approved++;
-      else if (d === 'reject') rejected++;
-      else skipped++;
-    }
-    $('count-approve').textContent = String(approved);
-    $('count-reject').textContent = String(rejected);
-    $('count-skip').textContent = String(skipped);
-    $('btn-commit-batch').disabled = state.readOnly || (approved === 0 && rejected === 0);
+    const chosen = state.proposals.filter((p) => state.approved.has(p.id));
+    const hidden = chosen.filter((p) => !inFilter(p)).length;
+    $('count-approve').textContent = chosen.length + ' of ' + state.proposals.length +
+      (hidden > 0 ? ' (' + hidden + ' hidden by the filter)' : '');
+    $('btn-commit-batch').disabled = state.readOnly || chosen.length === 0;
     $('btn-approve-all').disabled = state.readOnly || state.proposals.length === 0;
+  }
+
+  // ---------- 18: analysis of the queue ----------
+
+  const LABELS = [
+    ['must', 'Must', 'agents go wrong without it'],
+    ['worth', 'Worth', 'useful, nothing breaks without it'],
+    ['revise', 'Revise', 'keep, but not as written'],
+    ['drop', 'Drop', 'duplicate, outdated or of one-time use'],
+  ];
+
+  function labelRank(p) {
+    const i = LABELS.findIndex((l) => p.analysis && l[0] === p.analysis.label);
+    return i === -1 ? LABELS.length : i;
+  }
+
+  function hasLabels() {
+    return state.proposals.some((p) => p.analysis);
+  }
+
+  function marksHtml(p) {
+    return (p.checks || []).map((c) => '<div class="alert alert-warn">' + escapeHtml(c.message) + '</div>').join('');
+  }
+
+  function analysisHtml(p, disabledAttr) {
+    const a = p.analysis;
+    if (!a) return '';
+    const related = a.related.length
+      ? '<div class="mark-row"><span class="kpi-sub">Related:</span>' +
+          a.related.map((r) => '<span class="pill pill-muted">' + escapeHtml(r) + '</span>').join('') + '</div>'
+      : '';
+    const revised = a.revised
+      ? '<div class="compare-box revised-box">' +
+          '<div class="compare-label">Suggested text</div>' +
+          '<div class="proposal-summary">' + escapeHtml(a.revised.summary) + '</div>' +
+          (state.expanded.has(p.id) ? '<div class="md-body">' + renderMarkdown(a.revised.body) + '</div>' : '') +
+          '<div class="mark-row"><button class="btn btn-secondary" data-act="use-revised"' + disabledAttr + '>Use this version</button>' +
+          '<span class="kpi-sub">Changes the pending text only. You still approve it.</span></div>' +
+        '</div>'
+      : '';
+    return '<p class="analysis-reason">' + escapeHtml(a.reason) + '</p>' + related + revised;
+  }
+
+  function groupHeadingHtml(p) {
+    if (!hasLabels()) return '';
+    const rank = labelRank(p);
+    const group = state.proposals.filter((x) => inFilter(x) && labelRank(x) === rank);
+    if (group[0] !== p) return '';
+    const n = group.length;
+    const label = LABELS[rank] || ['', 'Not analyzed', 'new or changed since the last analysis'];
+    const closed = state.collapsed.has(rank);
+    const action = groupAction(rank);
+    return '<div class="label-heading">' +
+      '<h2><button class="group-toggle" data-group-toggle="' + rank + '" aria-expanded="' + !closed + '">' +
+        '<span aria-hidden="true">' + (closed ? '▸' : '▾') + '</span> ' + label[1] + ' (' + n + ')</button></h2>' +
+      '<span class="kpi-sub">' + label[2] + '</span>' +
+      (action.targets.length && !state.readOnly
+        ? '<button class="btn-link" data-group-decide="' + rank + '">' + action.text + '</button>'
+        : '') +
+    '</div>';
+  }
+
+  function isShown(p) {
+    return inFilter(p) && (!hasLabels() || !state.collapsed.has(labelRank(p)));
+  }
+
+  // Where a proposal would be saved: a space, or the memory of one project.
+  function placeOf(p) {
+    if (p.scope === 'project') return { key: 'project:' + p.rootUuid, label: 'Project: ' + (p.projectName || 'unknown') };
+    return { key: 'space:' + (p.space || ''), label: p.space ? spaceLabel(p.space) : 'No space chosen' };
+  }
+
+  function inFilter(p) {
+    return !state.reviewFilter || placeOf(p).key === state.reviewFilter;
+  }
+
+  // Offered only when the queue holds proposals for more than one place.
+  function renderReviewFilter() {
+    const places = new Map();
+    for (const p of state.proposals) {
+      const { key, label } = placeOf(p);
+      places.set(key, { label, n: (places.has(key) ? places.get(key).n : 0) + 1 });
+    }
+    if (!places.has(state.reviewFilter) || places.size < 2) state.reviewFilter = '';
+    const option = (key, text) =>
+      '<option value="' + escapeHtml(key) + '"' + (key === state.reviewFilter ? ' selected' : '') + '>' + escapeHtml(text) + '</option>';
+    $('review-filter').classList.toggle('hidden', places.size < 2);
+    $('review-filter').innerHTML = option('', 'All places (' + state.proposals.length + ')') +
+      [...places].sort((a, b) => a[1].label.localeCompare(b[1].label))
+        .map(([key, place]) => option(key, place.label + ' (' + place.n + ')')).join('');
+  }
+
+  function setReviewFilter(key) {
+    state.reviewFilter = key;
+    focusShown();
+    renderProposals();
+  }
+
+  // A hidden card never keeps the focus while another one is shown.
+  function focusShown() {
+    const current = state.proposals[state.focusedIndex];
+    if (current && isShown(current)) return;
+    const next = state.proposals.findIndex(isShown);
+    if (next !== -1) state.focusedIndex = next;
+  }
+
+  // One click for a whole group: delete for Drop, approve for the others. Approving leaves out proposals
+  // with a warning; deleting, which cannot be undone, leaves out what the user dictated.
+  function groupAction(rank) {
+    const remove = Boolean(LABELS[rank]) && LABELS[rank][0] === 'drop';
+    const group = state.proposals.filter((p) => inFilter(p) && labelRank(p) === rank);
+    const targets = group.filter((p) => (remove ? p.source !== 'user' : (p.checks || []).length === 0));
+    const done = !remove && targets.length > 0 && targets.every((p) => state.approved.has(p.id));
+    return {
+      remove, targets, done, left: group.length - targets.length,
+      text: remove ? 'Delete all ' + targets.length : done ? 'Undo approve all' : 'Approve all ' + targets.length,
+    };
+  }
+
+  function decideGroup(rank) {
+    if (state.readOnly) return;
+    const { remove, targets, done, left } = groupAction(rank);
+    if (remove) {
+      openProposalDeleteModal(targets.map((p) => p.id), left);
+      return;
+    }
+    for (const p of targets) setApproved(p.id, !done);
+    renderProposals();
+    if (!done && left > 0) showBanner('warn', left + ' proposal(s) with a warning were left out. Look at them one by one.');
+  }
+
+  function toggleGroup(rank) {
+    if (!state.collapsed.delete(rank)) state.collapsed.add(rank);
+    focusShown();
+    renderProposals();
+  }
+
+  // Moves the focus to the next shown proposal in a direction; stays when there is none.
+  function moveFocus(step) {
+    for (let i = state.focusedIndex + step; i >= 0 && i < state.proposals.length; i += step) {
+      if (!isShown(state.proposals[i])) continue;
+      state.focusedIndex = i;
+      return;
+    }
+  }
+
+  // What a proposal is, in words: its kind and how agents will see it.
+  function factsText(p) {
+    const target = p.targetId || p.entryId;
+    const what = p.action === 'update' ? 'Changes the ' + p.type + ' ' + target
+      : p.action === 'supersede' ? 'New ' + p.type + ', replaces ' + target
+      : 'New ' + p.type;
+    const seen = p.l0 === 'body' ? 'agents see the full text at startup'
+      : p.l0 === 'none' ? 'agents find it only by search'
+      : 'agents see one line at startup';
+    return what + ' · ' + seen;
+  }
+
+  function setApproved(id, on) {
+    if (on) state.approved.add(id);
+    else state.approved.delete(id);
+  }
+
+  function renderAnalysisBar() {
+    const info = state.analysis;
+    if (!info) return;
+    const running = info.job.status === 'running';
+    const plan = info.plan;
+    $('btn-analysis-start').classList.toggle('hidden', running);
+    $('btn-analysis-stop').classList.toggle('hidden', !running);
+    $('btn-analysis-start').disabled = state.readOnly || !plan || !plan.ready;
+    $('btn-analysis-start').textContent = hasLabels() ? 'Analyze again' : 'Analyze';
+
+    let title = 'Analyze the queue';
+    let note = '';
+    if (running) {
+      title = 'Analyzing ' + info.job.total + ' proposals';
+      note = info.job.done + ' done. This can take a few minutes; you can go on reviewing.';
+    } else {
+      if (hasLabels()) {
+        title = LABELS.map((l, i) => state.proposals.filter((p) => labelRank(p) === i).length + ' ' + l[1]).join(', ');
+      }
+      if (plan && plan.ready) {
+        note = 'Analyze sends ' + plan.proposals + ' proposals and ' + plan.entries + ' saved entries (about ' +
+          plan.estimatedTokens.toLocaleString('en-US') + ' tokens) to ' + plan.client +
+          (plan.model ? ', ' + plan.model : '') + (plan.effort ? ', ' + plan.effort + ' effort' : '') + '.';
+      } else if (plan) {
+        note = plan.problem || '';
+      }
+      if (info.job.status === 'failed') note = 'The last analysis did not finish: ' + info.job.error + ' ' + note;
+    }
+    $('analysis-title').textContent = title;
+    $('analysis-note').textContent = note;
+    const warnings = !running && hasLabels() && info.last ? info.last.warnings : [];
+    $('analysis-warnings').classList.toggle('hidden', warnings.length === 0);
+    $('analysis-warnings').innerHTML = warnings.map((w) => '<li>' + escapeHtml(w) + '</li>').join('');
+  }
+
+  async function loadAnalysis() {
+    clearTimeout(state.analysisTimer);
+    const wasRunning = state.analysis && state.analysis.job.status === 'running';
+    state.analysis = await apiGet('/api/analysis');
+    if (state.analysis.job.status === 'running') {
+      state.analysisTimer = setTimeout(() => {
+        loadAnalysis().catch((e) => showBanner('danger', e.message));
+      }, 2000);
+    } else if (wasRunning) {
+      await loadProposals();
+    }
+    renderAnalysisBar();
+  }
+
+  async function analysisAction(action) {
+    try {
+      await apiPost('/api/analysis/' + action, {});
+    } catch (err) {
+      showBanner('danger', err.message);
+    }
+    await loadAnalysis().catch((e) => showBanner('danger', e.message));
+  }
+
+  async function useRevised(id) {
+    const p = state.proposals.find((x) => x.id === id);
+    if (!p || !p.analysis || !p.analysis.revised || state.readOnly) return;
+    try {
+      await apiPost('/api/proposals/' + encodeURIComponent(id) + '/edit', p.analysis.revised);
+      state.approved.delete(id);
+      state.expanded.add(id);
+      await loadProposals();
+      showBanner('ok', 'The pending text was replaced. Read it below and approve it if it is right.');
+    } catch (err) {
+      showBanner('danger', err.message);
+    }
+  }
+
+  // ---------- 18 FR-05: settings ----------
+
+  const OTHER_MODEL = '?other';
+
+  function modelsNote(client) {
+    if (client.modelsState === 'loading') return 'Asking ' + client.label + ' for its models…';
+    if (client.modelsState === 'live') return 'Models listed by ' + client.label + '.';
+    if (client.modelsState === 'failed') return client.label + ' did not list its models; these are the known ones.';
+    return client.installed ? 'Known models. ' + client.label + ' has no command that lists them.' : 'Known models.';
+  }
+
+  // Each client is asked once per opening of the page; the known models show until it answers.
+  async function loadClientModels(name) {
+    const client = state.settings.clients.find((c) => c.name === name);
+    if (!client || !client.listsModels || client.modelsState) return;
+    client.modelsState = 'loading';
+    try {
+      const res = await apiGet('/api/settings/models?client=' + encodeURIComponent(name));
+      client.models = res.models;
+      client.modelsState = res.live ? 'live' : 'failed';
+    } catch {
+      client.modelsState = 'failed';
+    }
+    for (const job of ['tree', 'analysis']) {
+      // A name being typed is not redrawn.
+      if (state.settings[job].client === name && !state.settings[job].custom) renderSettingsJob(job);
+    }
+  }
+
+  // What a job uses: the values on the page, or what no choice stands for.
+  function effectiveJob(job) {
+    const s = state.settings;
+    const cur = s[job];
+    if (cur.client) return cur;
+    const name = job === 'tree' ? s.autoClient || 'none' : effectiveJob('tree').client;
+    const client = s.clients.find((c) => c.name === name);
+    return { client: name, model: cur.model || (client ? client.defaults[job] : ''), effort: cur.effort };
+  }
+
+  function noChoiceHint(job) {
+    const now = effectiveJob(job);
+    const client = state.settings.clients.find((c) => c.name === now.client);
+    if (client) return 'Now ' + client.label + (now.model ? ', ' + now.model : '') + '.';
+    return job === 'tree' ? 'No client is installed yet; the first one you install is used.' : 'The tree uses no model now.';
+  }
+
+  function settingsFields(job) {
+    const s = state.settings;
+    const cur = s[job];
+    const client = s.clients.find((c) => c.name === cur.client);
+    const models = client ? client.models : [];
+    const opt = (value, text, selected) =>
+      '<option value="' + escapeHtml(value) + '"' + (selected ? ' selected' : '') + '>' + escapeHtml(text) + '</option>';
+    let html = '<label class="field"><span>Client</span><select class="select" data-field="client">' +
+      opt('', job === 'tree' ? 'Automatic (first installed)' : 'Same as the category tree', !cur.client) +
+      s.clients.map((c) => opt(c.name, c.label + (c.installed ? '' : ' (not installed)'), c.name === cur.client)).join('') +
+      opt('none', 'None (no model)', cur.client === 'none') + '</select>' +
+      (cur.client ? '' : '<span class="field-hint">' + escapeHtml(noChoiceHint(job)) + '</span>') + '</label>';
+    if (client) {
+      html += '<label class="field"><span>Model</span>' +
+        (cur.custom
+          ? '<input class="input" data-field="model" type="text" autocomplete="off" placeholder="Model name" value="' + escapeHtml(cur.model) + '">' +
+            '<button type="button" class="btn btn-ghost" data-pick="' + job + '">Pick from the list</button>'
+          : '<select class="select" data-field="model">' +
+              (cur.model && !models.some((m) => m.id === cur.model) ? opt(cur.model, cur.model + (client.modelsState === 'live' ? ' (not in the list)' : ''), true) : '') +
+              models.map((m) => opt(m.id, m.label, m.id === cur.model)).join('') +
+              opt(OTHER_MODEL, 'Another model name…', false) + '</select>') +
+        '<span class="field-hint">' + escapeHtml(modelsNote(client)) + '</span></label>';
+      if (client.supportsEffort) {
+        html += '<label class="field"><span>Effort</span><select class="select" data-field="effort">' +
+          (job === 'tree' ? opt('', 'Client default', !cur.effort) : '') +
+          s.efforts.map((e) => opt(e, e, e === cur.effort)).join('') + '</select>' +
+          '<span class="field-hint">Higher effort is slower and uses more of your quota.</span></label>';
+      }
+    }
+    if (effectiveJob(job).client !== 'none') {
+      html += '<div class="mark-row"><button type="button" class="btn btn-secondary" data-test="' + job + '">Test</button>' +
+        '<span class="kpi-sub" id="test-' + job + '" role="status"></span></div>';
+    }
+    return html;
+  }
+
+  function renderSettingsJob(job) {
+    const box = $('settings-' + job);
+    box.innerHTML = settingsFields(job);
+    box.querySelectorAll('[data-field]').forEach((el) => {
+      el.disabled = state.readOnly;
+      el.addEventListener('change', () => {
+        const cur = state.settings[job];
+        if (el.value === OTHER_MODEL) {
+          cur.custom = true;
+          renderSettingsJob(job);
+          box.querySelector('[data-field=model]').focus();
+          return;
+        }
+        cur[el.dataset.field] = el.value.trim();
+        if (el.dataset.field !== 'client') return;
+        if (job === 'tree' && !state.settings.analysis.client) renderSettingsJob('analysis');
+        cur.custom = false;
+        const client = state.settings.clients.find((c) => c.name === el.value);
+        cur.model = client && client.defaults ? client.defaults[job] || '' : '';
+        renderSettingsJob(job);
+      });
+    });
+    const pick = box.querySelector('[data-pick]');
+    if (pick) {
+      pick.addEventListener('click', () => {
+        state.settings[job].custom = false;
+        renderSettingsJob(job);
+      });
+    }
+    const test = box.querySelector('[data-test]');
+    if (test) {
+      test.disabled = state.readOnly;
+      test.addEventListener('click', () => testSettings(job, test));
+    }
+    loadClientModels(state.settings[job].client);
+  }
+
+  async function loadSettings() {
+    state.settings = await apiGet('/api/settings');
+    renderSettingsJob('tree');
+    renderSettingsJob('analysis');
+    $('settings-language').value = state.settings.analysis.language;
+    $('settings-language').disabled = state.readOnly;
+    $('btn-settings-save').disabled = state.readOnly;
+  }
+
+  async function testSettings(job, btn) {
+    btn.disabled = true;
+    $('test-' + job).textContent = 'Asking the model…';
+    let message;
+    try {
+      const res = await apiPost('/api/settings/test', effectiveJob(job));
+      message = (res.ok ? 'Works. ' : 'Failed: ') + res.message;
+    } catch (err) {
+      message = 'Failed: ' + err.message;
+    }
+    btn.disabled = false;
+    const el = $('test-' + job);
+    if (el) el.textContent = message;
+  }
+
+  async function saveSettings(ev) {
+    ev.preventDefault();
+    try {
+      state.settings.analysis.language = $('settings-language').value.trim();
+      await apiPost('/api/settings', { tree: state.settings.tree, analysis: state.settings.analysis });
+      await loadSettings();
+      await loadAnalysis();
+      showBanner('ok', 'Settings saved.');
+    } catch (err) {
+      showBanner('danger', err.message);
+    }
   }
 
   function renderProposals() {
     $('tab-review-count').textContent = String(state.proposals.length);
     updateReviewCounts();
+    renderAnalysisBar();
 
     const container = $('proposal-list');
     if (state.proposals.length === 0) {
@@ -1192,9 +1671,11 @@ export function getWebClientJs(): string {
       return;
     }
 
+    const showPlace = state.spaces.length > 1 || state.proposals.some((p) => p.scope === 'project');
     container.innerHTML = state.proposals.map((p, idx) => {
-      const decision = state.decisions.get(p.id) || 'skip';
+      const approved = state.approved.has(p.id);
       const focused = idx === state.focusedIndex ? ' focused' : '';
+      const open = !p.analysis || state.expanded.has(p.id);
       const disabledAttr = state.readOnly ? ' disabled' : '';
       const tagsHtml = (p.tags || []).map((t) => '<span class="pill pill-muted">#' + escapeHtml(t) + '</span>').join('');
       const reasonHtml = p.forceNew && p.reason
@@ -1235,30 +1716,42 @@ export function getWebClientJs(): string {
         bodyHtml = '<div class="md-body">' + renderMarkdown(p.body) + '</div>';
       }
 
+      const heading = groupHeadingHtml(p);
+      if (!isShown(p)) return heading;
       return (
-        '<article class="proposal-card decision-' + decision + focused + '" data-id="' + escapeHtml(p.id) + '" data-index="' + idx + '">' +
+        heading +
+        '<article class="proposal-card' + (approved ? ' approved' : '') + focused + '" data-id="' + escapeHtml(p.id) + '" data-index="' + idx + '">' +
           '<div class="proposal-head">' +
-            '<div class="proposal-meta">' +
-              '<span class="mono-id">' + escapeHtml(p.entryId) + '</span>' +
-              entryPill(p) +
-              '<span class="pill pill-muted">' + escapeHtml(p.type) + '</span>' +
-              '<span class="pill pill-muted">' + escapeHtml(p.action) + (p.targetId ? ' -> ' + escapeHtml(p.targetId) : '') + '</span>' +
-              '<span class="pill pill-muted">' + escapeHtml(loadingLabel(p.l0 || 'line')) + '</span>' +
-              tagsHtml +
+            '<div class="proposal-title">' +
+              (showPlace ? '<span class="pill pill-muted">' + escapeHtml(placeOf(p).label) + '</span>' : '') +
+              '<h3>' + escapeHtml(p.analysis ? p.analysis.summary : p.summary) + '</h3>' +
+              '<p class="kpi-sub">' + escapeHtml(factsText(p)) + '</p>' +
             '</div>' +
             '<div class="proposal-actions">' +
-              '<button class="btn btn-ok' + (decision === 'approve' ? ' selected' : '') + '" data-act="approve"' + disabledAttr + '>Approve</button>' +
               '<button class="btn btn-secondary" data-act="edit"' + disabledAttr + '>Edit</button>' +
-              '<button class="btn btn-reject' + (decision === 'reject' ? ' selected' : '') + '" data-act="reject"' + disabledAttr + '>Reject</button>' +
-              '<button class="btn btn-skip' + (decision === 'skip' ? ' selected' : '') + '" data-act="skip"' + disabledAttr + '>Skip</button>' +
+              '<button class="btn btn-ghost btn-danger-text" data-delete="' + escapeHtml(p.id) + '"' + disabledAttr + '>Delete</button>' +
             '</div>' +
           '</div>' +
-          '<div class="proposal-summary">' + escapeHtml(p.summary) + '</div>' +
-          targetHtml +
+          analysisHtml(p, disabledAttr) +
+          marksHtml(p) +
           userHtml +
-          reasonHtml +
           errHtml +
-          bodyHtml +
+          '<div class="proposal-decide">' +
+            '<label class="approve-choice' + (approved ? ' selected' : '') + '" title="Saved to memory when you press Commit Batch">' +
+              '<input type="checkbox" data-approve="' + escapeHtml(p.id) + '"' + (approved ? ' checked' : '') + disabledAttr + '>Approve' +
+            '</label>' +
+            (p.analysis
+              ? '<button class="btn btn-ghost" data-act="toggle" aria-expanded="' + open + '">' + (open ? 'Hide full text' : 'Show full text') + '</button>'
+              : '') +
+          '</div>' +
+          (open
+            ? '<div class="' + (p.analysis ? 'proposal-full' : '') + '">' +
+                (p.analysis ? '<div class="proposal-summary">' + escapeHtml(p.summary) + '</div>' : '') +
+                targetHtml + reasonHtml + bodyHtml +
+                '<div class="mark-row"><span class="kpi-sub">ID</span><span class="mono-id">' + escapeHtml(p.entryId) + '</span>' +
+                  '<button class="btn-link" data-copy="' + escapeHtml(p.entryId) + '">Copy</button>' + tagsHtml + '</div>' +
+              '</div>'
+            : '') +
         '</article>'
       );
     }).join('');
@@ -1267,16 +1760,28 @@ export function getWebClientJs(): string {
       const id = card.dataset.id;
       const idx = Number(card.dataset.index);
       card.addEventListener('click', (ev) => {
-        if (ev.target.closest('select, label.target-space')) return;
+        if (ev.target.closest('select, label.target-space, [data-delete], [data-copy]')) return;
+        const choice = ev.target.closest('.approve-choice input');
+        // A click on the text of the checkbox comes again as a click on its input.
+        if (!choice && ev.target.closest('.approve-choice')) return;
         state.focusedIndex = idx;
+        if (choice) {
+          setApproved(id, choice.checked);
+          renderProposals();
+          const again = container.querySelector('.proposal-card[data-index="' + idx + '"] .approve-choice input');
+          if (again) again.focus();
+          return;
+        }
         const btn = ev.target.closest('button[data-act]');
         if (!btn) { renderProposals(); return; }
         const act = btn.dataset.act;
         if (act === 'edit') {
           openProposalEditModal(id);
-        } else {
-          state.decisions.set(id, act);
+        } else if (act === 'toggle') {
+          if (!state.expanded.delete(id)) state.expanded.add(id);
           renderProposals();
+        } else if (act === 'use-revised') {
+          useRevised(id);
         }
       });
     });
@@ -1344,8 +1849,50 @@ export function getWebClientJs(): string {
   function openDeleteModal(entry) {
     if (state.readOnly || !entry) return;
     state.deleteTarget = { scope: entry.scope, id: entry.id, space: entry.space || '' };
+    $('delete-modal-title').textContent = 'Delete Memory';
+    $('delete-modal-note').textContent = 'This creates a Git removal commit (recoverable from Git history) and updates the startup index.';
     $('delete-modal-text').textContent = 'Delete "' + entry.id + '" (' + entry.scope + ')?';
     $('delete-modal').classList.remove('hidden');
+  }
+
+  function openProposalDeleteModal(ids, left = 0) {
+    const first = state.proposals.find((x) => x.id === ids[0]);
+    if (state.readOnly || !first) return;
+    state.deleteTarget = { proposals: ids };
+    $('delete-modal-title').textContent = ids.length === 1 ? 'Delete Proposal' : 'Delete ' + ids.length + ' Proposals';
+    $('delete-modal-text').textContent = ids.length === 1
+      ? 'Delete "' + first.summary + '" from the queue now?'
+      : 'Delete all ' + ids.length + ' proposals of this group from the queue now?';
+    $('delete-modal-note').textContent = 'This cannot be undone. Your saved memory does not change.' +
+      (left > 0 ? ' ' + left + ' you dictated yourself stay in the queue.' : '');
+    $('delete-modal').classList.remove('hidden');
+    $('btn-delete-confirm').focus();
+  }
+
+  async function confirmDeleteProposals(ids) {
+    closeDeleteModal();
+    let deleted = 0;
+    try {
+      for (const id of ids) {
+        await apiPost('/api/proposals/' + encodeURIComponent(id) + '/delete', {});
+        state.proposals = state.proposals.filter((p) => p.id !== id);
+        deleted++;
+      }
+      showBanner('ok', deleted === 1 ? 'Proposal deleted.' : deleted + ' proposals deleted.');
+    } catch (err) {
+      showBanner('danger', (deleted > 0 ? deleted + ' deleted, then: ' : '') + err.message);
+    }
+    renderProposals();
+    await Promise.all([loadProposals(), loadAnalysis(), loadHealth()]).catch((e) => showBanner('danger', e.message));
+  }
+
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      showBanner('ok', 'Copied ' + text);
+    } catch {
+      showBanner('danger', 'The browser did not allow copying.');
+    }
   }
 
   function closeDeleteModal() {
@@ -1374,7 +1921,7 @@ export function getWebClientJs(): string {
           state.proposals[idx] = { ...state.proposals[idx], ...res.proposal };
         }
         closeEditModal();
-        renderProposals();
+        await loadProposals();
         showBanner('ok', 'Proposal updated.');
       } else {
         payload.status = $('edit-status').value;
@@ -1429,6 +1976,7 @@ export function getWebClientJs(): string {
 
   async function confirmDeleteMemory() {
     if (!state.deleteTarget || state.readOnly) return;
+    if (state.deleteTarget.proposals) return confirmDeleteProposals(state.deleteTarget.proposals);
     const { scope, id, space } = state.deleteTarget;
     try {
       const res = await apiPost(
@@ -1451,11 +1999,12 @@ export function getWebClientJs(): string {
     if (state.readOnly) return;
     const decisionsObj = {};
     for (const p of state.proposals) {
-      decisionsObj[p.id] = state.decisions.get(p.id) || 'skip';
+      decisionsObj[p.id] = state.approved.has(p.id) ? 'approve' : 'skip';
     }
     $('btn-commit-batch').disabled = true;
     try {
       const res = await apiPost('/api/review/commit', { decisions: decisionsObj });
+      await loadProposals(); // first, so that saved cards do not stay on the page while the rest loads
       renderCommitResult(res);
       await loadAll();
     } catch (err) {
@@ -1476,8 +2025,7 @@ export function getWebClientJs(): string {
     el.innerHTML =
       '<strong>Batch result:</strong> ' +
       escapeHtml(res.approvedCount || 0) + ' approved, ' +
-      escapeHtml(res.rejectedCount || 0) + ' rejected, ' +
-      escapeHtml(res.skippedCount || 0) + ' skipped.' +
+      escapeHtml(res.skippedCount || 0) + ' still in the queue.' +
       (lines.length ? '<ul class="result-lines">' + lines.map((l) => '<li>' + escapeHtml(l) + '</li>').join('') + '</ul>' : '') +
       (res.pushResult ? '<div class="result-note">' + escapeHtml(res.pushResult.message) + '</div>' : '') +
       (res.cacheGuidance ? '<div class="result-note">' + escapeHtml(res.cacheGuidance) + '</div>' : '') +
@@ -1499,13 +2047,19 @@ export function getWebClientJs(): string {
 
   async function loadProposals() {
     const data = await apiGet('/api/proposals');
-    state.proposals = data.proposals || [];
+    const focused = state.proposals[state.focusedIndex];
+    // Stable sort: inside a label the queue order stays.
+    state.proposals = (data.proposals || []).sort((a, b) => labelRank(a) - labelRank(b));
     state.awaitingCommit = data.awaitingCommit || [];
-    const validIds = new Set(state.proposals.map((p) => p.id));
-    for (const key of [...state.decisions.keys()]) {
-      if (!validIds.has(key)) state.decisions.delete(key);
+    for (const id of [...state.approved]) {
+      if (!state.proposals.some((p) => p.id === id)) state.approved.delete(id);
     }
+    // The order can change; the focus stays on the same proposal.
+    const focusedNow = focused ? state.proposals.findIndex((p) => p.id === focused.id) : -1;
+    if (focusedNow !== -1) state.focusedIndex = focusedNow;
     if (state.focusedIndex >= state.proposals.length) state.focusedIndex = 0;
+    renderReviewFilter();
+    focusShown();
     renderProposals();
   }
 
@@ -1516,14 +2070,12 @@ export function getWebClientJs(): string {
     const space = spaceSel === 'project' ? '' : spaceSel;
     const type = $('filter-type').value;
     const status = $('filter-status').value;
-    const l0 = $('filter-l0').value;
 
     const params = new URLSearchParams();
     if (scope) params.set('scope', scope);
     if (space) params.set('space', space);
     if (type) params.set('type', type);
     if (status) params.set('status', status);
-    if (l0) params.set('l0', l0);
 
     let data;
     if (q) {
@@ -1537,23 +2089,42 @@ export function getWebClientJs(): string {
     renderMemoryList();
   }
 
+  function renderLoadingTabs() {
+    const count = (key) => state.memories.filter((m) => m.startup === key).length;
+    const shown = LOADS.filter((l) => count(l[0]) > 0 || l[0] === state.loadFilter);
+    const tab = (key, text, n) =>
+      '<button class="loading-tab' + (key ? ' load-' + key : '') + (key === state.loadFilter ? ' active' : '') + '" data-load="' + key + '" aria-pressed="' + (key === state.loadFilter) + '">' +
+        text + ' <strong>' + n + '</strong></button>';
+    $('loading-tabs').innerHTML = tab('', 'All', state.memories.length) + shown.map((l) => tab(l[0], l[1], count(l[0]))).join('');
+    const current = LOADS.find((l) => l[0] === state.loadFilter);
+    $('loading-hint').textContent = current ? current[2] : '';
+  }
+
+  function setLoadFilter(key) {
+    state.loadFilter = key;
+    renderMemoryList();
+  }
+
   function renderMemoryList() {
+    renderLoadingTabs();
     const list = $('memory-list');
-    if (state.memories.length === 0) {
+    const memories = state.memories.filter((m) => !state.loadFilter || m.startup === state.loadFilter);
+    if (memories.length === 0) {
       list.innerHTML = '<div class="empty-state">No matching memories.</div>';
       return;
     }
-    list.innerHTML = state.memories.map((m) => {
+    list.innerHTML = memories.map((m) => {
       const key = (m.space || m.scope) + ':' + m.id;
       const active = state.selectedMemoryKey === key ? ' active' : '';
       return (
         '<button class="memory-item' + active + '" data-scope="' + escapeHtml(m.scope) + '" data-space="' + escapeHtml(m.space || '') + '" data-id="' + escapeHtml(m.id) + '">' +
           '<div class="memory-item-head">' +
-            '<span class="mono-id">' + escapeHtml(m.id) + '</span>' +
-            entryPill(m) +
+            loadPill(m) +
+            (state.spaces.length > 1 || m.scope === 'project' ? entryPill(m) : '') +
             (m.addedDirectly ? '<span class="pill pill-direct" title="Saved on your word, without review">added directly</span>' : '') +
           '</div>' +
           '<div class="memory-item-summary">' + escapeHtml(m.summary) + '</div>' +
+          '<div class="memory-item-id">' + escapeHtml(m.id) + '</div>' +
         '</button>'
       );
     }).join('');
@@ -1596,7 +2167,7 @@ export function getWebClientJs(): string {
             entryPill(e) +
             '<span class="pill pill-muted">' + escapeHtml(e.type) + '</span>' +
             '<span class="pill pill-muted">' + escapeHtml(e.status) + '</span>' +
-            '<span class="pill pill-muted">' + escapeHtml(loadingLabel(e.l0)) + '</span>' +
+            loadPill(state.memories.find((m) => m.id === e.id && (m.space || m.scope) === (e.space || e.scope)) || {}) +
           '</div>' +
           actionsHtml +
         '</div>' +
@@ -1633,8 +2204,10 @@ export function getWebClientJs(): string {
     $('readonly-pill').classList.toggle('hidden', !state.readOnly);
 
     const st = data.status || {};
-    const startupPct = st.tokenBudget > 0 ? Math.min(100, Math.round((st.l0Tokens / st.tokenBudget) * 100)) : 0;
-    $('startup-mini-pill').textContent = 'Startup: ' + (st.l0Tokens || 0) + ' / ' + (st.tokenBudget || 1500) + ' tok';
+    // The budget is for the rules; the fixed text around them comes on top of it.
+    const startup = st.startup || { entryTokens: 0, loaded: 0, leftOut: 0 };
+    const startupPct = st.tokenBudget > 0 ? Math.min(100, Math.round((startup.entryTokens / st.tokenBudget) * 100)) : 0;
+    $('startup-mini-pill').textContent = 'Startup: ' + startupPct + '% full' + (startup.leftOut > 0 ? ', ' + startup.leftOut + ' left out' : '');
 
     const doc = data.doctor || { overall: 'PASS', checks: [] };
     const dot = $('tab-health-dot');
@@ -1657,9 +2230,12 @@ export function getWebClientJs(): string {
     $('health-kpis').innerHTML =
       '<div class="kpi-card">' +
         '<div class="kpi-label">Startup Budget</div>' +
-        '<div class="kpi-value">' + escapeHtml(st.l0Tokens || 0) + ' / ' + escapeHtml(st.tokenBudget || 1500) + '</div>' +
+        '<div class="kpi-value">' + escapeHtml(startup.entryTokens) + ' / ' + escapeHtml(st.tokenBudget || 1500) + '</div>' +
         '<div class="progress-track"><div class="progress-bar ' + barCls + '" style="width:' + startupPct + '%"></div></div>' +
-        '<div class="kpi-sub">' + startupPct + '% of session startup budget</div>' +
+        '<div class="kpi-sub">' + startup.loaded + ' memories load at startup (' + startupPct + '% of the budget). With the fixed text around them: ' + escapeHtml(st.l0Tokens || 0) + ' tokens.</div>' +
+        (startup.leftOut > 0
+          ? '<div class="alert alert-warn">' + startup.leftOut + ' more are meant for startup but do not fit. <button class="btn-link" data-show-left-out>Show them</button></div>'
+          : '') +
       '</div>' +
       '<div class="kpi-card">' +
         '<div class="kpi-label">Active Memories</div>' +
@@ -1725,7 +2301,7 @@ export function getWebClientJs(): string {
   async function loadAll() {
     await loadHealth();
     await loadSpaces().catch((e) => showBanner('warn', 'Spaces: ' + e.message));
-    await Promise.all([loadProposals(), loadMemories()]);
+    await Promise.all([loadProposals(), loadMemories(), loadAnalysis()]);
   }
 
   function setupEvents() {
@@ -1751,9 +2327,30 @@ export function getWebClientJs(): string {
     });
     $('btn-approve-all').addEventListener('click', () => {
       if (state.readOnly) return;
-      for (const p of state.proposals) state.decisions.set(p.id, 'approve');
+      const shown = state.proposals.filter(inFilter);
+      const marked = shown.filter((p) => (p.checks || []).length > 0);
+      for (const p of shown) {
+        if (!marked.includes(p)) setApproved(p.id, true);
+      }
       renderProposals();
+      if (marked.length > 0) {
+        showBanner('warn', marked.length + ' proposal(s) with a warning were left undecided. Look at them one by one.');
+      }
     });
+    $('proposal-list').addEventListener('click', (ev) => {
+      const btn = ev.target.closest('[data-group-toggle], [data-group-decide], [data-delete], [data-copy]');
+      if (!btn) return;
+      const d = btn.dataset;
+      if (d.groupToggle) toggleGroup(Number(d.groupToggle));
+      else if (d.groupDecide) decideGroup(Number(d.groupDecide));
+      else if (d.delete) openProposalDeleteModal([d.delete]);
+      else copyText(d.copy);
+    });
+    $('btn-analysis-start').addEventListener('click', () => analysisAction('start'));
+    $('btn-analysis-stop').addEventListener('click', () => analysisAction('stop'));
+    $('review-filter').addEventListener('change', () => setReviewFilter($('review-filter').value));
+    $('btn-analysis-settings').addEventListener('click', () => setView('settings'));
+    $('settings-form').addEventListener('submit', saveSettings);
     $('btn-commit-batch').addEventListener('click', commitBatch);
     $('btn-edit-close').addEventListener('click', closeEditModal);
     $('btn-edit-cancel').addEventListener('click', closeEditModal);
@@ -1771,8 +2368,20 @@ export function getWebClientJs(): string {
       }, 150);
     };
     $('search-input').addEventListener('input', triggerSearch);
+    $('loading-tabs').addEventListener('click', (ev) => {
+      const btn = ev.target.closest('[data-load]');
+      if (btn) setLoadFilter(btn.dataset.load);
+    });
+    $('health-kpis').addEventListener('click', (ev) => {
+      if (!ev.target.closest('[data-show-left-out]')) return;
+      for (const id of ['search-input', 'filter-space', 'filter-type']) $(id).value = '';
+      $('filter-status').value = 'active';
+      setLoadFilter('left-out');
+      setView('browse');
+      loadMemories().catch((e) => showBanner('danger', e.message));
+    });
     $('space-add-form').addEventListener('submit', addSpaceFromForm);
-    ['filter-space', 'filter-type', 'filter-status', 'filter-l0'].forEach((id) => {
+    ['filter-space', 'filter-type', 'filter-status'].forEach((id) => {
       $(id).addEventListener('change', () => loadMemories().catch((e) => showBanner('danger', e.message)));
     });
 
@@ -1784,25 +2393,24 @@ export function getWebClientJs(): string {
       if (state.view !== 'review' || state.proposals.length === 0) return;
       if (!$('edit-modal').classList.contains('hidden') || !$('delete-modal').classList.contains('hidden')) return;
       const tag = (ev.target && ev.target.tagName) ? ev.target.tagName.toLowerCase() : '';
-      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      const onChoice = tag === 'input' && ev.target.type === 'checkbox';
+      if ((tag === 'input' && !onChoice) || tag === 'textarea' || tag === 'select') return;
 
       const current = state.proposals[state.focusedIndex];
       if (!current) return;
       if (ev.key === 'j' || ev.key === 'ArrowDown') {
-        state.focusedIndex = Math.min(state.proposals.length - 1, state.focusedIndex + 1);
+        moveFocus(1);
         renderProposals();
       } else if (ev.key === 'k' || ev.key === 'ArrowUp') {
-        state.focusedIndex = Math.max(0, state.focusedIndex - 1);
+        moveFocus(-1);
         renderProposals();
+      } else if (!isShown(current)) {
+        return;
       } else if (!state.readOnly && ev.key === 'a') {
-        state.decisions.set(current.id, 'approve');
+        setApproved(current.id, !state.approved.has(current.id));
         renderProposals();
-      } else if (!state.readOnly && ev.key === 'r') {
-        state.decisions.set(current.id, 'reject');
-        renderProposals();
-      } else if (!state.readOnly && ev.key === 's') {
-        state.decisions.set(current.id, 'skip');
-        renderProposals();
+      } else if (!state.readOnly && ev.key === 'd') {
+        openProposalDeleteModal([current.id]);
       } else if (!state.readOnly && ev.key === 'e') {
         ev.preventDefault();
         openProposalEditModal(current.id);

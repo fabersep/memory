@@ -3,7 +3,7 @@ id: feature.web-ui.prd
 type: prd
 feature: web-ui
 status: approved
-last_updated: 2026-12-05
+last_updated: 2027-01-02
 ---
 
 # FaberSEP Memory v0.4: Local Web UI (`review --web` / `web`) — Product Requirements Document (PRD)
@@ -81,18 +81,18 @@ The terminal `faber-memory review` flow works well for quick keyboard-driven ses
 - The **Review** view lists all reviewable pending proposals (reconciling `awaiting_commit` project proposals on load, matching terminal `review`).
 - Each proposal card displays: entry ID, scope (`team` / `personal` / `project`), type, action (`create` / `update` / `supersede` + target ID when present), summary, tags, L0 mode, full Markdown body, and any `force_new` reason or prior `push_failed` error.
 - For `update` or `supersede` proposals, the UI also displays the current committed entry's summary and body alongside the proposed content so the user can compare before deciding.
-- For each proposal, the user can stage a local review decision in the UI: **Approve**, **Reject**, or **Skip** (default), or **Edit** the proposal's summary, type, tags, L0 mode, and body.
+- For each proposal, the user can stage a local review decision in the UI: **Approve** (off by default), **Delete** it at once after a confirmation, or **Edit** the proposal's summary, type, tags, L0 mode, and body.
 - Saving an edit persists the updated proposal to `pre-memory` after running the deterministic hygiene scan; if hygiene detects secrets or machine-specific paths, the save is blocked and redacted diagnostics with fix hints are displayed inline.
-- Decisions are not committed until the user clicks **Commit Batch** (with a clear summary of counts: N approve, M reject, K skipped):
+- Decisions are not committed until the user clicks **Commit Batch** (with a clear summary of counts: N approved of M):
   - All approved proposals are committed in a single batch using the same approval pipeline as CLI `review` (hygiene re-scan, per-scope Git commit / team worktree / project file, and a single atomic L0 recompile).
-  - All rejected proposals are removed from `pre-memory`.
-  - Skipped proposals remain untouched in `pre-memory`.
+  - The other proposals remain untouched in `pre-memory`. (`POST /api/review/commit` still accepts `reject`, which removes the proposal; the page does not send it.)
   - After a personal-root commit on a remote-backed root: if `pushMode` is `auto`, the server pushes automatically and displays the push outcome; if `pushMode` is `ask` (or a push fails), the UI displays an explicit **Push to origin** action with the unpushed count or failure diagnostic; if `pushMode` is `never`, no push is attempted.
 - A batch commit displays the exact result summary (commit messages, PR/compare links for team proposals, cache guidance note, and any errors) without losing remaining failed proposals.
 
 ### FR-04: Active Memory Browser & BM25 Search
 - The **Browse** view loads active entries from committed `HEAD` across all configured roots (`team`, `personal`, and active `project` when launched inside a project repo).
-- Users can filter entries by scope (`all`, `team`, `personal`, `project`), type (`rule`, `decision`, `lesson`, `preference`, `reference`), status (`active`, `deprecated`, `superseded`), and L0 inclusion (`line`/`body` vs `none`).
+- Users can filter entries by scope (`all`, `team`, `personal`, `project`), type (`rule`, `decision`, `lesson`, `preference`, `reference`), status (`active`, `deprecated`, `superseded`), and, with one click, by how an entry reaches a new session.
+- How an entry reaches a new session comes from the compiled startup index, not from its setting alone: **Full text at startup**, **One line at startup**, **Does not fit** (meant for startup, but the budget is full), **In a category** (tree mode), **With its project**, or **Search only**. Each list entry carries this as a colored badge, and buttons above the list filter by it and show the number of entries in each.
 - A search input queries the same pure-JS BM25 index used by MCP `memory_search`, returning ranked matches with scope, type, summary, tags, and shadowed/pending badges.
 - Since feature 11, the scope filter is a space filter: "Active here (all spaces)", each space by its display name, and "This project". Picking a space shows its entries even when it is not on in the folder the server runs in (11 FR-15).
 - Selecting an entry opens a detail view showing its full Markdown content, frontmatter fields (`id`, `scope`, `type`, `status`, startup loading mode, `tags`, `last_verified`, `superseded_by`), outgoing links, and any shadowed warning.
@@ -103,7 +103,7 @@ The terminal `faber-memory review` flow works well for quick keyboard-driven ses
 
 ### FR-05: Compact Status, Doctor & Stats Health Summary
 - The **Health** view (and a compact top-bar summary) presents three read-only panels backed by existing diagnostics:
-  1. **Status:** configured roots (`team`, `personal`, `project`), entry counts per scope, pending proposal count, L0 compiled token estimate vs configured token budget (visual progress bar + percentage), and any personal-remote unpushed reminder or `push_failed` warning (with a **Push now** button when writable and ahead).
+  1. **Status:** configured roots (`team`, `personal`, `project`), entry counts per scope, pending proposal count, token estimate of the startup entries vs configured token budget (visual progress bar + percentage), the number of entries that load and that do not fit (with a link to them in Browse), the total size with the fixed text, and any personal-remote unpushed reminder or `push_failed` warning (with a **Push now** button when writable and ahead).
   2. **Doctor:** runs the read-only `doctor` checks and displays each check's status (`PASS`, `WARN`, `FAIL`), category, summary, and actionable hint without modifying disk or Git state.
   3. **Stats:** displays a compact summary of the local metrics ledger (windowed retrieval/search counts, L0 token budget trend, proposal approval funnel, and entry temperature summary) or a clean empty-state note when no metrics have been recorded yet.
 - Users can trigger a **Refresh** action to re-read `HEAD`, `pre-memory`, `doctor`, and `stats` state without restarting the server.
@@ -119,7 +119,7 @@ The terminal `faber-memory review` flow works well for quick keyboard-driven ses
 - All HTML, CSS, and client-side JavaScript are served locally from the package with zero external network requests (`NG-01`).
 - Clean, modern visual hierarchy with system font stacks, generous spacing, clear status pills (`PASS`/`WARN`/`FAIL`, scope badges, decision states), responsive layout down to narrow side-by-side windows, and automatic light/dark theme (`prefers-color-scheme`) with a manual theme toggle.
 - Plain-language labels throughout the UI: avoid internal jargon such as "L0" (use user-facing terms like "Startup budget" / "Session loading": 1-line at startup, full note at startup, or search only), and provide inline helper descriptions and `?` info tooltips for technical form fields (`Category` / `type` and `Session loading` / `l0`).
-- Keyboard shortcuts in the Review view (`a` approve, `r` reject, `s` skip, `e` edit, `j`/`k` next/prev) that never fire while typing inside an input or textarea.
+- Keyboard shortcuts in the Review view (`a` approve, `d` delete, `e` edit, `j`/`k` next/prev) that never fire while typing inside an input or textarea.
 - Every view handles empty states gracefully (e.g., zero pending proposals, zero configured roots, zero metrics recorded) with clear next-step hints.
 
 ### FR-08: Partial-word search in the web UI

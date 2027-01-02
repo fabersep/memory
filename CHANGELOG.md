@@ -2,6 +2,13 @@
 
 All notable changes to `@fabersep/memory`. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.15.0](https://github.com/fabersep/memory/compare/v0.14.0...v0.15.0) (2027-01-02)
+
+
+### Features
+
+* analyze pending proposals and choose the model in the web UI ([#94](https://github.com/fabersep/memory/issues/94)) ([90710bd](https://github.com/fabersep/memory/commit/90710bde387813471cff6e310a65e996e0de1bca))
+
 ## [0.14.0](https://github.com/fabersep/memory/compare/v0.13.0...v0.14.0) (2026-12-24)
 
 

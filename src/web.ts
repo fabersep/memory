@@ -29,6 +29,7 @@ import {
   listAllProposals,
   reconcileAwaitingCommitProposals,
   rejectProposal,
+  resolveProposalSpace,
   rejectTreeProposal,
   retargetProposal,
   saveProposal,
@@ -41,7 +42,6 @@ import {
   loadReviewContext,
   planAnalysis,
   currentItem,
-  suggestDecision,
 } from './proposal-analysis.js';
 import {
   CATEGORY_ID_PREFIX,
@@ -547,9 +547,11 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           const current = targetId ? entryMap.get(`${p.scope}:${targetId}`) : undefined;
           return {
             ...p,
+            // Where approving saves it; older proposals do not name their space.
+            space: resolveProposalSpace(config, p)?.name,
             checks: marks,
             analysis: freshItem,
-            suggested: suggestDecision(p, marks, freshItem?.label),
+            projectName: p.projectRootPath ? path.basename(p.projectRootPath) : undefined,
             currentEntry: current
               ? {
                   id: current.id,

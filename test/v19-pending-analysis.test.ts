@@ -29,7 +29,6 @@ import {
   saveProposal,
   ScriptedModelClient,
   startWebServer,
-  suggestDecision,
   UserConfig,
 } from '../src/index.js';
 import { getWebClientJs } from '../src/web-assets.js';
@@ -162,14 +161,13 @@ test('PRA-36: an update that changes only type, tags, aliases or startup loading
   const check = (input: Partial<ProposalInput>) => {
     const p = propose(env, input);
     const checks = checkProposals(env.config, [p], loadReviewContext(env.config, [p])).get(p.id) || [];
-    return [checks.map((c) => c.code), suggestDecision(p, checks, 'must')];
+    return checks.map((c) => c.code);
   };
-  assert.deepEqual(check(same), [['already-saved'], 'reject']);
+  assert.deepEqual(check(same), ['already-saved']);
   for (const change of [{ type: 'preference' }, { tags: ['ci', 'merge'] }, { aliases: ['other'] }, { l0: 'body' }] as Partial<ProposalInput>[]) {
-    assert.deepEqual(check({ ...same, ...change }), [[], 'approve'], JSON.stringify(change));
+    assert.deepEqual(check({ ...same, ...change }), [], JSON.stringify(change));
   }
-  // A new entry with that id would change the saved one, so it is never suggested for Approve.
-  assert.deepEqual(check({ entryId: 'tagged', summary: 'Tagged', body: LONG_BODY }), [['would-replace'], 'skip']);
+  assert.deepEqual(check({ entryId: 'tagged', summary: 'Tagged', body: LONG_BODY }), ['would-replace']);
 });
 
 test('PRA-37: superseding one entry with the id of another active entry is marked', () => {
@@ -202,24 +200,6 @@ test('PRA-38: a change is noticed by content, not by the date of its commit', ()
   assert.deepEqual(codes(env)[local.id], []);
   commitMarkdownFile(project, '.faber/memory/local.md', entry('Local', `${LONG_BODY} Changed.`));
   assert.deepEqual(codes(env)[local.id], ['entry-changed']);
-});
-
-// ---------- FR-03 ----------
-
-test('PRA-08..PRA-10: suggested decisions follow the label, marks come first, dictated entries are not rejected by label', () => {
-  const env = setup();
-  const p = propose(env, {});
-  const plain = (label: AnalysisLabel) => suggestDecision(p, [], label);
-  assert.deepEqual([plain('must'), plain('worth'), plain('revise'), plain('drop')], ['approve', 'skip', 'skip', 'reject']);
-  assert.equal(suggestDecision(p, []), null);
-  assert.equal(suggestDecision(p, [{ code: 'already-saved', message: '' }], 'must'), 'reject');
-  assert.equal(suggestDecision(p, [{ code: 'newer-proposal', message: '' }]), 'reject');
-  for (const code of ['entry-changed', 'entry-retired', 'entry-missing', 'would-replace', 'much-shorter', 'project-missing'] as const) {
-    assert.equal(suggestDecision(p, [{ code, message: '' }], 'must'), 'skip', code);
-  }
-  const dictated: Proposal = { ...p, source: 'user' };
-  assert.equal(suggestDecision(dictated, [], 'drop'), 'skip');
-  assert.equal(suggestDecision(dictated, [{ code: 'already-saved', message: '' }], 'drop'), 'reject');
 });
 
 // ---------- FR-02 ----------
@@ -576,95 +556,129 @@ function queueApi(queue: { proposals: any[]; onRetarget?: () => void }) {
   return { api, seen };
 }
 
-function queued(id: string, label: string | null, suggested: string | null, checks: unknown[] = []) {
+function queued(id: string, label: string | null, checks: unknown[] = []) {
   return {
-    id, entryId: id, scope: 'personal', space: 'personal', action: 'create', type: 'rule', summary: id, body: id, tags: [], checks, suggested,
+    id, entryId: id, scope: 'personal', space: 'personal', action: 'create', type: 'rule', summary: id, body: id, tags: [], checks,
     analysis: label ? { label, summary: 's', reason: 'r', related: [] } : null,
   };
 }
 
-test('PRA-41: an applied suggestion ends when the suggestion changes; a decision of the user stays', async () => {
-  const queue = {
-    proposals: [queued('kept', 'must', 'approve'), queued('was-must', 'must', 'approve'), queued('was-worth', 'worth', 'skip'), queued('mine', 'worth', 'skip')],
-  };
+test('PRA-30, PRA-41: only approved proposals are saved, and an approval stays after a new analysis', async () => {
+  const queue = { proposals: [queued('kept', 'must'), queued('mine', 'worth'), queued('other', 'worth')] };
   const { api, seen } = queueApi(queue);
   const page = await openPage(api);
-  for (const key of ['j', 'j', 'j', 'a']) await page.key(key); // the user approves "mine"
-  await page.fire('btn-analysis-apply');
-  assert.ok(page.$('btn-analysis-apply').classList.contains('hidden'));
-
-  queue.proposals = [queued('kept', 'must', 'approve'), queued('was-must', 'drop', 'reject'), queued('was-worth', 'must', 'approve'), queued('mine', 'drop', 'reject')];
+  for (const key of ['j', 'a']) await page.key(key); // the user approves "mine"
+  queue.proposals = [queued('kept', 'must'), queued('mine', 'drop'), queued('other', 'must')];
   await page.fire('btn-refresh');
-  assert.ok(!page.$('btn-analysis-apply').classList.contains('hidden'));
+  assert.equal(seen.decisions, undefined);
   await page.fire('btn-commit-batch');
-  assert.deepEqual(seen.decisions, { kept: 'approve', 'was-must': 'skip', 'was-worth': 'skip', mine: 'approve' });
-
-  await page.fire('btn-analysis-apply');
-  await page.fire('btn-commit-batch');
-  assert.deepEqual(seen.decisions, { kept: 'approve', 'was-must': 'reject', 'was-worth': 'approve', mine: 'approve' });
+  assert.deepEqual(seen.decisions, { kept: 'skip', other: 'skip', mine: 'approve' });
 });
 
-test('PRA-45: Apply suggestions says what it approves and rejects, and hides when that is nothing', async () => {
-  const queue = { proposals: [queued('m', 'must', 'approve'), queued('d', 'drop', 'reject'), queued('w', 'worth', 'skip')] };
-  const { api } = queueApi(queue);
-  const page = await openPage(api);
-  assert.equal(page.$('btn-analysis-apply').textContent, 'Apply suggestions (approve 1, reject 1)');
-  assert.match(page.$('analysis-note').textContent, /^1 without a suggested decision/);
-  queue.proposals = [queued('w', 'worth', 'skip'), queued('v', 'revise', 'skip')];
-  await page.fire('btn-refresh');
-  assert.ok(page.$('btn-analysis-apply').classList.contains('hidden'));
-  assert.match(page.$('analysis-note').textContent, /^2 without a suggested decision/);
-});
-
-test('PRA-46: the decision on a card is one choice with Later selected, and Edit is a button', async () => {
-  const { api } = queueApi({ proposals: [queued('one', null, null)] });
-  const page = await openPage(api);
-  const checked = () => [...String(page.$('proposal-list').innerHTML).matchAll(/<input type="radio" name="decision-one" value="(\w+)"( checked)?>/g)].map((m) => [m[1], Boolean(m[2])]);
-  assert.deepEqual(checked(), [['approve', false], ['reject', false], ['skip', true]]);
-  assert.match(page.$('proposal-list').innerHTML, /<button class="btn btn-secondary" data-act="edit">Edit/);
+test('PRA-46: a card has one Approve checkbox, off at first; the same key sets it and takes it back', async () => {
+  const page = await openPage(queueApi({ proposals: [queued('one', null)] }).api);
+  const boxes = () => [...String(page.$('proposal-list').innerHTML).matchAll(/<input type="checkbox" data-approve="one"( checked)?>/g)].map((m) => Boolean(m[1]));
+  assert.deepEqual(boxes(), [false]);
+  assert.equal(page.$('count-approve').textContent, '0 of 1');
   await page.key('a');
-  assert.deepEqual(checked(), [['approve', true], ['reject', false], ['skip', false]]);
+  assert.deepEqual(boxes(), [true]);
+  assert.equal(page.$('count-approve').textContent, '1 of 1');
+  await page.key('a');
+  assert.deepEqual(boxes(), [false]);
 });
 
-test('PRA-47: a group heading decides its group, leaves out marked proposals, and takes it back', async () => {
+test('PRA-08, PRA-09, PRA-47: a group heading approves its group, leaves out marked proposals, and takes it back', async () => {
   const mark = [{ code: 'entry-changed', message: 'changed' }];
-  const queue = { proposals: [queued('w1', 'worth', 'skip'), queued('w2', 'worth', 'skip', mark), queued('d', 'drop', 'skip', mark)] };
+  const queue = { proposals: [queued('m', 'must', mark), queued('w1', 'worth'), queued('w2', 'worth', mark), queued('d', 'drop')] };
   const { api, seen } = queueApi(queue);
   const page = await openPage(api);
-  assert.match(page.$('proposal-list').innerHTML, /data-group-decide="1">Approve all 1</);
-  assert.match(page.$('proposal-list').innerHTML, /data-group-decide="3">Reject all 1</);
+  const offers = () => [...String(page.$('proposal-list').innerHTML).matchAll(/data-group-decide="(\d)">([^<]+)</g)].map((m) => [m[1], m[2]]);
+  assert.deepEqual(offers(), [['1', 'Approve all 1'], ['3', 'Delete all 1']]); // nothing to approve in Must
   await page.press({ groupDecide: '1' });
   assert.match(page.$('global-banner').textContent, /^1 proposal/);
-  await page.press({ groupDecide: '3' });
   await page.fire('btn-commit-batch');
-  assert.deepEqual(seen.decisions, { w1: 'approve', w2: 'skip', d: 'reject' });
-  assert.match(page.$('proposal-list').innerHTML, /data-group-decide="1">Undo approve all</);
+  assert.deepEqual(seen.decisions, { m: 'skip', w1: 'approve', w2: 'skip', d: 'skip' });
+  assert.deepEqual(offers()[0], ['1', 'Undo approve all']);
   await page.press({ groupDecide: '1' });
-  assert.match(page.$('analysis-note').textContent, /^2 without a suggested decision/);
+  assert.equal(page.$('count-approve').textContent, '0 of 4');
+});
+
+test('PRA-10, PRA-45: the Drop group is deleted after one confirmation, without what the user dictated; it stops at a failure', async () => {
+  const queue = { proposals: [queued('w', 'worth'), queued('d1', 'drop'), queued('d2', 'drop'), queued('d3', 'drop'), { ...queued('said', 'drop'), source: 'user' }] };
+  const posted: string[] = [];
+  let failing = 'd2';
+  const base = queueApi(queue).api;
+  const page = await openPage((method, url, body) => {
+    const id = /^\/api\/proposals\/(\w+)\/delete$/.exec(url)?.[1];
+    if (id) {
+      if (id === failing) throw new Error('The server is gone.');
+      posted.push(id);
+      queue.proposals = queue.proposals.filter((p) => p.id !== id);
+    }
+    return base(method, url, body);
+  });
+  await page.press({ groupDecide: '3' });
+  assert.match(page.$('delete-modal-text').textContent, /all 3 proposals/);
+  assert.match(page.$('delete-modal-note').textContent, /1 you dictated/);
+  assert.deepEqual(posted, []);
+  await page.fire('btn-delete-confirm');
+  assert.deepEqual(posted, ['d1']);
+  assert.equal(page.$('global-banner').textContent, '1 deleted, then: The server is gone.');
+  failing = '';
+  await page.press({ groupDecide: '3' });
+  await page.fire('btn-delete-confirm');
+  assert.deepEqual(posted, ['d1', 'd2', 'd3']);
+  assert.deepEqual(queue.proposals.map((p) => p.id), ['w', 'said']);
+});
+
+test('PRA-51, PRA-52: cards name their place, and the filter limits what is shown and decided', async () => {
+  const local = { ...queued('local', null), scope: 'project', space: undefined, rootUuid: 'r1', projectName: 'shop' };
+  const queue = { proposals: [queued('mine', null), { ...queued('team', null), space: 'acme' }, local] };
+  const { api, seen } = queueApi(queue);
+  const page = await openPage(api);
+  const html = () => String(page.$('proposal-list').innerHTML);
+  const cards = () => [...html().matchAll(/<article [^>]*data-id="(\w+)"/g)].map((m) => m[1]);
+  for (const place of ['Personal', 'Acme', 'Project: shop']) assert.ok(html().includes(`<span class="pill pill-muted">${place}</span><h3>`), place);
+  assert.match(page.$('review-filter').innerHTML, /All places \(3\).*Acme \(1\).*Personal \(1\).*Project: shop \(1\)/);
+  const filter = async (key: string) => {
+    page.$('review-filter').value = key;
+    await page.fire('review-filter', 'change');
+  };
+  await filter('space:acme');
+  assert.deepEqual(cards(), ['team']);
+  await page.fire('btn-approve-all');
+  await filter('project:r1');
+  assert.deepEqual(cards(), ['local']);
+  assert.equal(page.$('count-approve').textContent, '1 of 3 (1 hidden by the filter)');
   await page.fire('btn-commit-batch');
-  assert.deepEqual(seen.decisions, { w1: 'skip', w2: 'skip', d: 'reject' });
+  assert.deepEqual(seen.decisions, { mine: 'skip', team: 'approve', local: 'skip' });
+
+  queue.proposals = [queued('mine', null)]; // one place left: no filter
+  await page.fire('btn-refresh');
+  assert.deepEqual(cards(), ['mine']);
+  assert.ok(page.$('review-filter').classList.contains('hidden'));
 });
 
 test('PRA-48: a closed group is hidden, keeps its decisions, and the keyboard skips it', async () => {
-  const queue = { proposals: [queued('m', 'must', 'approve'), queued('w', 'worth', 'skip'), queued('d', 'drop', 'reject')] };
+  const queue = { proposals: [queued('m', 'must'), queued('w', 'worth'), queued('d', 'drop')] };
   const { api, seen } = queueApi(queue);
   const page = await openPage(api);
-  await page.key('r'); // on "m"
+  await page.key('a'); // on "m"
   await page.press({ groupToggle: '0' });
   await page.press({ groupToggle: '1' });
   const cards = () => [...String(page.$('proposal-list').innerHTML).matchAll(/<article [^>]*data-id="(\w+)"/g)].map((m) => m[1]);
   assert.deepEqual(cards(), ['d']);
   for (const key of ['k', 'k', 'a']) await page.key(key); // the focus cannot leave "d"
   await page.press({ groupToggle: '3' });
-  await page.key('r'); // everything is closed: no effect
+  await page.key('a'); // everything is closed: no effect
   await page.fire('btn-commit-batch');
-  assert.deepEqual(seen.decisions, { m: 'reject', w: 'skip', d: 'approve' });
+  assert.deepEqual(seen.decisions, { m: 'approve', w: 'skip', d: 'approve' });
   await page.press({ groupToggle: '0' });
   assert.deepEqual(cards(), ['m']);
 });
 
 test('PRA-49: the page deletes a proposal only after the confirmation', async () => {
-  const queue = { proposals: [queued('one', null, null), queued('two', null, null)] };
+  const queue = { proposals: [queued('one', null), queued('two', null)] };
   const posted: string[] = [];
   const base = queueApi(queue).api;
   const page = await openPage((method, url, body) => {
@@ -685,37 +699,39 @@ test('PRA-49: the page deletes a proposal only after the confirmation', async ()
 });
 
 test('PRA-50: a card says in words what the proposal is, and its id can be copied', async () => {
-  const change = { ...queued('two', null, null), action: 'update', targetId: 'old-rule', l0: 'none' };
-  const page = await openPage(queueApi({ proposals: [queued('one', null, null), change] }).api);
+  const change = { ...queued('two', null), action: 'update', targetId: 'old-rule', l0: 'none' };
+  const page = await openPage(queueApi({ proposals: [queued('one', null), change] }).api);
   const html = String(page.$('proposal-list').innerHTML);
-  assert.match(html, /New rule · in Personal · agents see one line at startup/);
-  assert.match(html, /Changes the rule old-rule · in Personal · agents find it only by search/);
+  assert.match(html, /New rule · agents see one line at startup/);
+  assert.match(html, /Changes the rule old-rule · agents find it only by search/);
   assert.match(html, /data-copy="one">Copy</);
 });
 
 test('PRA-42: the keyboard focus stays on its proposal when the order changes', async () => {
-  const queue = { proposals: [queued('one', null, null), queued('two', null, null), queued('three', null, null)] };
+  const queue = { proposals: [queued('one', null), queued('two', null), queued('three', null)] };
   const { api, seen } = queueApi(queue);
   const page = await openPage(api);
   await page.key('j'); // focus on "two"
-  queue.proposals = [queued('one', 'must', 'approve'), queued('two', 'drop', 'reject'), queued('three', 'worth', 'skip')];
+  queue.proposals = [queued('one', 'must'), queued('two', 'drop'), queued('three', 'worth')];
   await page.fire('btn-refresh'); // now shown as one, three, two
   await page.key('a');
   await page.fire('btn-commit-batch');
   assert.deepEqual(seen.decisions, { one: 'skip', two: 'approve', three: 'skip' });
 
   // The proposal before it is gone: the focus moves with "two", not to its neighbor.
-  queue.proposals = [queued('two', 'worth', 'skip'), queued('three', 'drop', 'reject')];
+  queue.proposals = [queued('two', 'worth'), queued('three', 'drop')];
   await page.fire('btn-refresh');
-  await page.key('r');
+  await page.key('a'); // takes the approval of "two" back
+  await page.key('j');
+  await page.key('a');
   await page.fire('btn-commit-batch');
-  assert.deepEqual(seen.decisions, { two: 'reject', three: 'skip' });
+  assert.deepEqual(seen.decisions, { two: 'skip', three: 'approve' });
 });
 
-test('PRA-43: after a proposal goes to another space its marks and suggestion are those of that space', async () => {
-  const queue: { proposals: any[]; onRetarget?: () => void } = { proposals: [queued('moved', null, null), queued('other', null, null)] };
+test('PRA-43: after a proposal goes to another space its marks are those of that space', async () => {
+  const queue: { proposals: any[]; onRetarget?: () => void } = { proposals: [queued('moved', null), queued('other', null)] };
   queue.onRetarget = () => {
-    queue.proposals = [{ ...queued('moved', null, null, [{ code: 'would-replace', message: 'Replaces an entry there.' }]), space: 'acme' }, queued('other', null, null)];
+    queue.proposals = [{ ...queued('moved', null, [{ code: 'would-replace', message: 'Replaces an entry there.' }]), space: 'acme' }, queued('other', null)];
   };
   const { api, seen } = queueApi(queue);
   const page = await openPage(api);
@@ -802,7 +818,7 @@ test('PRA-23, PRA-24: an analysis runs in the background, one at a time, and its
   });
   await withServer(env.homeDir, env.tmp, async (call) => {
     const [got] = (await call('GET', '/api/proposals')).data.proposals;
-    assert.deepEqual([got.id, got.analysis.label, got.suggested, got.checks], [p.id, 'must', 'approve', []]);
+    assert.deepEqual([got.id, got.analysis.label, got.checks], [p.id, 'must', []]);
   });
 });
 
@@ -856,6 +872,19 @@ test('PRA-49: the server deletes one pending proposal without a commit and refus
   });
   assert.deepEqual(listAllProposals(env.homeDir).map((p) => p.id).sort(), [kept.id, waiting.id].sort());
   assert.deepEqual(files(), before);
+});
+
+test('PRA-52: a proposal made before spaces existed names the space it is saved to, and a project proposal its folder', async () => {
+  const env = setup();
+  const { space: _none, ...old } = propose(env, { entryId: 'old' });
+  saveProposal(old as Proposal, env.homeDir);
+  const project = path.join(env.tmp, 'shop');
+  gitInitSoloRepo(project);
+  propose(env, { entryId: 'local', scope: 'project', projectRootPath: project });
+  await withServer(env.homeDir, env.tmp, async (call) => {
+    const got = (await call('GET', '/api/proposals')).data.proposals.map((p: any) => [p.entryId, p.space, p.projectName]);
+    assert.deepEqual(got.sort(), [['local', undefined, 'shop'], ['old', 'personal', undefined]]);
+  });
 });
 
 test('PRA-27: Test calls the client with unsaved values and reports a failure without saving', async () => {

@@ -81,12 +81,11 @@ The terminal `faber-memory review` flow works well for quick keyboard-driven ses
 - The **Review** view lists all reviewable pending proposals (reconciling `awaiting_commit` project proposals on load, matching terminal `review`).
 - Each proposal card displays: entry ID, scope (`team` / `personal` / `project`), type, action (`create` / `update` / `supersede` + target ID when present), summary, tags, L0 mode, full Markdown body, and any `force_new` reason or prior `push_failed` error.
 - For `update` or `supersede` proposals, the UI also displays the current committed entry's summary and body alongside the proposed content so the user can compare before deciding.
-- For each proposal, the user can stage a local review decision in the UI: **Approve**, **Reject**, or **Skip** (default, shown as **Later**), or **Edit** the proposal's summary, type, tags, L0 mode, and body.
+- For each proposal, the user can stage a local review decision in the UI: **Approve** (off by default), **Delete** it at once after a confirmation, or **Edit** the proposal's summary, type, tags, L0 mode, and body.
 - Saving an edit persists the updated proposal to `pre-memory` after running the deterministic hygiene scan; if hygiene detects secrets or machine-specific paths, the save is blocked and redacted diagnostics with fix hints are displayed inline.
-- Decisions are not committed until the user clicks **Commit Batch** (with a clear summary of counts: N approve, M reject, K skipped):
+- Decisions are not committed until the user clicks **Commit Batch** (with a clear summary of counts: N approved of M):
   - All approved proposals are committed in a single batch using the same approval pipeline as CLI `review` (hygiene re-scan, per-scope Git commit / team worktree / project file, and a single atomic L0 recompile).
-  - All rejected proposals are removed from `pre-memory`.
-  - Skipped proposals remain untouched in `pre-memory`.
+  - The other proposals remain untouched in `pre-memory`. (`POST /api/review/commit` still accepts `reject`, which removes the proposal; the page does not send it.)
   - After a personal-root commit on a remote-backed root: if `pushMode` is `auto`, the server pushes automatically and displays the push outcome; if `pushMode` is `ask` (or a push fails), the UI displays an explicit **Push to origin** action with the unpushed count or failure diagnostic; if `pushMode` is `never`, no push is attempted.
 - A batch commit displays the exact result summary (commit messages, PR/compare links for team proposals, cache guidance note, and any errors) without losing remaining failed proposals.
 
@@ -119,7 +118,7 @@ The terminal `faber-memory review` flow works well for quick keyboard-driven ses
 - All HTML, CSS, and client-side JavaScript are served locally from the package with zero external network requests (`NG-01`).
 - Clean, modern visual hierarchy with system font stacks, generous spacing, clear status pills (`PASS`/`WARN`/`FAIL`, scope badges, decision states), responsive layout down to narrow side-by-side windows, and automatic light/dark theme (`prefers-color-scheme`) with a manual theme toggle.
 - Plain-language labels throughout the UI: avoid internal jargon such as "L0" (use user-facing terms like "Startup budget" / "Session loading": 1-line at startup, full note at startup, or search only), and provide inline helper descriptions and `?` info tooltips for technical form fields (`Category` / `type` and `Session loading` / `l0`).
-- Keyboard shortcuts in the Review view (`a` approve, `r` reject, `s` skip, `e` edit, `j`/`k` next/prev) that never fire while typing inside an input or textarea.
+- Keyboard shortcuts in the Review view (`a` approve, `d` delete, `e` edit, `j`/`k` next/prev) that never fire while typing inside an input or textarea.
 - Every view handles empty states gracefully (e.g., zero pending proposals, zero configured roots, zero metrics recorded) with clear next-step hints.
 
 ### FR-08: Partial-word search in the web UI

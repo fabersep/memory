@@ -17,7 +17,6 @@ import { MemoryEntry, Proposal, UserConfig } from './types.js';
 
 export const ANALYSIS_LABELS = ['must', 'worth', 'revise', 'drop'] as const;
 export type AnalysisLabel = (typeof ANALYSIS_LABELS)[number];
-export type SuggestedDecision = 'approve' | 'reject' | 'skip';
 
 export const ANALYSIS_BATCH_SIZE = 40;
 export const ANALYSIS_MAX_PROPOSALS = 200;
@@ -230,18 +229,6 @@ export function checkProposals(
     }
   }
   return out;
-}
-
-/** FR-03: fixed checks come before the label. Null when there is nothing to suggest. */
-export function suggestDecision(
-  p: Proposal,
-  checks: ProposalCheck[],
-  label?: AnalysisLabel,
-): SuggestedDecision | null {
-  if (checks.some((c) => c.code === 'already-saved' || c.code === 'newer-proposal')) return 'reject';
-  if (!label) return null;
-  if (label === 'drop') return p.source === 'user' ? 'skip' : 'reject';
-  return label === 'must' && checks.length === 0 ? 'approve' : 'skip';
 }
 
 /** The label of a proposal as it is now: null when its text changed, unless to the suggested text. */

@@ -18,7 +18,7 @@ last_updated: 2027-01-02
 | :--- | :--- | :--- | :--- | :--- |
 | **Fixed checks on every pending proposal** | `v0.15` | `P0 (Must Have)` | Memory owner | `In Progress` |
 | **Analyze: label, summary, reason and suggested text per proposal** | `v0.15` | `P0 (Must Have)` | Memory owner | `In Progress` |
-| **Review view grouped by label, suggestions applied as decisions** | `v0.15` | `P0 (Must Have)` | Memory owner | `In Progress` |
+| **Review view grouped by label, with decisions per card, per group and per place** | `v0.15` | `P0 (Must Have)` | Memory owner | `In Progress` |
 | **Settings page: client, model and effort for the tree and the analysis, language of the explanations** | `v0.15` | `P1 (Should Have)` | Memory owner | `In Progress` |
 
 ### Checked Concerns
@@ -47,7 +47,7 @@ Today about 30 pending proposals and 40 active entries, about 20,000 input token
 
 ## 3. Explicit Non-Goals
 
-- **NG-01:** The analysis never approves, rejects, edits or commits. It only fills in suggestions that the user applies and commits.
+- **NG-01:** The analysis never approves, rejects, edits or commits. It only labels and explains; the user decides and commits.
 - **NG-02:** No analysis on its own: a model runs only when the user presses Analyze or Test.
 - **NG-03:** No check while an agent is proposing (refusing or replacing a proposal at that moment); a later feature may add it.
 - **NG-04:** No analysis in the terminal `review` command and no new MCP tool.
@@ -81,25 +81,24 @@ Each pending proposal is compared with the committed entries of the place it wou
 - An answer that leaves out proposals or is not valid for some of them is asked for once more for those only. What is still missing is shown as not analyzed.
 - The result is kept on the machine until the next analysis. A proposal changed after the analysis loses its label, except when it was changed to the suggested text.
 
-### FR-03: Suggested decisions
-- Must suggests Approve, Drop suggests Reject, Worth and Revise suggest Skip (shown as **Later**).
-- The fixed checks come before the label. Already saved and Newer proposal suggest Reject. A proposal with any other mark is never suggested for Approve.
-- A proposal the user dictated is suggested for Reject only when it is already saved or has a newer proposal.
-- **Apply suggestions** sets the suggested Approve and Reject decisions on proposals the user has not decided yet. Nothing is committed until the user commits the batch. When the suggestion for a proposal changes later, the applied one is removed and the proposal is undecided again; a decision the user made stays.
-- The button says how many it will approve and reject, and is hidden when there are none. The page says how many analyzed proposals have no suggested decision and wait for the user's choice.
-- **Approve all** leaves proposals with a mark undecided and says how many.
+### FR-03: Decisions
+- A card has one decision: an **Approve** checkbox, off at first. Approved proposals are saved with **Commit Batch**; the others stay in the queue. An approval stays until the user takes it back, also after a new analysis.
+- There is no Reject: a proposal that is not wanted is deleted (FR-04).
+- With a label, the heading of a group offers one click for the whole group: **Approve all**, or **Delete all** for Drop. Approve all leaves out proposals with a mark and says how many; a second click takes it back. Delete all asks once, and leaves out what the user dictated.
+- **Approve all** at the top also leaves proposals with a mark undecided and says how many.
 
 ### FR-04: Review view
 - After an analysis the proposals are grouped by label in the order Must, Worth, Revise, Drop, Not analyzed, with the number in each group. A group can be closed and opened. The keyboard skips proposals in a closed group.
-- A group heading decides its whole group with one click: Reject for Drop, Approve for the others. Approve leaves out proposals with a mark and says how many. A second click takes it back.
 - An analyzed proposal is shown short: summary, reason, marks and related ids. The full text opens on request.
-- A card says in one line of plain words what the proposal is: new or a change, its type, its place when there is more than one, and how agents will see it. The id (with **Copy**) and the tags stand with the full text.
+- A card says in one line of plain words what the proposal is: new or a change, its type, and how agents will see it. The id (with **Copy**) and the tags stand with the full text.
 - A suggested text is shown with the proposal. **Use this version** saves it to the pending proposal through the normal edit, including the hygiene scan. It does not approve it.
-- The decision on a card is one choice of three, **Approve**, **Reject** or **Later** (the default), and looks like a choice. **Edit** and **Delete** are buttons at the top right of the card.
-- **Delete** removes one pending proposal at once, after a confirmation. It does what a committed Reject does; saved memory does not change.
+- **Edit** and **Delete** are buttons at the top right of the card.
+- **Delete** removes one pending proposal at once, after a confirmation. Saved memory does not change.
+- When there is more than one space, or a proposal belongs to a project, each card starts with the name of the place it would be saved to.
+- When the queue holds proposals for more than one place, a filter shows those of one place. Approve all and the group headings then act on the shown ones only. Commit Batch saves every approved proposal, and the page says how many of them the filter hides.
 - Without an analysis the view stays as before, with the marks added.
 - The keyboard focus stays on the same proposal when the order changes.
-- When a proposal is sent to another space, its marks and its suggestion are renewed for that space.
+- When a proposal is sent to another space, its marks are renewed for that space.
 
 ### FR-05: Model settings
 - A **Settings** page sets, for the category tree and for the analysis, the client, the model and the effort. It lists the known clients and says which are installed.
@@ -132,7 +131,7 @@ flowchart TD
     C -->|No| G["Decide as before"]
     C -->|Yes| D["Model labels each proposal"]
     D --> E["Grouped list with reasons"]
-    E --> F["Apply suggestions, change what you disagree with"]
+    E --> F["Approve or delete, one by one or a whole group"]
     F --> H["Commit batch"]
     G --> H
 ```
@@ -160,7 +159,8 @@ flowchart TD
 
 | Decision | Rejected option(s) | Reason | Link |
 | :--- | :--- | :--- | :--- |
-| The user applies and commits suggestions | Let the model reject clear duplicates itself | Removing a proposal cannot be undone, and labels can be wrong. | private |
+| The user decides and commits | Let the model remove clear duplicates itself | Removing a proposal cannot be undone, and labels can be wrong. | private |
+| One Approve checkbox and an immediate Delete | Approve, Reject and Skip, with a button that applies suggested decisions | Reject and Delete did the same thing, and users could not tell what applying suggestions would do. | private |
 | Fourth label is called Drop | Call it Skip | Skip already means "leave for later" in the review view. | private |
 | Own model setting for the analysis | Use the tree's model | The tree works well with the cheapest model; judging entries needs a better one, and runs rarely. | private |
 | Remember the content of the entry when an update is proposed | Compare the date of its last commit with the date of the proposal | A commit made elsewhere earlier can arrive later, and a rebase gives an unchanged entry a new date. | private |

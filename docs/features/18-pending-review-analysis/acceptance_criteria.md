@@ -25,9 +25,9 @@ Tests are in `test/v19-pending-analysis.test.ts` and carry the scenario id in th
 | `PRA-05` | `FR-01` | New entry with a used id | `Verified` | test `PRA-05` |
 | `PRA-06` | `FR-01` | Much shorter update | `Verified` | test `PRA-06` |
 | `PRA-07` | `FR-01` | Project folder missing | `Verified` | test `PRA-07` |
-| `PRA-08` | `FR-03` | Decision per label | `Verified` | test `PRA-08..PRA-10` |
-| `PRA-09` | `FR-03` | Marks before labels | `Verified` | test `PRA-08..PRA-10` |
-| `PRA-10` | `FR-03` | Dictated proposal | `Verified` | test `PRA-08..PRA-10` |
+| `PRA-08` | `FR-03` | Offer per group | `Verified` | test `PRA-08` |
+| `PRA-09` | `FR-03` | Marks before labels | `Verified` | test `PRA-09` |
+| `PRA-10` | `FR-03` | Dictated proposal | `Verified` | test `PRA-10` |
 | `PRA-11` | `FR-02`, `NG-01` | Analysis only suggests | `Verified` | test `PRA-11` |
 | `PRA-12` | `FR-02` | Incomplete answer | `Verified` | test `PRA-12` |
 | `PRA-13` | `FR-02` | Unusable answer | `Verified` | test `PRA-13` |
@@ -47,7 +47,7 @@ Tests are in `test/v19-pending-analysis.test.ts` and carry the scenario id in th
 | `PRA-27` | `FR-05` | Test | `Verified` | test `PRA-27` |
 | `PRA-28` | `FR-02` | Broken saved result | `Verified` | test `PRA-28` |
 | `PRA-29` | `FR-04` | Grouped view | `Verified` | manual run in a browser on a queue of 31 proposals, 2026-12-25 |
-| `PRA-30` | `FR-03` | Apply suggestions | `Verified` | manual run in a browser on a queue of 31 proposals, 2026-12-25 |
+| `PRA-30` | `FR-03` | Only approved ones are saved | `Verified` | test `PRA-30` |
 | `PRA-31` | `FR-04` | Use this version | `Verified` | manual run in a browser on a queue of 31 proposals, 2026-12-25 |
 | `PRA-32` | `FR-03` | Approve all | `Verified` | manual run in a browser on a queue of 31 proposals, 2026-12-25 |
 | `PRA-33` | `FR-05` | Live model list | `Verified` | test `PRA-33, PRA-34` |
@@ -58,16 +58,18 @@ Tests are in `test/v19-pending-analysis.test.ts` and carry the scenario id in th
 | `PRA-38` | `FR-01` | Change noticed by content | `Verified` | test `PRA-38` |
 | `PRA-39` | `FR-06` | Secret at the start of a line | `Verified` | test `PRA-39` |
 | `PRA-40` | `FR-05` | No choice stays no choice | `Verified` | test `PRA-40` |
-| `PRA-41` | `FR-03` | Applied suggestion changes | `Verified` | test `PRA-41` |
+| `PRA-41` | `FR-03` | Approval stays | `Verified` | test `PRA-41` |
 | `PRA-42` | `FR-04` | Focus after a new order | `Verified` | test `PRA-42` |
 | `PRA-43` | `FR-04` | Another space | `Verified` | test `PRA-43` |
 | `PRA-44` | `FR-05` | No choice on the page | `Verified` | test `PRA-44` |
-| `PRA-45` | `FR-03` | Apply says what it does | `Verified` | test `PRA-45` |
-| `PRA-46` | `FR-04` | Decision is a choice | `Verified` | test `PRA-46` |
-| `PRA-47` | `FR-04` | Decide a whole group | `Verified` | test `PRA-47` |
+| `PRA-45` | `FR-03` | Delete a whole group | `Verified` | test `PRA-45` |
+| `PRA-46` | `FR-03` | One checkbox | `Verified` | test `PRA-46` |
+| `PRA-47` | `FR-03` | Approve a whole group | `Verified` | test `PRA-47` |
 | `PRA-48` | `FR-04` | Closed group | `Verified` | test `PRA-48` |
 | `PRA-49` | `FR-04`, `FR-07` | Delete at once | `Verified` | test `PRA-49` |
 | `PRA-50` | `FR-04` | Card in plain words | `Verified` | test `PRA-50` |
+| `PRA-51` | `FR-04` | Filter by place | `Verified` | test `PRA-51` |
+| `PRA-52` | `FR-04` | Place on the card | `Verified` | test `PRA-52` |
 
 ---
 
@@ -108,20 +110,20 @@ Tests are in `test/v19-pending-analysis.test.ts` and carry the scenario id in th
 - **WHEN:** its project folder is moved away
 - **THEN:** it is marked
 
-#### Scenario PRA-08: Decision per label
-- **GIVEN:** proposals without marks
-- **WHEN:** they are labeled
-- **THEN:** Must suggests Approve, Worth and Revise suggest Skip, Drop suggests Reject
+#### Scenario PRA-08: Offer per group
+- **GIVEN:** an analyzed queue
+- **WHEN:** the review view opens
+- **THEN:** the headings of Must, Worth and Revise offer Approve all, and the heading of Drop offers Delete all
 
 #### Scenario PRA-09: Marks before labels
 - **GIVEN:** a proposal labeled Must that carries a mark
-- **WHEN:** a decision is suggested
-- **THEN:** it is Reject for already saved or newer proposal and Skip for any other mark
+- **WHEN:** the user approves the Must group
+- **THEN:** it is left out
 
 #### Scenario PRA-10: Dictated proposal
-- **GIVEN:** a proposal the user dictated
-- **WHEN:** it is labeled Drop
-- **THEN:** Skip is suggested, or Reject when it is already saved
+- **GIVEN:** a proposal the user dictated, labeled Drop
+- **WHEN:** the user deletes the Drop group
+- **THEN:** it stays in the queue and the confirmation says so
 
 #### Scenario PRA-11: Analysis only suggests
 - **GIVEN:** two pending proposals
@@ -218,10 +220,10 @@ Tests are in `test/v19-pending-analysis.test.ts` and carry the scenario id in th
 - **WHEN:** the review view opens
 - **THEN:** proposals are grouped Must, Worth, Revise, Drop, Not analyzed, short, and the full text opens on request
 
-#### Scenario PRA-30: Apply suggestions
-- **GIVEN:** an analyzed queue with one proposal the user already decided
-- **WHEN:** the user applies the suggestions
-- **THEN:** the other proposals with a suggested Approve or Reject get it, that one keeps its own, and nothing is committed
+#### Scenario PRA-30: Only approved ones are saved
+- **GIVEN:** a queue with one approved proposal
+- **WHEN:** the user commits the batch
+- **THEN:** that one is saved and the others stay in the queue; nothing is saved before
 
 #### Scenario PRA-31: Use this version
 - **GIVEN:** a proposal with a suggested text
@@ -273,10 +275,10 @@ Tests are in `test/v19-pending-analysis.test.ts` and carry the scenario id in th
 - **WHEN:** the user saves another setting, such as the language
 - **THEN:** the first client installed later is used, and the analysis goes on following the tree
 
-#### Scenario PRA-41: Applied suggestion changes
-- **GIVEN:** applied suggestions and one decision of the user
-- **WHEN:** a new analysis suggests something else
-- **THEN:** the changed ones are undecided and can be applied again, and the decision of the user stays
+#### Scenario PRA-41: Approval stays
+- **GIVEN:** a proposal the user approved
+- **WHEN:** a new analysis labels it otherwise
+- **THEN:** it is still approved
 
 #### Scenario PRA-42: Focus after a new order
 - **GIVEN:** the keyboard focus on a proposal
@@ -293,20 +295,20 @@ Tests are in `test/v19-pending-analysis.test.ts` and carry the scenario id in th
 - **WHEN:** the user opens Settings and saves the language
 - **THEN:** the page names the client used now and does not store it as a choice
 
-#### Scenario PRA-45: Apply says what it does
-- **GIVEN:** an analyzed queue
-- **WHEN:** the review view opens
-- **THEN:** Apply suggestions shows how many it approves and rejects, the page says how many proposals have no suggested decision, and the button is hidden when nothing would be approved or rejected
+#### Scenario PRA-45: Delete a whole group
+- **GIVEN:** an analyzed Drop group
+- **WHEN:** the user presses Delete all and confirms once
+- **THEN:** all but the dictated ones leave the queue; when one fails, the rest stay and the page says how many were deleted
 
-#### Scenario PRA-46: Decision is a choice
+#### Scenario PRA-46: One checkbox
 - **GIVEN:** a pending proposal
 - **WHEN:** the review view opens
-- **THEN:** the card offers Approve, Reject and Later as one choice with Later selected, and Edit as a button
+- **THEN:** the card has one Approve checkbox, off at first, that the user can set and take back
 
-#### Scenario PRA-47: Decide a whole group
+#### Scenario PRA-47: Approve a whole group
 - **GIVEN:** an analyzed group in which one proposal carries a mark
 - **WHEN:** the user presses Approve all in its heading
-- **THEN:** all but the marked one are set to Approve and nothing is committed; a second press sets them back to Later; the Drop group offers Reject all instead
+- **THEN:** all but the marked one are approved and nothing is committed; a second press takes it back
 
 #### Scenario PRA-48: Closed group
 - **GIVEN:** an analyzed queue
@@ -322,3 +324,13 @@ Tests are in `test/v19-pending-analysis.test.ts` and carry the scenario id in th
 - **GIVEN:** a pending proposal
 - **WHEN:** the review view opens
 - **THEN:** the card says what it is, and how agents will see it, in words; its id can be copied from the full text
+
+#### Scenario PRA-51: Filter by place
+- **GIVEN:** a queue with proposals for more than one place
+- **WHEN:** the user picks one place
+- **THEN:** only its proposals are shown, and Approve all and the group headings act on those only; approved ones that are hidden are counted on the page and saved with the batch; with one place there is no filter
+
+#### Scenario PRA-52: Place on the card
+- **GIVEN:** more than one space, or a proposal of a project
+- **WHEN:** the review view opens
+- **THEN:** each card starts with the name of its space or project
